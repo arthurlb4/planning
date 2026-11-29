@@ -2554,7 +2554,9 @@ function torClick(e) {
   if (g('[data-tback]')) { TOR.open = null; torPaint('torRes'); const r = $('#xprw'); if (r) r.scrollIntoView({ block: 'start' }); return true; }
   if ((b = g('[data-tsub]'))) { openVod(V.shown[+b.dataset.tsub]); return true; }
   const list = inFiche ? VT.list : TOR.shown, grp = inFiche ? VT.g : TOR.groups && TOR.groups[TOR.open];
-  if ((b = g('[data-tpl]'))) { const x = list[+b.dataset.tpl]; if (x) torPlay(x, grp, b); return true; }
+  // torrent choisi dans la fiche d'un film : rattaché au film (Reprendre, historique, reprise sur un autre torrent)
+  if ((b = g('[data-tpl]'))) { const x = list[+b.dataset.tpl], it = inFiche && V.open && V.open.it && V.open.it.kind === 'movie' ? V.open.it : null;
+    if (x) torPlay(x, grp, b, it ? { remember: it, pname: it.name, it, extra: () => ({ it, name: it.name }) } : undefined); return true; }
   if ((b = g('[data-tpa]'))) { const x = list[+b.dataset.tpa]; if (x) torQbt(x, b.dataset.c, b); return true; }
   return false;
 }
@@ -2967,7 +2969,7 @@ function askConfirm(title, lines, ok) {
 async function trashItem(o) {
   const it = o.it, key = o.k || (it ? itemKey(it) : ''), name = (it && it.name) || (o.jfx && o.jfx.Name) || 'ce titre';
   const tm = (o.jfx && (o.jfx.ProviderIds || {}).Tmdb ? (o.jfx.Type === 'Series' ? 's' : 'm') + o.jfx.ProviderIds.Tmdb : '') || tmIdOf(it);
-  if (!(await askConfirm('Supprimer « ' + name + ' » ?', ['Retiré de Reprendre et de l\'historique.', 'Fichiers effacés du disque : téléchargements de ce PC (et qBittorrent) et Ma médiathèque (Jellyfin).', 'Impossible à annuler.'], 'Supprimer'))) return;
+  if (!(await askConfirm('Supprimer « ' + name + ' » ?', [o.fromHist ? 'Retiré de Reprendre et de l\'historique.' : 'Retiré de Reprendre (il reste dans l\'historique).', 'Fichiers effacés du disque : téléchargements de ce PC (et qBittorrent) et Ma médiathèque (Jellyfin).', 'Impossible à annuler.'], 'Supprimer'))) return;
   const done = [];
   // torrents de ce PC liés au titre
   if (window.desktop && window.desktop.remux) {
@@ -2987,7 +2989,9 @@ async function trashItem(o) {
       else toastLong(r && (r.status === 401 || r.status === 403) ? 'Jellyfin refuse la suppression : Tableau de bord › Utilisateurs › votre compte › « Autoriser la suppression de médias »' : 'Jellyfin n\'a pas pu supprimer le titre'); }
   }
   // l'appli : Reprendre et Historique
-  if (key) { histDrop(key); LS.set('vod.seen', seenAll().filter(e => e.k !== key)); }
+  // supprimé depuis l'Historique : retiré de l'historique ; depuis Ma médiathèque ou les téléchargements : fichiers effacés,
+  // mais le titre reste dans l'Historique (déjà vu)
+  if (key) { histDrop(key); if (o.fromHist) LS.set('vod.seen', seenAll().filter(e => e.k !== key)); }
   toast('« ' + name + ' » supprimé' + (done.length ? ' (' + [...new Set(done)].join(', ') + ')' : ' de l\'appli'));
   if (document.body.classList.contains('vod')) renderVod();
 }
@@ -2995,7 +2999,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-trash]'); if (!b) return;
   e.stopPropagation(); e.preventDefault();
   const v = b.dataset.trash, k = v.slice(2);
-  if (v[0] === 'h') { const en = histAll().find(x => x.k === k) || seenAll().find(x => x.k === k); trashItem({ k, it: en ? itemOf(en) : null }); }
+  if (v[0] === 'h') { const en = histAll().find(x => x.k === k) || seenAll().find(x => x.k === k); trashItem({ k, it: en ? itemOf(en) : null, fromHist: true }); }
   else if (v[0] === 'j') { const x = JF.shown[+k]; if (x) trashItem({ jfx: x, it: x.ProviderIds && x.ProviderIds.Tmdb ? virtItem((x.Type === 'Series' ? 's' : 'm') + x.ProviderIds.Tmdb, { t: x.Name, y: x.ProductionYear || 0 }) : null }); }
   else if (v[0] === 'v') { const it = V.shown[+k]; if (it) trashItem({ it }); }
 }, true);
@@ -3109,7 +3113,7 @@ function setStatus(kind, msg, actions) {
   el.innerHTML = (kind === 'load' ? '<div class="ldt"></div>' : '') + (msg || kind === 'load' ? `<div class="msg">${msg || ''}</div>` : '') + (actions ? `<div class="actions">${actions}</div>` : '');
   if (kind === 'load') ldBar(null);
   // film ou épisode : son affiche floutée derrière l'attente
-  const bg = kind === 'load' && c && c.vod && c.logo ? posterUrl(c.logo) : '';
+  const bg = '';                                       // (plus d'affiche floutée derrière l'attente d'un film : noir simple)
   el.classList.toggle('bg', !!bg); if (bg) el.style.setProperty('--sbg', 'url("' + bg.replace(/"/g, '%22') + '")');
 }
 // lumière d'attente : false = cachée, sinon affichée (l'avancement n'est plus montré : la lumière suffit)
@@ -5537,7 +5541,8 @@ function streamBase(x) {
   let b = x.base; try { if (c) b = new URL(c.url).origin; } catch (e) {}
   S._sbFor = S.channels; S._sb = b; return b;
 }
-function vodUrl(kind, id, ext) { const x = epgCtx(); return `${streamBase(x)}/${kind}/${encodeURIComponent(x.user)}/${encodeURIComponent(x.pass)}/${id}.${ext || 'mp4'}`; }
+function vodUrl(kind, id, ext) { const x = epgCtx(); if (!x) return '';   // pas d'abonnement Xtream (mode torrent seul)
+  return `${streamBase(x)}/${kind}/${encodeURIComponent(x.user)}/${encodeURIComponent(x.pass)}/${id}.${ext || 'mp4'}`; }
 /* Bande-annonce (comme Netflix) : retrouvée sur TMDB (identifiant du titre ou titre + année), lancée sans le son en haut de la
    fiche. Film étranger : en VOSTFR si possible (bande-annonce française marquée VOST, sinon la VO avec les sous-titres
    français de YouTube quand la vidéo en a), en VF sinon. Nécessite la clé TMDB (Films & séries › Popularité réelle). */
@@ -6359,6 +6364,7 @@ function mpvSubArgs() {
    le fournisseur : mpv essaie d'abord les AUTRES versions de la chaîne (de la meilleure à la moins bonne), puis retente une fois
    celle de départ (raté passager), et seulement ensuite le lecteur de la page prend le relais, sur toutes les versions */
 async function mpvFail(c, why) {
+  if (liveResume(c, why)) return;
   S.engine = ''; document.body.classList.remove('mpv', 'mpvlive');
   // serveur qui répond par une page de la box : relais de l'appli, même version, avant d'essayer les autres
   { const t0 = token; if (await boxPage(c.url) && boxForce(c.url, why)) { if (t0 === token) play(c, S.alts); return; } if (t0 !== token) return; }
@@ -6441,6 +6447,7 @@ if (window.desktop && window.desktop.mpv) {
         if (S.vodCut.n++ < 3) { incident(c, 'coupure à ' + fmtDur(pos) + ' sur ' + fmtDur(dur) + ' → reprise (' + S.vodCut.n + '/3)', 'mpv'); LS.set(posK(c.url), Math.floor(pos)); toast('Coupure : reprise à ' + fmtDur(pos) + '…'); setTimeout(() => { if (S.current === c) play(c); }, 1500); return; }
       }
       if (st.eof && c.next && c.it) { nextEpGo(); return; }                        // épisode suivant
+      if (!c.vod && st.eof && liveResume(c, 'flux terminé par le serveur')) return;
       if (!c.vod && st.eof) { incident(c, 'flux terminé par le serveur → reconnexion', 'mpv'); toast('Flux coupé : reconnexion…'); play(c, S.alts); return; }   // chaîne : on la relance
       // chaîne : mpv fermé de lui-même (flux refusé, option inconnue…) → lecteur de la page, jamais la page Films & séries
       if (!c.vod && st.exit) { mpvFail(c, 'mpv s\'est arrêté' + (S.mpvSt.pos > 0 ? ' en pleine lecture' : ' avant la première image')); return; }
@@ -6657,6 +6664,16 @@ const mpvAtLive = w => { const L = S.mpvLive; return !w || !L || !L.back; };
 // en reculant la première fois : on retient l'écart naturel avec le bout reçu (la réserve), le « direct » auquel revenir
 const mpvBehind = on => { const L = S.mpvLive; if (!L) return; if (on && !L.back) { const w = mpvLiveWin(); L.gap = w ? Math.max(0, w[1] - (S.mpvSt.pos || 0)) : 0; } L.back = on; };
 const mpvGap = () => (S.mpvLive && S.mpvLive.gap) || 4;
+/* coupure pendant qu'on regarde en différé (retour en arrière dans le direct) : relancer le direct ramenait au direct, la
+   mémoire de mpv étant perdue. Chaîne avec replay : reprise au même moment par le replay du serveur ; sinon on le dit */
+function liveResume(c, why) {
+  const L = S.mpvLive; if (!c || c.vod || !L || !L.back) return false;
+  const w = mpvLiveWin(), behind = Math.round(w ? Math.max(0, w[1] - (S.mpvSt.pos || 0)) : (L.gap || 0)); if (behind < 20) return false;
+  if (!(rpSpan(c) >= behind + 60)) { toast('Coupure : retour au direct (pas de replay sur cette chaîne pour reprendre le différé)'); return false; }
+  incident(c, why + ' en différé (−' + fmtDur(behind) + ') → reprise au même moment par le replay');
+  toast('Coupure : reprise du différé au même moment');
+  playReplay(c, { title: 'Différé', start: Date.now() - behind * 1000, end: Date.now(), at: true }); return true;
+}
 function vbarUpdate() {
   if (!S.current) return;
   { const c = S.current, on = archDays(c.replayOf || c) > 0; $('#vbar').classList.toggle('hasrp', on);
@@ -7334,6 +7351,7 @@ setInterval(() => {
   if (++S.vw.min === 20 && S.vw.cuts <= 1 && variantsOf(c).length > 1) { const k = vkey(c); if (k && vprefs().good[k] !== c.url) { vpSet('good', k, c.url); incident(c, '20 min sans coupure → version préférée pour cette chaîne'); } }
 }, 60000);
 function cutSwitch(c, stuck) {
+  if (S.engine === 'mpv' && liveResume(c, stuck ? 'image figée' : 'coupures')) return;
   if (vLock(c)) { CUT.cuts = []; CUT.wait = 0; incident(c, (stuck ? 'bloquée' : '4 coupures en 2 min') + ' → chaîne verrouillée : on reste sur cette version'); if (stuck) { toast('Flux bloqué : reconnexion (chaîne verrouillée)'); play(c, []); } CUT.okAt = Date.now(); return; }
   const key = chInfo(c).canon + '|' + (chInfo(c).fr ? 'fr' : '');
   if (CUT.triedKey !== key) { CUT.triedKey = key; CUT.tried = new Set(); }
