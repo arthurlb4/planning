@@ -508,6 +508,10 @@ body.homeview:not(.agenda):not(.vod) #home,body.homeview.agenda #agenda,body.hom
 .vd .plot{line-height:1.5;color:var(--text2);font-size:14px}
 .vd .cr{color:var(--text3);font-size:12px;margin-top:8px;line-height:1.45}
 .eps{margin-top:14px}
+/* avancement : épisode vu (coché, barre pleine), saison (barre + compte) */
+.ep .epi .epv{position:absolute;right:6px;top:6px;font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;background:rgba(20,20,19,.82);color:#30d158}
+.ep.vu .epi i{background:#30d158}.ep.vu .ept b{color:var(--text2)}
+.ssp{flex:0 1 160px;height:5px;border-radius:3px;background:var(--bg4);overflow:hidden}.ssp i{display:block;height:100%;background:#30d158;border-radius:3px}
 .tsea{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}.tsea .chip{height:32px;display:inline-flex;align-items:center;gap:6px}
 .tsea .tsdl{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:-6px;border-radius:50%;background:rgba(255,255,255,.12)}.tsea .tsdl:hover{background:rgba(255,255,255,.25)}
 .tsea .tsdl svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.tsea .tsdl.on{background:#2e9e4f;color:#fff}.tsea .tsdl.busy{opacity:.5}
@@ -5734,6 +5738,13 @@ const seenAll = () => { const h = LS.get('vod.seen', []); return Array.isArray(h
    de départ ; ne pas recommander : écarté, et les titres qui lui ressemblent pénalisés) et aux rangées de l'accueil. */
 const fbAll = () => { const o = LS.get('vod.fb', {}); return o && typeof o === 'object' ? o : {}; };
 const fbOf = it => { try { return fbAll()[gKey(it)] || null; } catch (e) { return null; } };
+/* épisodes vus en entier, par série (fiche TMDB : valable d'une version à l'autre, synchronisé) : { gKey: ['S1E3', …] } */
+const epSeenAll = () => { const o = LS.get('vod.epseen', {}); return o && typeof o === 'object' ? o : {}; };
+const epSeenOf = it => { try { return new Set(epSeenAll()[gKey(it)] || []); } catch (e) { return new Set(); } };
+function epSeenSet(it, s, n) {
+  if (!it) return; const o = epSeenAll(), g = gKey(it), l = new Set(o[g] || []), k = 'S' + s + 'E' + n; if (l.has(k)) return;
+  l.add(k); o[g] = [...l]; const keys = Object.keys(o); if (keys.length > 300) delete o[keys[0]]; LS.set('vod.epseen', o);
+}
 // titre vu : avis « Déjà vu » posé (sans l'enlever s'il l'est déjà) et retiré de Ma liste
 function markSeen(it) {
   if (!it) return; const o = fbAll(), g = gKey(it), cur = o[g] || {};
@@ -5806,6 +5817,7 @@ function histTrack(c, ended) {
   const k = itemKey(c.it);
   if (done || pos >= 300) seenPut(k, c.ep ? 'S' + c.ep.s + 'E' + c.ep.n : '', done);
   if (done && !c.ep) markSeen(c.it);                     // film fini : « Déjà vu » et sorti de Ma liste
+  if (done && c.ep) epSeenSet(c.it, c.ep.s, c.ep.n);     // épisode fini : coché dans la fiche de la série
   if (done) {
     if (c.next) histPut({ k, url: c.next.url, lab: 'S' + c.next.s + 'E' + c.next.n, pos: 0, dur: 0, nx: null });   // série : prochain épisode à voir
     else histDrop(k);
@@ -6072,10 +6084,15 @@ async function openVod(it) {
     h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-epk="${k0}"><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${started ? (p0 > 60 ? 'Reprendre ' : 'Regarder ') + 'S' + x0.s + 'E' + x0.n : 'Regarder S' + x0.s + 'E' + x0.n}</button>${listBtn}</div>`;
     const seasons = [...new Set(flat.map(x => x.s))];
     const cur = LS.get('season.' + it.id, x0.s), sel = seasons.includes(+cur) ? +cur : seasons[0];
-    h += `<div class="row" style="margin-top:14px"><select class="field" id="seasonSel" style="width:auto;margin:0">${seasons.map(n => `<option value="${n}"${n === sel ? ' selected' : ''}>Saison ${n}</option>`).join('')}</select></div><div class="eps">`;
+    /* épisodes vus : cochés à la fin de chacun ; avant ce suivi, ceux qui précèdent l'épisode à reprendre comptent comme vus */
+    const ES = epSeenOf(it), isEp = (x, k) => ES.has('S' + x.s + 'E' + x.n) || (started && k < k0);
+    const sst = n => { const l = flat.map((x, k) => [x, k]).filter(([x]) => x.s === n); return [l.filter(([x, k]) => isEp(x, k)).length, l.length]; };
+    const [sv, st] = sst(sel);
+    h += `<div class="row" style="margin-top:14px;align-items:center;gap:12px"><select class="field" id="seasonSel" style="width:auto;margin:0">${seasons.map(n => { const [a, b] = sst(n); return `<option value="${n}"${n === sel ? ' selected' : ''}>Saison ${n} · ${a === b ? 'vue ✓' : a + ' / ' + b + ' vus'}</option>`; }).join('')}</select>
+      <span class="ssp" title="${sv} épisode${sv > 1 ? 's' : ''} vu${sv > 1 ? 's' : ''} sur ${st}"><i style="width:${st ? Math.round(sv / st * 100) : 0}%"></i></span><span class="hint" style="margin:0">${sv} / ${st}</span></div><div class="eps">`;
     h += flat.map((x, k) => [x, k]).filter(([x]) => x.s === sel).map(([x, k]) => { const url = epUrl(x), pos = LS.get('pos.' + url, 0), d = x.e.info || {}, dur = +d.duration_secs || 0;
-      const img = d.movie_image || d.cover_big || '', pct = dur && pos ? Math.min(100, pos / dur * 100) : 0;
-      return `<button class="ep" data-epk="${k}" data-epn="${x.n}"><span class="epi" ${img ? `data-img="${esc(img)}" style="background-image:url('${esc(img)}')"` : ''}><span class="n">${esc(x.n)}</span>${pct ? `<i style="width:${pct}%"></i>` : ''}</span><span class="ept"><b>${esc(cleanTitle(x.e.title || 'Épisode ' + x.n).replace(/^.*?S\d+\s*E\d+\s*[-:·]?\s*/i, '') || 'Épisode ' + x.n)}</b><span class="d">${esc([fmtDur(d.duration_secs) || d.duration, pos > 60 ? 'vu jusqu\'à ' + fmtDur(pos) : ''].filter(Boolean).join(' · '))}</span><span class="eppl">${esc(d.plot || '')}</span></span></button>`; }).join('');
+      const img = d.movie_image || d.cover_big || '', vu = isEp(x, k), pct = vu ? 100 : dur && pos ? Math.min(100, pos / dur * 100) : 0;
+      return `<button class="ep${vu ? ' vu' : ''}" data-epk="${k}" data-epn="${x.n}"><span class="epi" ${img ? `data-img="${esc(img)}" style="background-image:url('${esc(img)}')"` : ''}><span class="n">${esc(x.n)}</span>${vu ? '<span class="epv">✓ Vu</span>' : ''}${pct ? `<i style="width:${pct}%"></i>` : ''}</span><span class="ept"><b>${esc(cleanTitle(x.e.title || 'Épisode ' + x.n).replace(/^.*?S\d+\s*E\d+\s*[-:·]?\s*/i, '') || 'Épisode ' + x.n)}</b><span class="d">${esc([fmtDur(d.duration_secs) || d.duration, pos > 60 ? 'vu jusqu\'à ' + fmtDur(pos) : ''].filter(Boolean).join(' · '))}</span><span class="eppl">${esc(d.plot || '')}</span></span></button>`; }).join('');
     h += '</div>';
   }
   if (it.kind === 'series' && vodSrc() === 'tor' && !it.jfx) { h += '<div id="vodTorS"></div>'; setTimeout(() => vodTorSeries(it).catch(() => {}), 0); }
