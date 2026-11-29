@@ -67,8 +67,10 @@ body.winmax .wbtns .rs{display:block}
 /* Mise en page : catégories | chaînes | lecteur */
 #splash{position:fixed;inset:0;z-index:100;background:#1c1c1e;display:flex;align-items:center;justify-content:center;transition:opacity .45s ease,visibility .45s}
 /* ombre qui suit la forme du logo (sans coins arrondis à part, qui laissaient un liseré) */
-#splash svg{width:96px;height:96px;display:block;stroke:none;filter:drop-shadow(0 12px 28px rgba(0,0,0,.45));animation:splashIn .6s ease}
-@keyframes splashIn{from{opacity:0;transform:scale(.9)}}
+/* apparition du logo : opacité et échelle seulement, sur sa propre couche (pas d'ombre recalculée à chaque image : saccades
+   pendant que la page se charge) ; ombre posée une fois l'animation finie */
+#splash svg{width:96px;height:96px;display:block;stroke:none;will-change:transform,opacity;animation:splashIn .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes splashIn{from{opacity:0;transform:scale(.92) translateZ(0)}to{opacity:1;transform:none}}
 #splash.out{opacity:0;visibility:hidden;pointer-events:none}
 html.natapp main{transition:none!important}
 main{flex:1;display:grid;--colL:340px;--colR:0px;grid-template-columns:var(--colL) minmax(0,1fr) var(--colR);grid-template-rows:minmax(0,1fr);min-height:0;transition:grid-template-columns .3s ease}
@@ -480,6 +482,7 @@ body.homeview:not(.agenda):not(.vod) #home,body.homeview.agenda #agenda,body.hom
 .poster .im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .poster .kd.tor{background:#2f5f9e;color:#fff}
 .poster .cnb{position:absolute;left:7px;bottom:7px;font-size:11px;font-weight:500;padding:2px 7px;border-radius:6px;background:rgba(10,132,255,.92);color:#fff;z-index:1}.poster .cnb.ok{background:#2e9e4f}
+.poster .vub{position:absolute;left:7px;bottom:7px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;background:rgba(20,20,19,.82);color:#30d158;z-index:1;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .poster .nsb{position:absolute;right:7px;top:32px;font-size:11px;font-weight:500;padding:2px 7px;border-radius:6px;background:#e5322d;color:#fff;z-index:1}
 .poster .rt{position:absolute;top:7px;left:7px;font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.7);color:var(--gold);z-index:1}
 .poster .kd{position:absolute;top:7px;right:7px;font-size:10px;font-weight:600;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.7);color:#fff;z-index:1}
@@ -4613,8 +4616,10 @@ function coverMiss(img) {
   if (tm && !img.src.includes(COV[k])) { img.src = posterUrl(tm); return; }
   img.remove(); if (!it._covBad) { it._covBad = true; if (!COV[k]) coverWatch(+p.dataset.v); }
 }
+// film vu en entier (ou marqué « Déjà vu ») : étiquette « Vu » sur l'affiche
+const isSeen = it => { const f = fbOf(it); if (f && f.seen) return true; if (it.kind === 'series') return false; const h = seenEntry(it); return !!(h && h.f); };
 function posterHtml(it, i, rank, prog) {
-  const r = noteBadge(it);
+  const r = noteBadge(it) + (isSeen(it) ? '<span class="vub" title="Déjà vu">Vu</span>' : '');
   const lb = '';                                         // plus d'étiquette de langue (VO, VO ?) sur les affiches
   const pg = prog ? `<span class="pgb"><i style="width:${Math.max(3, Math.min(100, prog.pct || 0))}%"></i></span>${prog.lab ? `<span class="pgl">${esc(prog.lab)}</span>` : ''}` : '';
   if (!coverOf(it)) setTimeout(() => coverWatch(i), 0);
@@ -5729,6 +5734,12 @@ const seenAll = () => { const h = LS.get('vod.seen', []); return Array.isArray(h
    de départ ; ne pas recommander : écarté, et les titres qui lui ressemblent pénalisés) et aux rangées de l'accueil. */
 const fbAll = () => { const o = LS.get('vod.fb', {}); return o && typeof o === 'object' ? o : {}; };
 const fbOf = it => { try { return fbAll()[gKey(it)] || null; } catch (e) { return null; } };
+// titre vu : avis « Déjà vu » posé (sans l'enlever s'il l'est déjà) et retiré de Ma liste
+function markSeen(it) {
+  if (!it) return; const o = fbAll(), g = gKey(it), cur = o[g] || {};
+  if (!cur.seen) { o[g] = Object.assign({}, cur, { seen: true, at: Date.now(), n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0 }); LS.set('vod.fb', o); }
+  if (inMyList(it)) { const k = itemKey(it); LS.set('vod.mylist2', myListRaw().filter(x => x.k !== k && x.g !== g)); }
+}
 function fbSet(it, k) {
   if (k === 'list') return toggleMyList(it);
   const o = fbAll(), g = gKey(it), cur = o[g] || {}, on = !cur[k], e = Object.assign({}, cur, { [k]: on, at: Date.now(), n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0 });
@@ -5737,11 +5748,12 @@ function fbSet(it, k) {
   const keys = Object.keys(o); if (keys.length > 800) keys.sort((a, b) => o[a].at - o[b].at).slice(0, keys.length - 800).forEach(x => delete o[x]);
   LS.set('vod.fb', o);
   if (k === 'seen' && on && !it.tor) seenPut(itemKey(it), '', true);
+  if (k === 'seen' && on && inMyList(it)) toggleMyList(it);          // vu : sorti de Ma liste
   if (k === 'seen' && on && it.kind === 'series') tvSeasons(it).then(T => { if (!T || !T.ns) return; const o2 = fbAll(); if (o2[g] && o2[g].seen) { o2[g].ns = T.ns; LS.set('vod.fb', o2); } }).catch(() => {});       // titre de l'abonnement : aussi dans l'historique des vus
 
   return on;
 }
-const FB_ICON = { list: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>', listOn: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', like: '<svg viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.6 10H19a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.8 20H7"/></svg>', seen: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', no: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>' };
+const FB_ICON = { list: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>', listOn: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', like: '<svg viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.6 10H19a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.8 20H7"/></svg>', seen: '<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>', no: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>' };
 const FB_LAB = { list: 'Ma liste', like: 'J\'aime', seen: 'Déjà vu', no: 'Ne pas recommander' };
 const fbButtons = (it, cls) => { const f = Object.assign({}, fbOf(it) || {}, { list: inMyList(it) }); return ['list', 'like', 'seen', 'no'].map(k => `<button class="${cls}${f[k] ? ' on' : ''}" data-fb="${k}" title="${k === 'list' ? (f.list ? 'Retirer de Ma liste' : 'Ajouter à Ma liste') : FB_LAB[k]}">${k === 'list' && f.list ? FB_ICON.listOn : FB_ICON[k]}${cls === 'fbb' ? '<span>' + FB_LAB[k] + '</span>' : ''}</button>`).join(''); };
 /* Titre, année et affiche de chaque film ou série regardé (synchronisés) : l'Historique et Reprendre le retrouvent même sans
@@ -5792,6 +5804,7 @@ function histTrack(c, ended) {
   const done = ended || (dur > 300 && (c.ep ? pos > dur * 0.92 || dur - pos < 150 : pos > dur * 0.95 || dur - pos < 240));
   const k = itemKey(c.it);
   if (done || pos >= 300) seenPut(k, c.ep ? 'S' + c.ep.s + 'E' + c.ep.n : '', done);
+  if (done && !c.ep) markSeen(c.it);                     // film fini : « Déjà vu » et sorti de Ma liste
   if (done) {
     if (c.next) histPut({ k, url: c.next.url, lab: 'S' + c.next.s + 'E' + c.next.n, pos: 0, dur: 0, nx: null });   // série : prochain épisode à voir
     else histDrop(k);
