@@ -242,18 +242,26 @@ function sendFile(t, f, req, res) {
     m ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}));
   if (req.method === 'HEAD') return res.end();
   const st = f.createReadStream({ start, end });
-  if (t) { const r = { t, f, pos: start }; RD.add(r); st.on('data', b => { r.pos += b.length; }); res.on('close', () => { RD.delete(r); }); throttleTick(); }
+  if (t) { const r = { t, f, pos: start, st }; RD.add(r); st.on('data', b => { r.pos += b.length; }); res.on('close', () => { RD.delete(r); }); throttleTick(); }
   /* Lecteur qui saute (index en fin de fichier, déplacement) : la demande la plus récente passe avant les autres. Sans ça,
      webtorrent sert ses sélections dans l'ordre d'arrivée et la première (tout le fichier depuis le début) passe d'abord :
      la fin n'arrivait qu'avec le fichier presque entier. */
   if (t && !t.destroyed && t.ready && f._startPiece != null && t.pieceLength) {
-    // priorité limitée aux ≈ 32 Mo qui suivent l'endroit demandé (le reste suit la sélection habituelle) : une sélection sur
-    // tout le fichier, recalculée à chaque morceau reçu, faisait monter le processeur pendant le téléchargement
-    const pc = b => Math.max(f._startPiece, Math.min(f._endPiece, Math.floor((f.offset + b) / t.pieceLength))), p0 = pc(start);
-    const p1 = Math.min(pc(end), p0 + Math.max(2, Math.ceil(32e6 / t.pieceLength)));
-    const prio = t._prioN = (t._prioN || 1) + 1;
-    try { t.select(p0, p1, prio); t.critical(p0, Math.min(p1, p0 + 1)); } catch (e) {}
-    res.on('close', () => { try { if (!t.destroyed) t.deselect(p0, p1, prio); } catch (e) {} });
+    /* priorité aux ≈ 64 Mo qui suivent l'endroit LU (pas seulement celui demandé au départ) : la fenêtre avance avec la lecture,
+       tous les 16 Mo lus. Avant, seuls les 32 premiers Mo étaient prioritaires ; ensuite la lecture rattrapait le
+       téléchargement et le film coupait. Fenêtre limitée (pas tout le fichier) : processeur ménagé */
+    const pc = b => Math.max(f._startPiece, Math.min(f._endPiece, Math.floor((f.offset + b) / t.pieceLength))), pEnd = pc(end);
+    let cur = null, at = -1;
+    const win = pos => {
+      if (t.destroyed) return; const p0 = pc(pos), p1 = Math.min(pEnd, p0 + Math.max(2, Math.ceil(64e6 / t.pieceLength)));
+      if (cur && cur[0] === p0) return;
+      const prio = t._prioN = (t._prioN || 1) + 1;
+      try { if (cur) t.deselect(cur[0], cur[1], cur[2]); t.select(p0, p1, prio); t.critical(p0, Math.min(p1, p0 + 1)); } catch (e) {}
+      cur = [p0, p1, prio]; at = pos;
+    };
+    win(start);
+    st.on('data', () => { const r = [...RD].find(x => x.f === f && x.t === t && x.st === st); const pos = r ? r.pos : at; if (pos - at >= 16e6) win(pos); });
+    res.on('close', () => { try { if (!t.destroyed && cur) t.deselect(cur[0], cur[1], cur[2]); } catch (e) {} });
   }
   st.on('error', () => { try { res.destroy(); } catch (e) {} });
   res.on('close', () => { try { st.destroy(); } catch (e) {} });
