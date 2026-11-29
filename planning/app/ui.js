@@ -453,6 +453,7 @@ function render(){
   setTimeout(_syncSideTop,0);
   // Mois/années voisins redessinés à l'avance (données à jour) pour le prochain glissement
   if(window._pgPrebuild){window._pgDropPre();window._pgPrebuild();}
+  if(window._PM)_pmPaint();
 }
 
 function renderMonth(el_heads,el_cal){
@@ -1668,6 +1669,15 @@ function openDay(key){
       +'</div>';
   }
 
+  // Jour sans congé ni absence : une seule page — la fiche en tête, puis le motif (échange par défaut), la vacation faite,
+  // horaires différents, heures sup, et Congé · Rendu · Absence en bas
+  if(!hasCg&&!absent){
+    window._cvDay={k:key,head:_dayBox.replace(' onclick="openCustomVacModal()" style="cursor:pointer;',' style="').replace(/<button class="adj-pill"[^>]*onclick="event\.stopPropagation\(\);openCustomVacModal\(\)">Modifier<\/button>/,'')+(key?_ruleHtml(key):'')+_excDayLine(key),act:'',sub:0};
+    window._cvDay.act='';window._cvDay.tabs=vac&&vac!=='RH'?'<div class="cv-seg dtabs" id="d-tabs">'+[['mod','Modifier'],['cr','Congé · Rendu'],['ab','Absence']].map(function(x){return '<button type="button" data-t="'+x[0]+'"'+(x[0]==='mod'?' class="on"':'')+' onclick="_dayTab(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>':'';
+    openCustomVacModal();
+    var _sh=document.querySelector('#modal-root .sheet');if(_sh)_sh.classList.add('daymod');
+    if(_note){var _ns=document.querySelector('#modal-root .dbox .ti-note');if(_ns&&_ns.nextElementSibling)_ns.nextElementSibling.textContent=_note;} // texte de la note posé après coup (jamais interprété comme du HTML)
+    _dayNavSetup(key);return;}
   document.getElementById('modal-root').innerHTML=`<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet daymod"><div class="sh"></div>${_dayBox}${key?_ruleHtml(key):''}${vgHtml}<div style="height:16px"></div>${_excDayLine(key)}${ah}<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>`;
   if(_note){var _ns=document.querySelector('#modal-root .ti-note');if(_ns)_ns.nextElementSibling.textContent=_note;}
   try{_dayVgSize();}catch(e){}
@@ -1918,7 +1928,7 @@ function openHdrMenu(){
   requestAnimationFrame(function(){veil.classList.add('on');m.classList.add('on');});}
 document.addEventListener('click',function(e){if(Date.now()-(window._eatClickAt||0)<500){window._eatClickAt=0;e.stopPropagation();e.preventDefault();}},true);
 // Barre d'onglets (téléphone) : l'onglet allumé suit la fenêtre ouverte
-function _tbGo(t){_haptic();
+function _tbGo(t){if(t==='pose'){if(window._PM)_pmEnd();else _pmStart(null);return;}_haptic();
   if(t==='cal'){if(document.querySelector('#modal-root .overlay')){window._modalBack=null;window._tbRoot=null;closeModal();if(document.querySelector('#modal-root .overlay')){document.getElementById('modal-root').innerHTML='';_unlockBodyScroll();}}
     // déjà sur l'accueil : vers aujourd'hui ; déjà sur le mois en cours : actualiser (comme tirer vers le bas)
     else if(!annualOpen&&curM===NOW.getMonth()&&curY===NOW.getFullYear()&&window.scrollY<=0&&window._ptrRefresh)window._ptrRefresh();else goToday();}
@@ -2253,6 +2263,97 @@ function _dayMenuAct(key,act){
   if(act==='swap'){_swapPostModal(key);return;}
   if(act==='ex')openExchange(key);else openPoseModal(act,1);
 }
+// Motif d'une absence (congé exceptionnel de l'accord, ou sans motif) ; rentrée scolaire = ½ journée…
+function _poseExcHtml(date){var excH='';{var _y=date.getFullYear(),_sel='width:100%;height:42px;box-sizing:border-box;padding:0 10px;border:0.5px solid var(--border);border-radius:var(--r);font-size:15px;background:var(--bg2);color:var(--text)';
+    excH='<select id="_exc-m" onchange="_excPick()" style="'+_sel+';margin-bottom:6px"><option value="">Absence (sans motif)</option>'
+      // « Absence non rémunérée » n'est plus proposée (même traitement que la grève) ; les jours déjà saisis restent lus
+      +Object.keys(EXC_M).filter(function(m){return m!=='nonrem';}).map(function(m){return '<option value="'+m+'">'+EXC_M[m].l+'</option>';}).join('')+'</select>'
+      +'<div id="_exc-i" style="font-size:11px;color:var(--text3);line-height:1.4;min-height:15px;margin-bottom:8px"></div>'
+      +'<div id="_exc-g" style="display:none;margin-bottom:10px"><span class="bpseg" id="_exc-gv" data-v="j" style="display:flex">'+[['h','1 heure'],['dj','½ journée'],['j','journée']].map(function(o){return '<span style="flex:1;text-align:center"'+(o[0]==='j'?' class="on"':'')+' onclick="var g=this.parentNode;g.dataset.v=\''+o[0]+'\';[].forEach.call(g.children,function(c){c.classList.toggle(\'on\',c===this);},this)">'+o[1]+'</span>';}).join('')+'</span>'
+      +'<details style="margin-top:6px;font-size:11px;color:var(--text3);line-height:1.45"><summary style="cursor:pointer;color:var(--blue)">Règles de décompte</summary><div style="margin-top:4px">'+getGreveConf().txt+'</div></details></div>'
+      +'<div id="_exc-o" style="display:none;margin-bottom:10px"><input id="_exc-lbl" maxlength="40" placeholder="Précision (facultatif)" style="'+_sel+';font-size:13px;margin-bottom:8px">'
+      +_excKeepRows(null)+'</div>'
+      +'<div id="_exc-h" style="display:none;margin-bottom:10px"><div style="font-size:11px;color:var(--text3);margin-bottom:5px">L’autre moitié de la vacation</div>'
+      +'<span class="bpseg" id="_exc-r" data-v="work" style="display:flex">'+['work','rend'].map(function(v,i){return '<span style="flex:1;text-align:center"'+(i?'':' class="on"')+' onclick="var g=this.parentNode;g.dataset.v=\''+v+'\';[].forEach.call(g.children,function(c){c.classList.toggle(\'on\',c===this);},this)">'+(v==='work'?'travaillée':'en rendus')+'</span>';}).join('')+'</span></div>';
+    window._excYear=_y;}return excH;}
+// Page du jour : Modifier, ou poser des congés, des rendus, une absence sur un mini calendrier
+function _dayTab(t){if(t==='mod')return;var k=pendingKey;closeModal();_pmStart(k,t==='ab'?'absent':'cg');}
+// jour qu'on peut poser : travaillé, pas déjà en congé, rendu ou absence
+function _psOk(k){var d=new Date(k+'T12:00:00'),g=getVac(d),c=(S.conges||{})[k];return !!(g.vac&&g.vac!=='RH'&&!g.absent&&!c);}
+// Ce que coûte la sélection : congés au décompte réel (semaine complète = 5 j…), rendus en heures, absences en jours
+function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){return sel[k]==='cg';}),rd=K.filter(function(k){return sel[k]==='rend';}),ab=K.filter(function(k){return sel[k]==='absent';}),dl=K.filter(function(k){return sel[k]==='del';}),out=[];
+  if(!S.conges)S.conges={};
+  // pose simulée le temps du calcul (décompte réel, soldes au moment des jours posés), puis défaite
+  var keep={};K.forEach(function(k){keep[k]=S.conges[k];});
+  var ys={};cg.forEach(function(k){ys[k.slice(0,4)]=1;});var b={};Object.keys(ys).forEach(function(y){b[y]=computeCongesRest(+y);});
+  var def=rd.length?canPlaceRendu(rd):0;
+  try{cg.forEach(function(k){S.conges[k]='cg';});rd.forEach(function(k){S.conges[k]='rend';});dl.forEach(function(k){delete S.conges[k];});
+    if(cg.length){var n=0,rest=[];Object.keys(ys).forEach(function(y){var a=computeCongesRest(+y);n+=b[y]-a;rest.push(a+' j'+(Object.keys(ys).length>1?' en '+y:''));});
+      out.push('<b style="color:var(--green)">Congés '+n+' j</b> <span style="color:var(--text3)">· reste '+rest.join(', ')+'</span>');}
+    if(rd.length){var last=rd[rd.length-1],dl2=new Date(last+'T12:00:00'),dispo=calcDispoAtDate(dl2);
+      out.push('<b style="color:var(--rend-text)">Rendus '+fmtMin(rd.reduce(function(t,k){return t+getDur(new Date(k+'T12:00:00'));},0))+'</b> <span style="color:'+(def>0?'var(--red)':'var(--text3)')+'">· '+(def>0?'manque '+fmtMin(def):'reste '+fmtMin(Math.max(0,dispo))+' au '+dl2.getDate()+' '+MCs[dl2.getMonth()])+'</span>');}
+  }finally{K.forEach(function(k){if(keep[k]===undefined)delete S.conges[k];else S.conges[k]=keep[k];});}
+  if(ab.length)out.push('<b>Absence '+ab.length+' j</b>');
+  if(dl.length)out.push('<b style="color:var(--red)">Retirer '+dl.length+' j</b>');
+  return out.join('<br>');}
+// ── Mode pose : congés, rendus, absences sur le grand calendrier ──
+// Toucher des jours (ou glisser pour une période), au type choisi dans la barre du bas ; « Retirer » enlève des jours déjà posés.
+// Entrée : bouton Poser de la barre d'onglets, appui long sur un jour, ou Congé · Rendu / Absence dans la page du jour.
+function _pmStart(k,type,stay){if(document.querySelector('#modal-root .overlay'))closeModal();if(annualOpen&&typeof toggleAnnual==='function')toggleAnnual();
+  var P=window._PM={type:type||(window._PM0||'cg'),sel:{},last:k||null};if(k&&_pmOk(k,P.type))P.sel[k]=P.type;
+  if(k&&!stay){var d=new Date(k+'T12:00:00');if(d.getMonth()!==curM||d.getFullYear()!==curY){curY=d.getFullYear();curM=d.getMonth();render();}}
+  document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();}
+function _pmEnd(){window._PM=null;document.body.classList.remove('pm-on');['pm-bar','pm-cap'].forEach(function(id){var e=document.getElementById(id);if(e)e.remove();});_pmPaint(true);}
+// jour sélectionnable : à poser (travaillé, libre) ou, pour Retirer, déjà posé
+function _pmOk(k,t){return t==='del'?!!(S.conges||{})[k]:_psOk(k);}
+function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('pm-bar');if(!b){b=document.createElement('div');b.id='pm-bar';document.body.appendChild(b);}
+  if(!document.getElementById('pm-cap')){var c=document.createElement('div');c.id='pm-cap';c.innerHTML='<span class="pm-dot"></span>Mode pose<button type="button" onclick="_pmEnd()">Quitter</button>';document.body.appendChild(c);}
+  b.innerHTML='<div class="cv-seg" id="pm-type">'+[['cg','Congé'],['rend','Rendu'],['absent','Absence'],['del','Retirer']].map(function(x){return '<button type="button" data-v="'+x[0]+'"'+(P.type===x[0]?' class="on"':'')+' onclick="_pmType(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'
+    +(P.type==='absent'?'<div id="pm-exc" style="margin-top:8px">'+_poseExcHtml(new Date((P.last||dk(NOW))+'T12:00:00'))+'</div>':'')
+    +'<div id="pm-sum"></div>'
+    +'<div class="pm-btns"><button type="button" class="mb" onclick="_pmWeek()">Semaine</button><button type="button" class="mb" onclick="_pmEnd()">Annuler</button><button type="button" class="mb pri" onclick="_pmGo()">Valider</button></div>';
+  if(P.type==='absent')_excPick();_pmSum();}
+// le type choisi vaut pour les prochains jours touchés, pas pour ceux déjà choisis
+function _pmType(v){var P=window._PM;_haptic();var was=P.type;P.type=v;window._PM0=v==='del'?window._PM0:v;if((v==='absent')!==(was==='absent'))_pmBar();else[].forEach.call(document.querySelectorAll('#pm-type [data-v]'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===v);});_pmPaint();}
+function _pmSum(){var P=window._PM,e=document.getElementById('pm-sum');if(!P||!e)return;var t=_psSum(P.tmp||P.sel);e.innerHTML=t||'<span style="color:var(--text3)">Toucher des jours, ou glisser pour une période</span>';}
+// cases du calendrier : marquées selon la sélection (redessinées après chaque rendu du mois)
+function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{};[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var t=off?null:S2[e.getAttribute('data-key')];
+  e.classList.toggle('pm-in',!!t);['cg','rend','absent','del'].forEach(function(x){e.classList.toggle('pm-'+x,t===x);});e.classList.toggle('pm-no',!off&&!!P&&!_pmOk(e.getAttribute('data-key'),P.type));});if(!off)_pmSum();}
+// Semaine : tous les jours de la semaine du dernier jour touché, au type choisi
+function _pmWeek(){var P=window._PM;if(!P)return;var k=P.last||dk(NOW),m=getMonday(new Date(k+'T12:00:00'));_haptic();for(var i=0;i<7;i++){var d=new Date(m);d.setDate(m.getDate()+i);var x=dk(d);if(_pmOk(x,P.type))P.sel[x]=P.type;}_pmPaint();}
+// gestes sur le calendrier en mode pose : toucher ajoute ou retire un jour, glisser choisit une période (pas de changement de mois)
+(function(){var drag=null,lastT=0;
+  // le doigt touche la case (.dc) ou son contenu (.dci, qui porte la date)
+  var keyOf=function(t){var c=t&&t.closest&&t.closest('#cal .dci[data-key], #cal .dc');if(!c)return null;if(c.hasAttribute('data-key'))return c.getAttribute('data-key');var i=c.querySelector('.dci[data-key]');return i?i.getAttribute('data-key'):null;};
+  var cellAt=function(x,y){return keyOf(document.elementFromPoint(x,y));};
+  var range=function(a,b,t){var r=[],x=new Date((a<b?a:b)+'T12:00:00'),e=new Date((a<b?b:a)+'T12:00:00');while(x<=e){var k=dk(x);if(_pmOk(k,t))r.push(k);x.setDate(x.getDate()+1);}return r;};
+  var start=function(k){drag={a:k,b:k,moved:false};};
+  var move=function(k){var P=window._PM;if(!drag||!k||k===drag.b)return;drag.b=k;drag.moved=true;P.tmp=Object.assign({},P.sel);range(drag.a,k,P.type).forEach(function(x){P.tmp[x]=P.type;});_pmPaint();};
+  var end=function(){var P=window._PM;if(!drag||!P)return;var D=drag;drag=null;P.last=D.b;
+    if(D.moved)P.sel=P.tmp||P.sel;else if(_pmOk(D.a,P.type)){if(P.sel[D.a]===P.type)delete P.sel[D.a];else P.sel[D.a]=P.type;}
+    P.tmp=null;_haptic();_pmPaint();};
+  var on=function(e){return window._PM&&keyOf(e.target);};
+  // tout toucher, même hors mode pose (appui long qui l'ouvre) : les événements souris simulés qui suivent sont ignorés
+  document.addEventListener('touchstart',function(){lastT=Date.now();},{capture:true,passive:true});document.addEventListener('touchend',function(){lastT=Date.now();},{capture:true,passive:true});
+  document.addEventListener('touchstart',function(e){if(!on(e)||e.touches.length>1)return;e.stopPropagation();lastT=Date.now();var t=e.touches[0];start(cellAt(t.clientX,t.clientY));},{capture:true,passive:true});
+  document.addEventListener('touchmove',function(e){if(!drag||!window._PM)return;e.stopPropagation();if(e.cancelable)e.preventDefault();var t=e.touches[0];move(cellAt(t.clientX,t.clientY));},{capture:true,passive:false});
+  document.addEventListener('touchend',function(e){if(!drag||!window._PM)return;e.stopPropagation();lastT=Date.now();end();window._eatClickAt=Date.now();},{capture:true,passive:true});
+  document.addEventListener('mousedown',function(e){if(!on(e)||Date.now()-lastT<800)return;e.stopPropagation();start(cellAt(e.clientX,e.clientY));},true);
+  document.addEventListener('mousemove',function(e){if(!drag||!window._PM||Date.now()-lastT<800||!e.buttons)return;move(cellAt(e.clientX,e.clientY));},true);
+  document.addEventListener('mouseup',function(e){if(!drag||!window._PM||Date.now()-lastT<800)return;end();},true);
+  // en mode pose, un toucher sur un jour n'ouvre pas sa page
+  document.addEventListener('click',function(e){if(on(e)){e.stopPropagation();e.preventDefault();}},true);})();
+// Valider : jours à retirer, puis chaque type en périodes de jours qui se suivent, posées l'une après l'autre
+async function _pmGo(){var P=window._PM;if(!P)return;var K=Object.keys(P.sel).sort();if(!K.length){_pmEnd();return;}
+  var dl=K.filter(function(k){return P.sel[k]==='del';});
+  if(dl.length){pushUndo('Jours retirés ('+dl.length+')');var _pid=window._aid||'default',_st={};try{_st=JSON.parse(localStorage.getItem('gcal_event_ids_'+_pid)||'{}');}catch(e){}
+    dl.forEach(function(k){var t=(S.conges||{})[k];delete S.conges[k];removeHistoryForKey(k);delete _st[k];if(t==='absent'){var o=(S.overrides||{})[k];if(o&&o.absent)delete S.overrides[k];if(S.excInfo)delete S.excInfo[k];}});
+    try{localStorage.setItem('gcal_event_ids_'+_pid,JSON.stringify(_st));}catch(e){}recalcAllMatelas();saveState();}
+  var runs=[];['absent','cg','rend'].forEach(function(t){var ks=K.filter(function(k){return P.sel[k]===t;}),cur=null;
+    ks.forEach(function(k){if(cur){var x=new Date(cur.b+'T12:00:00'),ok=true;x.setDate(x.getDate()+1);while(dk(x)<k){if(_psOk(dk(x))){ok=false;break;}x.setDate(x.getDate()+1);}if(ok){cur.b=k;return;}}cur={t:t,a:k,b:k};runs.push(cur);});});
+  var u=document.getElementById('pose-until');if(!u){u=document.createElement('input');u.type='hidden';u.id='pose-until';document.body.appendChild(u);}
+  window._psBatch=true;try{for(var i=0;i<runs.length;i++){u.value=runs[i].b;await applyPose(runs[i].t,runs[i].a,runs[i].a===runs[i].b);}}finally{window._psBatch=false;u.remove();}
+  _pmEnd();render();gcalTrigger();}
 function openPoseModal(type,fromMenu){
   // Ouvert depuis le mini-menu du calendrier : Retour ferme au lieu d'ouvrir la fiche du jour
   const back=fromMenu?'closeModal()':'openDay(\''+(pendingKey||_lpk)+'\')';
@@ -2264,18 +2365,7 @@ function openPoseModal(type,fromMenu){
   const lbl=type==='cg'?'Congé':type==='rend'?'Rendu':'Absence';
   const color=type==='cg'?'var(--green)':type==='rend'?'var(--rend-text)':'var(--text2)';
   // Absence : motif (congé exceptionnel de l'accord, ou sans motif) ; rentrée scolaire = ½ journée, l'autre moitié travaillée ou en rendus
-  var excH='';if(type==='absent'){var _y=date.getFullYear(),_sel='width:100%;height:42px;box-sizing:border-box;padding:0 10px;border:0.5px solid var(--border);border-radius:var(--r);font-size:15px;background:var(--bg2);color:var(--text)';
-    excH='<select id="_exc-m" onchange="_excPick()" style="'+_sel+';margin-bottom:6px"><option value="">Absence (sans motif)</option>'
-      // « Absence non rémunérée » n'est plus proposée (même traitement que la grève) ; les jours déjà saisis restent lus
-      +Object.keys(EXC_M).filter(function(m){return m!=='nonrem';}).map(function(m){return '<option value="'+m+'">'+EXC_M[m].l+'</option>';}).join('')+'</select>'
-      +'<div id="_exc-i" style="font-size:11px;color:var(--text3);line-height:1.4;min-height:15px;margin-bottom:8px"></div>'
-      +'<div id="_exc-g" style="display:none;margin-bottom:10px"><span class="bpseg" id="_exc-gv" data-v="j" style="display:flex">'+[['h','1 heure'],['dj','½ journée'],['j','journée']].map(function(o){return '<span style="flex:1;text-align:center"'+(o[0]==='j'?' class="on"':'')+' onclick="var g=this.parentNode;g.dataset.v=\''+o[0]+'\';[].forEach.call(g.children,function(c){c.classList.toggle(\'on\',c===this);},this)">'+o[1]+'</span>';}).join('')+'</span>'
-      +'<details style="margin-top:6px;font-size:11px;color:var(--text3);line-height:1.45"><summary style="cursor:pointer;color:var(--blue)">Règles de décompte</summary><div style="margin-top:4px">'+getGreveConf().txt+'</div></details></div>'
-      +'<div id="_exc-o" style="display:none;margin-bottom:10px"><input id="_exc-lbl" maxlength="40" placeholder="Précision (facultatif)" style="'+_sel+';font-size:13px;margin-bottom:8px">'
-      +_excKeepRows(null)+'</div>'
-      +'<div id="_exc-h" style="display:none;margin-bottom:10px"><div style="font-size:11px;color:var(--text3);margin-bottom:5px">L’autre moitié de la vacation</div>'
-      +'<span class="bpseg" id="_exc-r" data-v="work" style="display:flex">'+['work','rend'].map(function(v,i){return '<span style="flex:1;text-align:center"'+(i?'':' class="on"')+' onclick="var g=this.parentNode;g.dataset.v=\''+v+'\';[].forEach.call(g.children,function(c){c.classList.toggle(\'on\',c===this);},this)">'+(v==='work'?'travaillée':'en rendus')+'</span>';}).join('')+'</span></div>';
-    window._excYear=_y;}
+  var excH=type==='absent'?_poseExcHtml(date):'';
   const bg=type==='cg'?'var(--green-l)':type==='rend'?'var(--rend-l)':'var(--bg3)';
 
   // Build list of next worked days for "jusqu'au" picker (next 60 days)
@@ -2971,7 +3061,7 @@ function rhCompareShow(rh,silent){
   const dLbl=x=>/^\d{4}-/.test(x.lbl)?dayL(x.lbl):x.lbl;
   // Heures sup : le gestionnaire compte peut-être avec l'autre méthode (durée / horaires) — vérifié en recalculant, pas deviné
   const hsM=_hsMode(),hsAltM=hsM==='horaires'?'duree':'horaires',hsAltL=hsAltM==='duree'?'durée':'horaires';let altHs=null;
-  if(acqIts.some(x=>x.k==='hs'&&!x.ig)){const pm=pr.hsMode;try{if(hsAltM==='horaires')pr.hsMode='horaires';else delete pr.hsMode;const G2=buildGen(false);altHs={};Object.keys(G2).forEach(ym=>{const g=G2[ym];altHs[ym]=(g.hs||0)+(g.ram||0);});}catch(e){altHs=null;}finally{if(pm)pr.hsMode=pm;else delete pr.hsMode;}}
+  // (méthode choisie jour par jour : plus de recalcul avec l'autre méthode)
   const hsAlt=x=>{if(x.k!=='hs'||!altHs||x.ig)return null;const al=altHs[x.ym]||0;return Math.abs(x.s-al)<Math.abs(x.s-x.a)-1?al:null;};
   let hsExpl=0;
   acqIts.filter(x=>!shifted.has(x)).forEach(x=>{const al=hsAlt(x);if(al!=null&&Math.abs(al-x.s)<2)hsExpl++; // la ligne en tête : seulement si un mois tombe juste
@@ -3028,9 +3118,6 @@ function rhCompareShow(rh,silent){
     return '<button class="tg-mo'+(ym===selM?' on':'')+(!L.length&&!D?' z':'')+'" onclick="_tgPick('+ym+')"><small>'+MCs[ym%12]+'</small><b style="color:'+c+'">'+v+'</b></button>';};
   const frise=months.length>1?'<div class="tg-mos">'+months.map(chip).join('')+'</div>':'';
   const restNote=bad(restH)?'<div class="tg-note"><i class="ti ti-info-circle"></i><div>Expiration : '+(restH>0?'l’app':'le tableau')+' perd '+fmtMin(Math.abs(restH))+' de plus, du fait des écarts ci-dessus. '+_rhIgnLink('rest',restH)+'</div></div>':'';
-  // heures sup expliquées par la méthode : une ligne en tête pour changer de méthode d'un geste
-  const hsNote=hsExpl&&selM==null?'<div class="tg-note tg-hs"><i class="ti ti-arrows-exchange"></i><div><b>Le tableau compte les heures sup en méthode '+hsAltL+'.</b> L’app est en méthode '+(hsM==='duree'?'durée':'horaires')+'.'
-    +'<button class="tg-b" onclick="hsModeSet(\''+hsAltM+'\');rhOpenFrom(window._rvFrom||\'recap\')">Passer en méthode '+hsAltL+'</button></div></div>':'';
   const cA0=R.consA+R.adjr,mA0=R.matA+R.xadj,rp=v=>bad(v)?'dont '+fmtMin(Math.abs(v))+' repris':'';
   const t3=(l,t,a,c,note)=>'<tr'+(c?' class="'+c+'"':'')+'><td>'+l+'</td><td>'+(t?fmtMin(t):'—')+'</td><td>'+(a?fmtMin(a):'—')+'</td>'+(bad(t-a)?'<td class="'+(a-t>0?'rc-pos':'rc-neg')+'">'+fmtE(a-t)+(note?'<br><small style="color:var(--text3);font-weight:400">'+note+'</small>':'')+'</td>':'<td><span class="rc-ok">✓</span></td>')+'</tr>';
   const consTbl='<div style="font-size:11px;color:var(--text3);margin:2px 0 4px">Rendus déduits depuis le départ</div><table class="rc-t"><tr><th></th><th>Tableau</th><th>App</th><th>Écart</th></tr>'+t3('Sur les heures',R.consT,cA0,'',rp(R.adjr))+(R.hasMat?t3('Sur le matelas',R.matT,mA0,'',rp(R.xadj)):'')+t3('Total',R.consT+R.matT,cA0+mA0,'rc-tot',rp(R.adjr+R.xadj))+'</table>';
@@ -3059,7 +3146,7 @@ function rhCompareShow(rh,silent){
     +frise
     +'<div class="tg-pills"><button class="adj-pill" onclick="_rhView()"><i class="ti ti-table"></i>Voir le tableau</button><button class="adj-pill" onclick="rhCompareOpen()"><i class="ti ti-file-import"></i>Importer</button></div>'
     +'<div class="tg-nums-t" onclick="this.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Les chiffres <i class="ti ti-chevron-down rv-ch"></i></div><div class="tg-nums">'+nums+'</div></div>'
-    +hsNote+list
+    +list
     +(selM==null?restNote:'')
     +(selM==null&&neu.length?fold('Sans effet',neu.length+'',neu.map(row).join(''),false):'')
     +(selM==null&&done.length?fold('Réglés',done.length+'',done.map(row).join('')+(done.length>1?'<button class="rv-b2" onclick="rhRevertAll()">Tout annuler</button>':'')):'')
@@ -3091,7 +3178,7 @@ function _applyPoseMatelas(type,startKey,endKey){
   saveState();closeModal();render();gcalTrigger();
 }
 async function applyPose(type,startKey,unique){
-  const endKey=unique?startKey:(document.getElementById('pose-until').value||startKey);
+  const endKey=unique?startKey:((document.getElementById('pose-until')||{}).value||startKey);
   const start=new Date(startKey+'T12:00:00');
   const end=new Date(endKey+'T12:00:00');
 
@@ -3176,7 +3263,7 @@ async function applyPose(type,startKey,unique){
   const color=type==='cg'?'#6a9878':type==='rend'?'#A8BF7A':'#c88048';
   logH(fmtDate(start)+(unique?'':' au '+fmtDate(end))+' -> '+label,color,startKey);
   if(!unique&&S.history[0]&&!_histPeriod(S.history[0]))S.history.shift(); // repos en bout de période : la ligne ne les montre pas
-  saveState();closeModal();render();
+  saveState();if(!window._psBatch)closeModal();render();
   gcalTrigger();
 }
 
@@ -4381,7 +4468,7 @@ function openMergedMoisModal(mym,tab){
   const _moCfgBtn='';
   const hsAltLine=Math.round(totAlt)!==Math.round(tot)?'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0 2px;margin-top:6px;border-top:0.5px solid var(--border2)"><span style="font-size:11px;color:var(--text3)">Méthode « '+(_hsAlt==='horaires'?'horaires':'durée')+' » (Réglages › Calcul)</span><b style="font-size:13px;color:var(--text2)">'+fmtMin(totAlt)+'</b></div>'
     :'<div style="font-size:11px;color:var(--text3);padding:8px 0 2px;margin-top:6px;border-top:0.5px solid var(--border2)">Même total avec la méthode « '+(_hsAlt==='horaires'?'horaires':'durée')+' »</div>';
-  const hsSection='<div class="ucard" style="margin:0;padding:8px 12px">'+hsColHdr+hsSummary+hsAltLine+'</div>'+(hsRows?_mmBox(hsRows):'');
+  const hsSection='<div class="ucard" style="margin:0;padding:8px 12px">'+hsColHdr+hsSummary+'</div>'+(hsRows?_mmBox(hsRows):'');
 
   // === Créés ce mois ===
   const{gen:gen2}=calcSoldes();const gm=gen2[mym]||{};
@@ -4573,7 +4660,7 @@ function closeModal(){
   window._tbRoot=null;window._rgYM=null;
   window._svYear=null; // le salaire du Suivi revient à l'année en cours
   // Tableau Gestion ouvert depuis le modal rendus : on y revient à la fermeture
-  window._rvFrom=null;window._mmFrom=null;window._tgM=null;window._tgAll=false;
+  window._rvFrom=null;window._mmFrom=null;window._tgM=null;window._tgAll=false;window._cvDay=null;
   if(window._settingsPid){try{saveProfileFromDD(window._settingsPid);}catch(e){}window._settingsPid=null;}
   document.getElementById('modal-root').innerHTML='';pendingKey=null;document.querySelectorAll('.bloc.active,.ctr.active').forEach(el=>el.classList.remove('active'));_unlockBodyScroll();
   // Kill sticky hover on touch devices
@@ -5251,8 +5338,6 @@ function openSettingsModal(tab){
     +_sh+'Génération des rendus</div>'+_co
     +'<div class="srow" '+_sr+'><div style="display:flex;gap:20px;align-items:center;flex:1;padding-left:4px">'+_rendDots+'</div><button '+_bS+' onclick="openAnnualSettingsModal('+new Date().getFullYear()+')">Changer</button></div>'
     +'<div class="srow" '+_sr+'><div class="slbl">Heures valables un an <span style="display:block;color:var(--text3);font-size:11px;margin-top:2px;line-height:1.35">reports toujours accordés</span></div><label class="tgl"><input type="checkbox"'+(pr.profile.exp12?' checked':'')+' onchange="exp12Set(this.checked)"><span class="tgl-s"></span></label></div>'
-    +'<div class="srow" '+_sr+'><div class="slbl">Heures sup d’une vacation changée <span style="display:block;color:var(--text3);font-size:11px;margin-top:2px;line-height:1.35">'+(_hsMode()==='horaires'?'ce qui sort des horaires prévus (comme une mixte)':'la plus longue des deux, prévue ou faite')+'</span></div>'
-      +'<div class="cv-seg" style="width:170px;flex:none"><button type="button" class="'+(_hsMode()==='duree'?'on':'')+'" onclick="hsModeSet(\'duree\',this)">Durée</button><button type="button" class="'+(_hsMode()==='horaires'?'on':'')+'" onclick="hsModeSet(\'horaires\',this)">Horaires</button></div></div>'
     +_sh+'Mes données</div>'+_co
     // Historique côté serveur : une version par jour, 60 jours
     +'<div class="srow" '+_sr+'><div class="slbl">Sauvegardes</div><button '+_bS+' onclick="_histOpen()">Voir</button></div>'
@@ -5908,15 +5993,17 @@ function confirmDeleteProfile(id){deleteProfile(id);closeModal();render();openSe
 function _cvExTFill(){var W=window._cvW||{},V=W.exVac&&getVAC(new Date(_cvFKey()+'T12:00:00'))[W.exVac];if(!V)return;var t=parseHM(V.fin)-parseHM(V.deb);if(t<0)t+=1440;var pz=t-(V.dur||0);
   W.exT={deb:V.deb||'',fin:V.fin||'',pause:pz>=60?'60':pz>=45?'45':'0'};_cvExTSet();}
 function _cvExTSet(){var T=(window._cvW||{}).exT||{};[['cv-exd','deb'],['cv-exf','fin'],['cv-exp','pause']].forEach(function(a){var e=document.getElementById(a[0]);if(e)e.value=T[a[1]]||(a[1]==='pause'?'0':'');});}
-function _cvExTRead(){var W=window._cvW,g=function(id){var e=document.getElementById(id);return e?e.value:'';};if(W)W.exT={deb:g('cv-exd'),fin:g('cv-exf'),pause:g('cv-exp')};}
-function _cvExHr(on){var W=window._cvW;W.exHr=on;var f=document.getElementById('cv-exhr-f');if(f)f.style.display=on?'':'none';if(on&&!(W.exT&&W.exT.deb))_cvExTFill();}
+function _cvExTRead(){var W=window._cvW,g=function(id){var e=document.getElementById(id);return e?e.value:'';};if(W)W.exT={deb:g('cv-exd'),fin:g('cv-exf'),pause:g('cv-exp')};_cvSyncF();}
+function _cvExHr(on){var W=window._cvW;W.exHr=on;var f=document.getElementById('cv-exhr-f');if(f)f.style.display=on?'':'none';if(on&&!(W.exT&&W.exT.deb))_cvExTFill();_cvSyncF();}
 
 
 function _cvDraftSave(){var g=function(id){var e=document.getElementById(id);return e?e.value:null;};
   window._cvDraft={name:g('custom-name'),deb:g('custom-deb'),fin:g('custom-fin'),pause:g('custom-pause'),prime:g('custom-prime'),amt:g('cv-autre-amt'),note:g('cv-note'),xl:g('cv-exr-lbl'),xd:g('cv-exr-dur')};}
 // Redessine la page (même position, sans animation) en gardant la saisie
-function _cvRerender(){_cvDraftSave();window._cvRe=1;var sh=document.querySelector('#modal-root .sheet'),st=sh?sh.scrollTop:0;openCustomVacModal();
+function _cvRerender(){_cvDraftSave();window._cvRe=1;var sh=document.querySelector('#modal-root .sheet'),st=sh?sh.scrollTop:0;openCustomVacModal();var _nt=pendingKey&&(S.notes||{})[pendingKey],_ni=_nt&&document.querySelector('#modal-root .dbox .ti-note');if(_ni&&_ni.nextElementSibling)_ni.nextElementSibling.textContent=_nt;
   var s2=document.querySelector('#modal-root .sheet'),o2=document.querySelector('#modal-root .overlay');if(o2)o2.style.animation='none';if(s2){s2.style.animation='none';s2.scrollTop=st;}}
+// « Un autre jour » : la frise des jours s'ouvre ; coupé, retour au jour même
+function _cvAutreJour(on){var W=window._cvW;if(!W)return;_haptic();W.ad=on;if(!on){W.when='day';W.other=null;W.wOff=0;W.exVac=_cvWInit(pendingKey).exVac;}_cvRerender();}
 function _cvSetWhen(w){var W=window._cvW;if(!W||W.when===w)return;_haptic();W.when=w;_exState.mode=w==='week'?'week':'day';_cvRerender();}
 function _cvSetRole(r){var W=window._cvW;if(!W||W.role===r)return;W.role=r;_cvRerender();}
 function _cvWeek(n){var W=window._cvW;_haptic();W.wOff=(W.wOff||0)+n;_cvRerender();
@@ -5927,7 +6014,30 @@ function _cvPickDay(k){var W=window._cvW,key=pendingKey;_haptic();var _o=documen
   setTimeout(function(){var n=document.querySelector('.cv-days .exchange-day.pick');if(!_or||!n||!document.body.animate)return;var nr=n.getBoundingClientRect();if(Math.abs(_or.left-nr.left)<2)return;
     var f=document.createElement('div');f.style.cssText='position:fixed;left:'+nr.left+'px;top:'+nr.top+'px;width:'+nr.width+'px;height:'+nr.height+'px;border-radius:18px;background:var(--blue);z-index:9999;pointer-events:none;opacity:.55';
     document.body.appendChild(f);var a=f.animate([{transform:'translateX('+(_or.left-nr.left)+'px)',opacity:.55},{transform:'none',opacity:0}],{duration:260,easing:'cubic-bezier(.3,.8,.3,1)'});a.onfinish=function(){f.remove();};},0);if(k===key){W.other=null;W.when='day';}else{W.other=k;W.when='other';if(window._cvMotif==='autre')window._cvMotif='echange';}W.exVac=null;_cvRerender();}
-function _cvPickExVac(b){var W=window._cvW;W.exVac=b.getAttribute('data-exv');_haptic();if(W.exHr)_cvExTFill();[].forEach.call(document.querySelectorAll('#cv-exg [data-exv]'),function(x){x.classList.toggle('exsel',x===b);});}
+function _cvPickExVac(b){var W=window._cvW;W.exVac=b.getAttribute('data-exv');_haptic();if(W.exHr)_cvExTFill();[].forEach.call(document.querySelectorAll('#cv-exg [data-exv]'),function(x){x.classList.toggle('exsel',x===b);});_cvSyncF();}
+// Vacation choisie dans la grille (et horaires différents) → champs cachés de saisie : le calcul et l'enregistrement s'en servent
+function _cvSyncF(){var W=window._cvW;if(!W||!pendingKey||!document.getElementById('cv-exg')||_cvNamed(window._cvMotif))return;var fk=_cvFKey(),VAC=getVAC(new Date(fk+'T12:00:00')),V=W.exVac&&VAC[W.exVac],T=W.exHr&&W.exT&&W.exT.deb&&W.exT.fin?W.exT:null;if(!V&&!T)return;
+  var st=function(id,v){var e=document.getElementById(id);if(e&&v!=null)e.value=v;},pz='0';
+  if(V)st('custom-name',vLbl(W.exVac,VAC));
+  if(T)pz=T.pause||'0';else{var t=parseHM(V.fin)-parseHM(V.deb);if(t<0)t+=1440;var q=t-(V.dur||0);pz=q>=60?'60':q>=45?'45':'0';}
+  st('custom-deb',T?T.deb:V.deb);st('custom-fin',T?T.fin:V.fin);st('custom-pause',pz);
+  var sel=document.getElementById('custom-prime');if(sel&&V&&sel.value!=='autre'&&!_cvPrimeLock(window._cvMotif)){var pr=V.primes||{};if(window._cvMotif==='autre'||window._cvMotif==='detache')sel.value=pr.antenne?'antenne':pr.reel?'reel':pr.coord?'coord':'';}
+  _cvCalc();}
+// Même jour, motif autre que l'échange, vacation de la grille aux horaires prévus : enregistrée telle quelle (sinon : vacation perso aux horaires saisis)
+function _cvSaveGrid(){var W=window._cvW||{},key=pendingKey,m=window._cvMotif||'autre';if(W.when==='other'||m==='echange'||_cvNamed(m)||!W.exVac)return false;
+  var d=new Date(key+'T12:00:00'),VAC=getVAC(d),V=VAC[W.exVac],cyc=getCycleVac(d).cycleVac;if(!V)return false;
+  // horaires modifiés ouverts mais laissés à ceux de la vacation choisie : la vacation telle quelle
+  if(W.exHr){var T=W.exT||{},t=parseHM(V.fin)-parseHM(V.deb);if(t<0)t+=1440;var q=t-(V.dur||0),pz=q>=60?'60':q>=45?'45':'0';if(T.deb!==V.deb||T.fin!==V.fin||String(T.pause||'0')!==pz)return false;}
+  var sel=document.getElementById('custom-prime'),pr=V.primes||{},pv=pr.antenne?'antenne':pr.reel?'reel':pr.coord?'coord':'';
+  if((m==='autre'||m==='detache')&&sel&&sel.value!==pv)return false; // prime changée : vacation perso
+  var amt=parseFloat(String((document.getElementById('cv-autre-amt')||{}).value||'').replace(/\s/g,'').replace(',','.'));
+  _cvSaveExtras();if(!S.dayPrimes)S.dayPrimes={};
+  if(amt>0&&(m==='formateur'||(sel&&sel.value==='autre')))S.dayPrimes[key]={lbl:m==='formateur'?'Prime formateur':'Prime',amt:Math.round(amt*100)/100};else if(m==='formateur')delete S.dayPrimes[key];
+  var o=(S.overrides||{})[key];
+  if(W.exVac===cyc&&m==='autre'&&_cvHsM()!=='hor'){if(o){pushUndo('Vacation remise');delete S.overrides[key];removeHistoryForKey(key);}}
+  else{pushUndo('Vacation modifiée');if(!S.overrides)S.overrides={};S.overrides[key]={vac:W.exVac,fromSV:!cyc||cyc==='RH',echange:false,hs:_cvHsM()==='hor',hsM:_cvHsM(),formation:m==='forme',motif:m};
+    var ML={autre:'',forme:' (formation suivie)',formateur:' (formateur)',detache:' (détachement)',syndic:' (détachement syndical)'};logH(fmtDate(d)+' -> '+vLbl(W.exVac,VAC)+(ML[m]||''),'#62aadc',key);}
+  saveState();render();gcalTrigger();popCell(key);closeModal();_ruleToast([key]);return true;}
 
 // Enregistre un déplacement (motif) ou un échange : jour cédé (non travaillé) et jour fait, liés l'un à l'autre
 async function _cvSaveMove(){var W=window._cvW||{when:'day'},key=pendingKey,m=window._cvMotif,ex=m==='echange',oKey=key,fKey=key;
@@ -5952,16 +6062,13 @@ async function _cvSaveMove(){var W=window._cvW||{when:'day'},key=pendingKey,m=wi
     if(!(T.deb===bv.deb&&T.fin===bv.fin&&ed===bv.dur)){exB=W.exVac;nv={deb:T.deb,fin:T.fin,dur:ed,panier:epn,hidden:true,label:vLbl(W.exVac,VF),primes:Object.assign({},bv.primes||{})};}}
   var V=W.exVac;if(nv){V='_p_'+nv.label+'_'+Date.now();if(!S.customVacs)S.customVacs={};S.customVacs[V]=nv;}
   if(oKey!==fKey){if(S.conges&&S.conges[fKey])delete S.conges[fKey];S.overrides[oKey]={vac:oCyc,fromSV:false,echange:true,ecSelf:false,hs:false,pair:fKey};if(!ex)S.overrides[oKey].motif=m;}
-  S.overrides[fKey]={vac:V,fromSV:!fCyc||fCyc==='RH',echange:true,ecSelf:true,hs:!!(ex&&W.exHs),pair:oKey};if(exB)S.overrides[fKey].exBase=exB;if(!ex){S.overrides[fKey].motif=m;S.overrides[fKey].formation=m==='forme';}
+  S.overrides[fKey]={vac:V,fromSV:!fCyc||fCyc==='RH',echange:true,ecSelf:true,hs:_cvHsM()==='hor',hsM:_cvHsM(),pair:oKey};if(exB)S.overrides[fKey].exBase=exB;if(!ex){S.overrides[fKey].motif=m;S.overrides[fKey].formation=m==='forme';}
   if(!S.dayPrimes)S.dayPrimes={};if(amt>0)S.dayPrimes[fKey]={lbl:m==='formateur'?'Prime formateur':'Prime',amt:Math.round(amt*100)/100};else if(!ex)delete S.dayPrimes[fKey];
   _cvSaveExtras();
   var ML={autre:'horaires',forme:'formation',formateur:'formateur',detache:'détachement',syndic:'détachement syndical'};
   logH(ex?'Échange: '+fmtDate(oD)+' <-> '+fmtDate(fD)+' ('+vLbl(V,VF)+')':fmtDate(oD)+' -> '+fmtDate(fD)+' ('+ML[m]+')',ex?'#c88048':'#62aadc',fKey);
-  saveState();render();gcalTrigger();popCell(fKey);openDay(key);_ruleToast([oKey,fKey]);}
+  saveState();render();gcalTrigger();popCell(fKey);closeModal();_ruleToast([oKey,fKey]);}
 // Heures sup d'une vacation changée : méthode « durée » (par défaut) ou « horaires » (comme les vacations mixtes)
-function hsModeSet(m,el){if(_hsMode()===m)return;pushUndo(m==='horaires'?'Heures sup : méthode horaires':'Heures sup : méthode durée');if(!S.profile)S.profile={};if(m==='horaires')S.profile.hsMode='horaires';else delete S.profile.hsMode;
-  saveState();render();if(el)[].forEach.call(el.parentNode.children,function(b){b.classList.toggle('on',b===el);});try{_segSync();}catch(e){}
-  _infoToast(m==='horaires'?'✓ Heures sup : ce qui sort des horaires prévus':'✓ Heures sup : la plus longue des deux vacations');}
 // Option « Heures valables un an » : chaque mois de rendus expire à la fin du 12e mois (plus de menu de report)
 function exp12Set(on){pushUndo(on?'Heures valables un an':'Expiration par reports');if(!S.profile)S.profile={};if(on)S.profile.exp12=true;else delete S.profile.exp12;saveState();render();_infoToast(on?'✓ Heures valables un an':'Expiration à 3 mois, avec reports');}
 // Échange : la page Modifier, sur « un autre jour » et le motif Échange
@@ -5997,17 +6104,17 @@ function openCustomVacModal(){
   var cI=cyc&&cyc!=='RH'&&VAC[cyc]?VAC[cyc]:null,cN=cI?vLbl(cyc,VAC)+(key&&W.when==='other'&&oDate?' ('+_cvSd(oKey)+')':''):'';
   var tg=function(id,lbl,on){return '<div class="srow" style="padding:6px 0"><div class="slbl">'+lbl+'</div><label class="tgl"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'><span class="tgl-s"></span></label></div>';};
   // Motif du changement : formé (garde les primes prévues), formateur (les perd, prime de formateur), autre
-  var motif=re&&window._cvMotif?window._cvMotif:(window._cvMotifReq||(ov.echange?(ov.motif||'echange'):(ov.motif||(ov.formation?'forme':'autre'))));window._cvMotifReq=null;window._cvMotif=motif;
+  var motif=re&&window._cvMotif?window._cvMotif:(window._cvMotifReq||(ov.echange?(ov.motif||'echange'):ov.vac?(ov.motif||(ov.formation?'forme':'autre')):'echange'));window._cvMotifReq=null;window._cvMotif=motif;
   var cP=[];if(cI){var cp=cI.primes||{};if(cp.antenne)cP.push('Antenne');if(cp.reel)cP.push('Réal');if(cp.coord)cP.push('Coordination');if(cI.deb&&_toMinApp(cI.deb)<240)cP.push('matin');}
   if(key&&W.when==='other'&&!oKey)cN='';
-  window._cvHints={forme:cN?'celles de '+cN+(cP.length?' ('+cP.join(', ')+')':''):'aucune',formateur:cN?'pas celles de '+cN:'aucune',detache:'',syndic:cN?'celles de '+cN+(cP.filter(function(x){return x!=='matin';}).length?' ('+cP.filter(function(x){return x!=='matin';}).join(', ')+')':'')+' ; matin si la vacation faite commence avant 4h':'aucune',autre:'',echange:''};
+  window._cvHints={forme:cN?'celles de '+cN+(cP.length?' ('+cP.join(', ')+')':''):'aucune',formateur:cN?'pas celles de '+cN:'aucune',detache:'',syndic:cN?'celles de '+cN+(cP.filter(function(x){return x!=='matin';}).length?' ('+cP.filter(function(x){return x!=='matin';}).join(', ')+')':'')+' ; matin si la vacation faite commence avant 4h':'aucune',autre:'',echange:'celles de la vacation faite'};
   var mB=function(k,l){return '<option value="'+k+'"'+(motif===k?' selected':'')+'>'+l+'</option>';};
   // « Pourquoi ce changement ? » : chaque choix montre directement ce qu'il implique pour les primes
   if(key&&W.when==='other'&&motif==='autre'){motif='echange';window._cvMotif=motif;}
   var opts=(key?'<div class="cv-sec">Motif</div><div id="cv-motif" style="margin-bottom:14px"><select id="cv-motif-sel" onchange="_cvSetMotif(this.value)" style="width:100%;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--r);font-size:15px;background:var(--bg2);color:var(--text);font-family:var(--font);-webkit-appearance:none">'
       +(W.when==='other'?'':mB('autre','Horaires modifiés'))+mB('echange','Échange')+mB('forme','Formation suivie')+mB('formateur','Formateur')+mB('detache','Détachement')+mB('syndic','Délégation syndicale')+'</select></div>':'')
     ;
-  window._cvCalcRef=cI&&!cI.mixte?{n:cN,dur:cI.dur||0,nuit:calcNuitMinShift(cI),deb:cI.deb,fin:cI.fin}:(cI?{n:'',dur:-1}:{n:'',dur:0});
+  window._cvCalcRef=cI?{n:cN,dur:cI.dur||0,nuit:calcNuitMinShift(cI),deb:cI.deb,fin:cI.fin}:{n:'',dur:0}; // mixte comprise : ses bornes servent au calcul « hors bornes »
   var dO='<option value="0">—</option>';for(var d=15;d<=600;d+=15)dO+='<option value="'+d+'"'+(x&&x.dur===d?' selected':'')+'>'+fmtMin(d)+'</option>';
   var card='margin:0 0 10px;padding:12px';
   if(key&&W.when==='week'){_exState.mode='week';
@@ -6016,22 +6123,25 @@ function openCustomVacModal(){
       +'<div class="st" style="margin-bottom:2px">Échange de semaine</div><div style="font-size:11px;color:var(--text3);margin-bottom:12px">'+fmtDate(date)+'</div>'
       +_exWeekHtml(getMonday(date))+'<button class="mcancel" onclick="openDay(pendingKey)">Fermer</button></div></div>';
     return;}
-  document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this){if(pendingKey)openDay(pendingKey);else closeModal();}"><div class="sheet"><div class="sh"></div>'
-    +'<div class="st" style="margin-bottom:2px">'+(key?'Modifier':'Ajouter')+'</div>'
-    +(key?'<div style="font-size:11px;color:var(--text3);margin-bottom:12px">'+fmtDate(date)+'</div>':'')
+  document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet"><div class="sh"></div>'
+    +(key&&window._cvDay&&window._cvDay.k===key?window._cvDay.head:'<div class="st" style="margin-bottom:2px">'+(key?'Modifier':'Ajouter')+'</div>'
+    +(key?'<div style="font-size:11px;color:var(--text3);margin-bottom:12px">'+fmtDate(date)+'</div>':''))
     +(key&&(S.overrides||{})[key]&&(S.overrides||{})[key].echange?_exCurHtml(key):'')
-    +(key?_cvWhenHtml(key,W)+opts:'')
+    +(key&&window._cvDay&&window._cvDay.k===key?(window._cvDay.tabs||'')+'<div id="cv-modif">':'')
+    +(key?opts+_cvWhenHtml(key,W):'')
     // Quoi : horaires (ou vacation de l'échange) ; jour déjà modifié (hors échange) : retour à la vacation prévue au cycle
     +(key?'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="cv-sec">Vacation</div>'
       +(ov.vac&&!ov.echange?'<button type="button" class="adj-pill" style="width:auto;padding:0 12px;height:26px;font-size:13px;margin-bottom:6px" onclick="_cvRevert()">Revenir à l’original</button>':'')+'</div>':'')
     +'<div class="hd-card" style="'+card+'">'
-    +'<div id="cv-fields"'+(motif==='echange'?' style="display:none"':'')+'>'
+    // jour : la grille de l'échange est la base, quel que soit le motif ; les champs (cachés) suivent la vacation choisie
+    +(key?'<div id="cv-exg">'+_cvExGrid(fKey)+'</div>':'')
+    +'<div id="cv-fields"'+(key?' style="display:none"':'')+'>'
     +'<div class="mrow"><label>Nom</label><input id="custom-name" list="cv-vac-list" autocomplete="off" placeholder="B1, formation, renfort…" style="width:100%;'+fs+'"><datalist id="cv-vac-list">'+_cvVacOpts(fDate,getVAC(fDate))+'</datalist></div>'
     // Début | Fin | Pause sur une ligne
     +'<div class="mr2" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:14px"><div><label>Début</label><select id="custom-deb" style="width:100%;'+fs+'">'+T+'</select></div><div><label>Fin</label><select id="custom-fin" style="width:100%;'+fs+'">'+T+'</select></div>'
     +'<div><label>Pause</label><select id="custom-pause" style="width:100%;'+fs+'"><option value="0">Sans</option><option value="45">45 min</option><option value="60">1h00</option></select></div></div>'
     // Ce que change le motif, toujours au même endroit : Heures, Primes, En plus (nuit, matin, panier, majoration)
-    +(key?'<div class="cv-sum">'
+    +(key?'</div><div class="cv-sum" style="margin-top:12px">'
       +'<div class="cv-r"><span>Heures</span><div id="cv-calc" class="cv-v"></div></div>'
       +'<div class="cv-r" id="cv-prime-row"><span id="cv-autre-lbl">Primes</span><div class="cv-v" style="display:flex;gap:8px;align-items:center">'
       +'<select id="custom-prime" onchange="_cvPrimeSync(this)" style="flex:1;min-width:0;'+fs+';padding:7px 10px;font-size:13px;display:'+(motif==='autre'||motif==='detache'?'':'none')+'"><option value="">Aucune</option><option value="antenne">Antenne</option><option value="reel">Réal</option><option value="coord">Coordination</option><option value="autre">Autre (montant)</option></select>'
@@ -6041,18 +6151,19 @@ function openCustomVacModal(){
       +'<div class="cv-r" id="cv-x-row"><span>Variables</span><div id="cv-x" class="cv-v"></div></div>'
       +'</div><div id="cv-rule" style="font-size:13px;line-height:1.4;margin-top:6px"></div>'
     // Ajout d'une vacation perso (sans jour) : seulement le menu des primes
-    :'<div class="mrow" style="margin:8px 0 2px"><label>Primes</label><select id="custom-prime" style="width:100%;'+fs+'"><option value="">Aucune</option><option value="antenne">Antenne</option><option value="reel">Réal</option><option value="coord">Coordination</option></select></div>')
+    :'<div class="mrow" style="margin:8px 0 2px"><label>Primes</label><select id="custom-prime" style="width:100%;'+fs+'"><option value="">Aucune</option><option value="antenne">Antenne</option><option value="reel">Réal</option><option value="coord">Coordination</option></select></div></div>')
     +'</div>'
-    // Échange : la vacation faite se choisit dans la grille du jour fait
-    +(key?'<div id="cv-exg"'+(motif==='echange'?'':' style="display:none"')+'>'+_cvExGrid(fKey)+'</div>':'')
-    +'</div>'
-    +(key?'<button type="button" class="adj-pill" id="cv-more-b" style="width:auto;padding:0 14px;height:30px;font-size:13px;margin:0 0 10px;'+((x&&x.dur>0)||n?'display:none':'')+'" onclick="this.style.display=\'none\';document.getElementById(\'cv-more\').style.display=\'\'">+ Rendu acquis, note</button>'
+    +(key?'<div style="display:flex;gap:8px;margin:0 0 10px"><button type="button" class="adj-pill" id="cv-more-b" style="flex:1 1 0;min-width:0;white-space:nowrap;padding:0 10px;height:30px;font-size:13px;'+((x&&x.dur>0)||n?'display:none':'')+'" onclick="this.style.display=\'none\';document.getElementById(\'cv-more\').style.display=\'\'">+ Rendu acquis, note</button>'
+      +'<button type="button" class="adj-pill" style="flex:1 1 0;min-width:0;white-space:nowrap;padding:0 10px;height:30px;font-size:13px" onclick="_cvSetWhen(\'week\')">Échanger la semaine…</button></div>'
+      // proposer ce jour à l'équipe (bourse aux échanges) : jour à venir, compte connecté
+      +(key>=dk(NOW)&&window._authToken?'<button type="button" class="adj-pill" style="width:100%;height:30px;font-size:13px;margin:-2px 0 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px;color:var(--amber)"></i>Proposer à l’équipe</button>':'')
       +'<div id="cv-more"'+((x&&x.dur>0)||n?'':' style="display:none"')+'>':'')
     +(key?'<div class="hd-card" style="'+card+'"><div class="btit" style="margin:0 0 8px">Heures de rendu acquises</div>'
       +'<div style="display:flex;gap:8px"><input id="cv-exr-lbl" placeholder="Réunion, formation…" value="'+String((x&&x.label)||'').replace(/"/g,'&quot;')+'" style="flex:1;min-width:0;'+fs+'"><select id="cv-exr-dur" onchange="_cvRmSync()" style="width:96px;'+fs+'">'+dO+'</select><button id="cv-exr-rm" class="cv-rm'+(x&&x.dur>0?' on':'')+'" type="button" aria-label="Retirer les heures acquises" onclick="_cvRmClick(this)"><i class="ti ti-trash"></i></button></div></div>'
       +'<div class="mrow" style="margin-bottom:16px"><label>Note</label><input id="cv-note" maxlength="200" autocomplete="off" placeholder="Facultatif" value="'+_h(String(n).replace(/\s*\n\s*/g,' '))+'" style="width:100%;box-sizing:border-box;'+fs+'"></div>':'')
     +(key?'</div>':'')
-    +'<div class="mbtns"><button class="mb" onclick="if(pendingKey)openDay(pendingKey);else closeModal()">Annuler</button><button class="mb pri" onclick="confirmCustomVac()">Valider</button></div>'
+    +'<div class="mbtns"><button class="mb" onclick="closeModal()">Annuler</button><button class="mb pri" onclick="confirmCustomVac()">Valider</button></div>'
+    +(key&&window._cvDay&&window._cvDay.k===key?'</div><div id="cv-pose" style="display:none"></div>':'')
     +'</div></div>';
   document.getElementById('custom-name').value=name;
   document.getElementById('custom-deb').value=deb;
@@ -6067,7 +6178,7 @@ function openCustomVacModal(){
     st('custom-name',D.name);st('custom-deb',D.deb);st('custom-fin',D.fin);st('custom-pause',D.pause);st('custom-prime',D.prime);st('cv-autre-amt',D.amt);st('cv-note',D.note);st('cv-exr-lbl',D.xl);st('cv-exr-dur',D.xd);
     var sp=document.getElementById('custom-prime');if(sp&&motif!=='formateur')_cvPrimeSync(sp,1);_cvRmSync();_cvCalc();}
   window._cvDraft=null;
-  _cvExTSet();
+  _cvExTSet();if(key){_cvMotifView();_cvSyncF();}
 }
 
 
@@ -6094,8 +6205,10 @@ function _cvCalc(){var el=document.getElementById('cv-calc'),R=window._cvCalcRef
   var l1=_isDet(window._cvMotif)?'<b style="color:var(--text2)">'+fmtMin(t)+'</b> faites · '+(R.n&&R.dur>0?'compte '+R.n+' ('+fmtMin(R.dur)+'), ':'')+'ni heures sup ni rendus':R.dur<0?'<b style="color:var(--text2)">'+fmtMin(t)+'</b> faites':!R.dur?'<b style="color:var(--text2)">'+fmtMin(t)+'</b> faites, en heures sup (jour de repos).'
     :(function(){var x=t-R.dur,dm=parseHM(R.deb||''),fm=parseHM(R.fin||'');
       // méthode « horaires » : seulement ce qui sort des horaires prévus (comme une mixte), d'après début et fin saisis
-      if(_hsMode()==='horaires'&&R.deb&&R.fin&&!isNaN(dm)&&!isNaN(fm)){var f2=fm<=dm?fm+1440:fm,b2=b<=a?b+1440:b;x=Math.max(0,dm-a)+Math.max(0,b2-f2);
-        return '<b style="color:var(--text2)">'+fmtMin(t)+'</b> faites · '+R.n+' prévue '+R.deb+'–'+R.fin+(x>0?' → <b style="color:var(--blue)">+'+fmtMin(x)+' en heures sup</b> <span style="color:var(--text3)">(hors horaires prévus)</span>':' → '+fmtMin(R.dur)+' comptées');}
+      // échange sans « demande de la direction » : les heures prévues comptent
+      if(_cvHsM()==='none')return '<b style="color:var(--text2)">'+fmtMin(t)+'</b> faites · '+R.n+' prévue '+fmtMin(R.dur)+' → '+fmtMin(R.dur)+' comptées';
+      if(_cvHsM()==='hor'&&R.deb&&R.fin&&!isNaN(dm)&&!isNaN(fm)){var f2=fm<=dm?fm+1440:fm,b2=b<=a?b+1440:b;x=Math.max(0,dm-a)+Math.max(0,b2-f2);
+        return '<b style="color:var(--text2)">'+fmtMin(t)+'</b> faites · '+R.n+' prévue '+R.deb+'–'+R.fin+(x>0?' → <b style="color:var(--blue)">+'+fmtMin(x)+' en heures sup</b> <span style="color:var(--text3)">(hors bornes)</span>':' → '+fmtMin(R.dur)+' comptées');}
       return '<b style="color:var(--text2)">'+fmtMin(t)+'</b> faites · '+R.n+' prévue '+fmtMin(R.dur)+(x>0?' → <b style="color:var(--blue)">+'+fmtMin(x)+' en heures sup</b>':x<0?' → '+fmtMin(R.dur)+' comptées':'');})();
   // Ce que le jour rapporte en plus : nuit (formation suivie → la plus grande des deux), matin, panier, majoration du jour
   var _W=window._cvW||{},syn=window._cvMotif==='syndic'&&R.dur>0,forme=(window._cvMotif==='forme'||syn)&&R.dur>0,key=_W.when==='other'&&_W.role==='give'&&_W.other?_W.other:pendingKey,date=key?new Date(key+'T12:00:00'):null,ch=[];
@@ -6117,7 +6230,9 @@ function _cvRevert(){var k=pendingKey;if(!k||!(S.overrides||{})[k])return;pushUn
   delete S.overrides[k];if(S.dayPrimes)delete S.dayPrimes[k];removeHistoryForKey(k);saveState();render();gcalTrigger();openCustomVacModal();}
 // Motif : formateur ouvre directement la prime de formateur
 function _cvSetMotif(k){var prev=window._cvMotif;window._cvMotif=k;setTimeout(_cvCalc,0);
-  var cf=document.getElementById('cv-fields'),cx=document.getElementById('cv-exg');if(cf)cf.style.display=k==='echange'?'none':'';if(cx)cx.style.display=k==='echange'?'':'none';var _ms=document.getElementById('cv-motif-sel');if(_ms&&_ms.value!==k)_ms.value=k;
+  // motif « Horaires modifiés » : les horaires à saisir s'ouvrent
+  if(k==='autre'&&prev!=='autre'){var hr=document.getElementById('cv-exhr');if(hr&&!hr.checked){hr.checked=true;_cvExHr(true);}}
+  _cvHsHint();_cvMotifView();var _ms=document.getElementById('cv-motif-sel');if(_ms&&_ms.value!==k)_ms.value=k;
   var h=document.getElementById('cv-motif-hint');if(h){h.textContent=(window._cvHints||{})[k]||'';h.style.display=k==='autre'||k==='detache'?'none':'';}
   var am=document.getElementById('cv-autre-amt');if(am)am.placeholder=k==='formateur'?'formateur €':'0,00 €';
   var row=document.getElementById('custom-prime');if(row)row.style.display=k==='autre'||k==='detache'?'':'none'; // menu des primes : seulement pour « Horaires modifiés »
@@ -6145,11 +6260,16 @@ function _cvSaveExtras(){
       if(JSON.stringify(_xn)!==_xo){pushUndo('Heures en plus modifiées');if(_xn)S.extraRendus[pendingKey]=_xn;else delete S.extraRendus[pendingKey];}}
 }
 function confirmCustomVac(){
+  // même jour, échange sur la vacation prévue, sans rien d'autre : pas un échange (jour remis tel que prévu, rendu et note gardés)
+  var _W0=window._cvW||{};if(pendingKey&&_W0.when!=='other'&&window._cvMotif==='echange'&&!_W0.exHr&&(!_W0.exVac||_W0.exVac===getCycleVac(new Date(pendingKey+'T12:00:00')).cycleVac)){
+    var _k=pendingKey,_o=(S.overrides||{})[_k];_cvSaveExtras();if(_o&&!(_o.echange&&_o.pair&&_o.pair!==_k)){pushUndo('Vacation remise');delete S.overrides[_k];removeHistoryForKey(_k);}
+    saveState();render();gcalTrigger();popCell(_k);closeModal();return;}
   if(pendingKey&&((window._cvW&&window._cvW.when==='other')||window._cvMotif==='echange')){_cvSaveMove();return;}
+  if(pendingKey&&_cvSaveGrid())return;
   var val=function(id){var e=document.getElementById(id);return e?String(e.value).trim():'';};
   var name=val('custom-name'),debStr=val('custom-deb'),finStr=val('custom-fin'),pauseMin=parseInt(val('custom-pause'))||0,prime=val('custom-prime');
   var I=window._cvInit||{},key=pendingKey;
-  var hs=false; // heures sup : calculées d'après les horaires (la plus grande, prévue ou faite)
+  var hsM=key?_cvHsM():'duree',hs=hsM==='hor'; // heures sup : coupé → durée ; « demande de la direction » → ce qui sort des horaires prévus
   var motif=document.getElementById('cv-motif')?(window._cvMotif||'autre'):'autre',formation=motif==='forme';
   var vacEmpty=!debStr||!finStr;
   var autreAmt=prime==='autre'?parseFloat(val('cv-autre-amt').replace(/\s/g,'').replace(',','.')):NaN;
@@ -6171,7 +6291,7 @@ function confirmCustomVac(){
   if(key&&!vacEmpty&&!vacSame&&motif==='autre'&&!(autreAmt>0)){var _cd=new Date(key+'T12:00:00'),_cy=getCycleVac(_cd).cycleVac,_ci=_cy&&_cy!=='RH'?getVAC(_cd)[_cy]:null,_cp=_ci&&_ci.primes||{};
     if(_ci&&debStr===_ci.deb&&finStr===_ci.fin&&(dur===_ci.dur||!pauseMin)&&prime===(_cp.antenne?'antenne':_cp.reel?'reel':_cp.coord?'coord':'')){
       _cvSaveExtras();if((S.overrides||{})[key]){pushUndo('Vacation remise');delete S.overrides[key];removeHistoryForKey(key);}
-      saveState();render();gcalTrigger();popCell(key);openDay(key);return;}}
+      saveState();render();gcalTrigger();popCell(key);closeModal();return;}}
   if(key){_cvSaveExtras();
     if(!S.dayPrimes)S.dayPrimes={};var _dpO=JSON.stringify(S.dayPrimes[key]||null),_dpN=autreAmt>0?{lbl:motif==='formateur'?'Prime formateur':((S.dayPrimes[key]||{}).lbl==='Prime formateur'?'Prime':(S.dayPrimes[key]||{}).lbl)||'Prime',amt:Math.round(autreAmt*100)/100}:null;
     if(JSON.stringify(_dpN)!==_dpO){pushUndo('Prime modifiée');if(_dpN)S.dayPrimes[key]=_dpN;else delete S.dayPrimes[key];}}
@@ -6184,16 +6304,16 @@ function confirmCustomVac(){
       pushUndo('Vacation modifiée');
       var date=new Date(key+'T12:00:00'),cv=getCycleVac(date).cycleVac;
       if(!S.overrides)S.overrides={};
-      S.overrides[key]={vac:vacKey,fromSV:!cv||cv==='RH',echange:false,hs:hs,formation:formation,motif:motif};
+      S.overrides[key]={vac:vacKey,fromSV:!cv||cv==='RH',echange:false,hs:hs,hsM:hsM,formation:formation,motif:motif};
       logH(fmtDate(date)+' -> '+name+(motif==='forme'?' (formation suivie)':motif==='formateur'?' (formateur)':motif==='detache'?' (détachement)':motif==='syndic'?' (détachement syndical)':''),'#62aadc',key);
     }
   } else if(key&&I.had){
     // Vacation inchangée : seules les options changent (jour déjà modifié)
     var o=(S.overrides||{})[key];
-    if(o&&(!!o.formation!==formation||(o.motif||'autre')!==motif)){pushUndo('Option modifiée');o.formation=formation;o.motif=motif;}
+    if(o&&(!!o.formation!==formation||(o.motif||'autre')!==motif||_ovHsM(o)!==hsM)){pushUndo('Option modifiée');o.formation=formation;o.motif=motif;o.hs=hs;o.hsM=hsM;}
   }
   saveState();render();gcalTrigger();
-  if(key){popCell(key);openDay(key);_ruleToast([key]);}else closeModal();
+  if(key){popCell(key);closeModal();_ruleToast([key]);}else closeModal();
 }
 
 
@@ -6398,10 +6518,10 @@ function init(){
   window._lpCancel=function(){if(_lpT){clearTimeout(_lpT);_lpT=null;}};
   document.addEventListener('touchstart',function(e){
     _lpFired=false;window._lpCancel();
-    if(e.touches.length>1||annualOpen||document.querySelector('#modal-root .overlay')||document.getElementById('lp-menu'))return;
+    if(e.touches.length>1||annualOpen||window._PM||document.querySelector('#modal-root .overlay')||document.getElementById('lp-menu'))return;
     const c=e.target.closest('#cal .dci[data-key]');if(!c)return;
     _lpX=e.touches[0].clientX;_lpY=e.touches[0].clientY;
-    _lpT=setTimeout(function(){_lpT=null;if(_openDayMenu(c)){_lpFired=true;}},300);
+    _lpT=setTimeout(function(){_lpT=null;if(window._PM)return;_lpFired=true;_pmStart(c.getAttribute('data-key'),null,1);},350); // appui long : mode pose à partir de ce jour
   },{passive:true});
   document.addEventListener('touchmove',function(e){
     if(_lpT&&(Math.abs(e.touches[0].clientX-_lpX)>8||Math.abs(e.touches[0].clientY-_lpY)>8))window._lpCancel();
