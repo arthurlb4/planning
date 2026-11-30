@@ -4569,6 +4569,12 @@ document.addEventListener('click', e => {
     e.stopPropagation(); e.preventDefault();
     const on = fbSet(it, fb.dataset.fb); fb.parentNode.innerHTML = fbButtons(it, 'fbi').replace(/<button /g, '<span ').replace(/<\/button>/g, '</span>');
     if (on && fb.dataset.fb === 'no') { hovClose(true); p.style.transition = 'opacity .3s'; p.style.opacity = '0'; setTimeout(() => p.remove(), 300); }
+    // « Déjà vu » : retiré tout de suite de Ma liste (et des rangées de découverte), étiquette « Vu » ailleurs ; « Ma liste »
+    // décoché depuis la rangée Ma liste : retiré aussi
+    const row = p.closest('.vrow'), inML = row && /^Ma liste/.test((row.querySelector('h3') || {}).textContent || '');
+    if ((on && fb.dataset.fb === 'seen' && (inML || (row && row.dataset.dd !== 'keep'))) || (!on && fb.dataset.fb === 'list' && inML)) { hovClose(true); p.style.transition = 'opacity .3s'; p.style.opacity = '0'; setTimeout(() => { p.remove(); if (row && !row.querySelector('.poster')) row.remove(); }, 300); }
+    else if (fb.dataset.fb === 'seen') { const im = p.querySelector('.im'), vb = p.querySelector('.vub'); if (on && im && !vb) im.insertAdjacentHTML('beforeend', '<span class="vub" title="Déjà vu">Vu</span>'); if (!on && vb) vb.remove(); }
+    vodCacheClear();
     return;
   }
   if (e.target.closest('[data-hplay]') && it.kind === 'movie' && !it.tor) {
@@ -5214,6 +5220,13 @@ async function renderVod() {
   } else if (V.tab === 'jf') {
     h += await jfRender();
   } else if (V.tab === 'hist') {
+    /* « Vus » : films et séries vus en entier ou marqués « Déjà vu » (œil), du plus récent au plus ancien, une fois chacun */
+    { const out = [], gs = new Set(), add = (it, at) => { if (!it) return; let g = ''; try { g = gKey(it); } catch (e) {} if (!g || gs.has(g)) return; gs.add(g); out.push({ it, at }); };
+      const F = fbAll();
+      seenAll().filter(e => e.f).forEach(e => add(itemOf(e), e.at || 0));
+      Object.entries(F).filter(([, f]) => f && f.seen).forEach(([g, f]) => add((V.data && V.data._gmap && V.data._gmap.get(g)) || (f.tmdb ? virtItem((f.kind === 'series' ? 's' : 'm') + f.tmdb, { t: f.n, y: f.y }) : null), f.at || 0));
+      out.sort((a, b) => b.at - a.at);
+      if (out.length) h += `<div class="vrow" data-dd="keep"><h3>Vus<small>${out.length} titre${out.length > 1 ? 's' : ''} · vus en entier ou marqués « Déjà vu »</small></h3><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${out.slice(0, 200).map(x => posterHtml(x.it, V.shown.push(x.it) - 1)).join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>`; }
     // Historique : regroupé par jour, le plus récent d'abord
     const l = seenAll().map(e => ({ e, it: itemOf(e) })).filter(x => x.it);
     if (!l.length) h += '<div class="empty">Rien pour l\'instant : les films et séries regardés au moins 5 minutes apparaîtront ici (sur tous vos appareils).</div>';
@@ -5411,6 +5424,7 @@ async function renderVod() {
   const qi = $('#vodQ'); if (V.q) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
 }
 const VQ = {};
+const vodCacheClear = () => Object.keys(VQ).forEach(k => delete VQ[k]);   // avis changé : pages gardées recalculées
 function vodPost(box) {
   vodDedupe(box);
   if (!V.q && !V.cat && !['jf', 'hist'].includes(V.tab)) vodSeenFilter(box);   // pas sur Ma médiathèque ni l'Historique
@@ -6256,6 +6270,7 @@ $('#vodDetail').addEventListener('click', e => {
   const b = e.target.closest('.fbrow [data-fb]'); if (!b || !V.open) return;
   e.stopPropagation(); fbSet(V.open.it, b.dataset.fb);
   b.closest('.fbrow').innerHTML = fbButtons(V.open.it, 'fbb');
+  vodCacheClear(); if (document.body.classList.contains('vod')) renderVod();   // page derrière la fiche à jour (Ma liste, Vu)
 }, true);
 // Distribution : molette = défilement horizontal ; clic sur une personne = ses titres (recherche par son identifiant TMDB)
 $('#vodDetail').addEventListener('wheel', e => {
