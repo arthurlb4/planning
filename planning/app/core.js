@@ -1292,6 +1292,8 @@ function _payPageHtml(ym){
       +(/cart?s? ignorés/i.test(msg)&&_iT?'<span class="pp-n" style="font-weight:400;color:var(--text3)">'+_iT.replace(/\s*€/,'')+'</span>':'')
       +(c.status==='ecart'&&c.items.length?'<a style="font-weight:400;color:var(--blue);cursor:pointer;margin-left:auto;min-width:66px;text-align:right;flex-shrink:0;white-space:nowrap" onclick="event.stopPropagation();_openBulIgnMenu(this,'+ym+')">Ignorer…</a>':'')+'</div>'
     // Écarts ignorés en partie : combien et leur montant, sur une ligne à part
+    // remboursements hors brut (frais, mobilité) : versés en plus, mais pas comptés dans la comparaison du brut
+    +(b&&b.hb&&b.hb.length?(function(){var t=b.hb.reduce(function(x,y){return x+y.mt;},0);return Math.abs(t)>0.1?'<div style="font-size:11px;color:var(--text3);margin:-2px 0 4px">en plus, hors brut : '+fmtEuro(t)+' de remboursements (plus bas), non comptés ici</div>':'';})():'')
     // lignes que l'app ne calcule pas (indemnité, rattrapages…) : comprises dans le total ci-dessus, séparées ici
     +(c.status==='ecart'&&!ig&&A>0.1&&Math.abs(c.lateSum||0)>0.1?'<div style="font-size:11px;color:var(--text3);margin:-2px 0 4px">dont '+fmtEuro(Math.abs(c.lateSum))+' de lignes que l’app ne calcule pas (plus bas) · écart à vérifier : '+(c.adj>0?'+':'−')+fmtEuro(A)+'</div>':'')
     // Montant des écarts ignorés dans la colonne bulletin (ligne à part si d'autres écarts restent)
