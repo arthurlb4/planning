@@ -5695,16 +5695,21 @@ const gKey = it => (it.kind === 'series' ? 's' : 'm') + (it.tmdb ? 't' + it.tmdb
 const hostOf = u => { try { return new URL(u).host; } catch (e) { return ''; } };
 function remapList(l, hist) {
   const D = V.data; let ch = false; if (!D || !D._gmap) return false;
+  const VK = /^[ms]t\d+$/, loc = u => /^https?:\/\/(127\.0\.0\.1|localhost)[:/]|\/torrent\//i.test(u || '');
   l.forEach(e => {
     if (!e || typeof e !== 'object') return;
+    /* titre hors abonnement (torrent, Ma médiathèque) : clé TMDB à garder telle quelle. Réparation des entrées écartées
+       à tort (préfixe x) par une version précédente */
+    if (e.k[0] === 'x' && VK.test(e.k.slice(1)) && (!e.g || e.g === e.k.slice(1))) { e.k = e.k.slice(1); ch = true; }
+    if (VK.test(e.k) && (!e.g || e.g === e.k)) { const it = D._gmap.get(e.k); if (it && itemKey(it) !== e.k) { e.k = itemKey(it); ch = true; } return; }
     if (!e.g) {                                         // noté avant les clés universelles
       if (e.k[0] === 'x') return;
-      if (hist && e.url && hostOf(e.url) && hostOf(e.url) !== srvKey()) { e.k = 'x' + e.k; ch = true; return; }   // autre serveur : impossible à retrouver
+      if (hist && e.url && !loc(e.url) && hostOf(e.url) && hostOf(e.url) !== srvKey()) { e.k = 'x' + e.k; ch = true; return; }   // autre serveur : impossible à retrouver
       const it = D._map.get(e.k); if (it) { e.g = gKey(it); ch = true; } return;
     }
-    const it = D._gmap.get(e.g), nk = it ? itemKey(it) : 'x' + e.g;
+    const it = D._gmap.get(e.g), nk = it ? itemKey(it) : VK.test(e.g) ? e.g : 'x' + e.g;   // hors abonnement : fiche TMDB
     if (nk !== e.k) { e.k = nk; ch = true; }
-    if (it && hist && e.url && hostOf(e.url) !== srvKey()) {   // titre retrouvé sur un autre serveur : nouvelle adresse
+    if (it && hist && e.url && !loc(e.url) && hostOf(e.url) !== srvKey()) {   // titre retrouvé sur un autre serveur : nouvelle adresse
       if (it.kind === 'movie') { const pk = vodPick(it), nu = vodUrl('movie', pk.id, pk.ext); if (e.pos) LS.set('pos.' + nu, e.pos); e.url = nu; }
       else e.url = '';
       e.nx = null; ch = true;
