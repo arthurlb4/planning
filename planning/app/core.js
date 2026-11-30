@@ -1047,6 +1047,10 @@ function _bulParse(lines){
     // « ABSENCE NON REMUNEREE 160 1,00 15,548 -15,55 » : grève ou absence non payée (retenue, mois du bulletin)
     if((m=/^ABSENCE NON REMUNEREE(?: (\d+))? (\d+,\d+) (\d+,\d+) (-?\d+,\d+)$/.exec(t))){if(!b.absNR)b.absNR={q:0,mt:0,div:m[1]?+m[1]:null};b.absNR.q+=_bulNum(m[2]);b.absNR.mt=Math.round((b.absNR.mt+_bulNum(m[4]))*100)/100;return;}
     if((m=/(?:^| )MESURE NAO (.+?) (-?\d+,\d+)$/.exec(t))){b.nao[m[1]]=_bulNum(m[2]);return;}
+    // Indemnité de remplacement (dans le brut) : lue telle quelle, l'app ne la calcule pas (ligne « autre » du mois de travail)
+    if((m=/^INDEMNITE DE REMPLACEMENT\b.*? (-?\d[\d ]*,\d\d)$/.exec(t))){b.rap.push({ym:null,k:'autre',lbl:'INDEMNITE DE REMPLACEMENT',q:null,mt:_bulNum(m[1])});return;}
+    // « Autres éléments de paie » hors brut (« REMBT EXP MOB NON SOUMIS 200,00 », frais, mobilité…) : libellé et montant, rien d'autre
+    if((m=/^((?:REMBT|REMB\.?|REMBOURSEMENT|FORFAIT MOBILIT|IND(?:EMNITE)? KM|FRAIS)\b.*?|.*\bNON SOUMIS\b.*?) (-?\d[\d ]*,\d\d)$/.exec(t))&&!/^RAP /.test(t)){if(!b.hb)b.hb=[];b.hb.push({lbl:m[1].replace(/(?: -?\d[\d ]*,\d+)+$/,''),mt:_bulNum(m[2])});return;}
     // « SALAIRE DE QUALIFICATION base taux montant » : base temps plein (→ palier) et taux de travail (→ contrat)
     if(b.salQBase==null&&(m=/^SALAIRE DE QUALIFICATION (\d+,\d+) (\d+,\d+) (-?\d+,\d+)$/.exec(t))){b.salQBase=_bulNum(m[1]);b.taux=_bulNum(m[2]);b.salQ=_bulNum(m[3]);return;}
     for(var i=0;i<fx.length;i++){if(b[fx[i][0]]==null&&(m=fx[i][1].exec(t))){b[fx[i][0]]=_bulNum(m[1]);if(fx[i][0]==='pfa')b.pfaMens=/\bMENS/i.test(t);return;}} // « P.F.A NAC MENS » : PFA mensuelle
@@ -1278,7 +1282,7 @@ function _payPageHtml(ym){
     if(c.status==='ok')msg='✓ Conforme au calcul';
     else if(c.status==='later')msg='✓ Conforme, avec un rattrapage payé en '+lt;
     else if(c.status==='late')msg='✓ Conforme, avec des rattrapages d’anciens mois';
-    else if(A>0.1)msg='⚠ '+(c.adj<0?'Il manque '+fmtEuro(A)+' sur le bulletin':'Le bulletin paie '+fmtEuro(A)+' de plus')+(c.paidLater?', après le rattrapage de '+lt:'');
+    else if(A>0.1){var _T=Math.round((c.adj+(c.lateSum||0))*100)/100,_AT=Math.abs(_T);msg='⚠ '+(_T<0?'Il manque '+fmtEuro(_AT)+' sur le bulletin':'Le bulletin paie '+fmtEuro(_AT)+' de plus')+(c.paidLater?', après le rattrapage de '+lt:'');}
     else msg='⚠ Le total correspond, mais des lignes diffèrent';
     var ig=c.status==='ecart'&&_bulIgn(ym,c),nI=c.nIgn||0;
     var _iT=_bulIgnTxt(c);
@@ -1288,11 +1292,15 @@ function _payPageHtml(ym){
       +(/cart?s? ignorés/i.test(msg)&&_iT?'<span class="pp-n" style="font-weight:400;color:var(--text3)">'+_iT.replace(/\s*€/,'')+'</span>':'')
       +(c.status==='ecart'&&c.items.length?'<a style="font-weight:400;color:var(--blue);cursor:pointer;margin-left:auto;min-width:66px;text-align:right;flex-shrink:0;white-space:nowrap" onclick="event.stopPropagation();_openBulIgnMenu(this,'+ym+')">Ignorer…</a>':'')+'</div>'
     // Écarts ignorés en partie : combien et leur montant, sur une ligne à part
+    // lignes que l'app ne calcule pas (indemnité, rattrapages…) : comprises dans le total ci-dessus, séparées ici
+    +(c.status==='ecart'&&!ig&&A>0.1&&Math.abs(c.lateSum||0)>0.1?'<div style="font-size:11px;color:var(--text3);margin:-2px 0 4px">dont '+fmtEuro(Math.abs(c.lateSum))+' de lignes que l’app ne calcule pas (plus bas) · écart à vérifier : '+(c.adj>0?'+':'−')+fmtEuro(A)+'</div>':'')
+    // remboursements hors brut (frais, mobilité) : versés en plus, mais pas comptés dans la comparaison du brut
+    +(b&&b.hb&&b.hb.length?(function(){var t=b.hb.reduce(function(x,y){return x+y.mt;},0);return Math.abs(t)>0.1?'<div style="font-size:11px;color:var(--text3);margin:-2px 0 4px">en plus, hors brut : '+fmtEuro(t)+' de remboursements (plus bas), non comptés ici</div>':'';})():'')
     // Montant des écarts ignorés dans la colonne bulletin (ligne à part si d'autres écarts restent)
     +(nI&&!ig&&!/écarts ignorés/.test(msg)?'<div class="pp-r" style="color:var(--text3)"><span class="pp-l">'+nI+' écart'+(nI>1?'s':'')+' ignoré'+(nI>1?'s':'')+'</span><span class="pp-n">'+_iT.replace(/\s*€/,'')+'</span><b></b></div>':'')
     // Ce que les lignes n'expliquent pas : visible ici aussi (pas seulement dans « Ignorer… »), avec où chercher
     +(function(){var R=c.status==='ecart'&&!ig&&c.items.filter(function(i){return i.id==='reste'&&!i.ign;})[0];if(!R)return '';
-      return '<div class="pp-r" style="color:var(--amber)"><span class="pp-l">Sans ligne correspondante</span><span class="pp-n">'+(R.d>0?'+':'−')+fmtEuro(Math.abs(R.d)).replace(/\s*€/,'')+'</span><b></b></div>'
+      return '<div class="pp-r" style="color:var(--amber)"><span class="pp-l">Écart non expliqué (ligne non lue ?)</span><span class="pp-n">'+(R.d>0?'+':'−')+fmtEuro(Math.abs(R.d)).replace(/\s*€/,'')+'</span><b></b></div>'
         +'<div style="font-size:11px;color:var(--text3);line-height:1.4;margin:-2px 0 4px">Écart du total brut qu’aucune ligne n’explique : une ligne du bulletin que l’app ne reconnaît pas, ou un montant mal lu. À comparer avec votre bulletin.</div>';})()
     // Écart sur fériés, dimanches, RH ou HS dû au réglage de l'app → Vérification (le mail au gestionnaire est dans Suivi)
     if(c.status==='ecart'&&!ig){var _D=null;try{_D=_bulPayDiffs();}catch(e){}
@@ -1344,6 +1352,8 @@ function _payPageHtml(ym){
   if(P.greveRet>0||fixBy['Absence non rémunérée'])h+=tit('Absences non rémunérées')
     +P.greveDays.map(function(g,i){var d=new Date(g.k+'T12:00:00');return row(d.getDate()+' '+MCs[d.getMonth()]+' · '+(g.m==='greve'?'grève ':'')+(g.g==='h'?'1 heure':g.g==='dj'?'½ journée':'journée'),-g.r,null,i===P.greveDays.length-1?fn('Absence non rémunérée',-P.greveRet):null);}).join('')
     +(!P.greveDays.length?row('Absence non rémunérée',0,null,fn('Absence non rémunérée',0)):'');
+  // Hors brut, lus sur le bulletin (remboursements de frais, mobilité…) : versés en plus du salaire, sans effet sur le brut
+  if(b&&b.hb&&b.hb.length)h+=tit('Autres éléments de paie')+b.hb.map(function(x){return '<div class="pp-r"><span class="pp-l">'+_h(x.lbl.charAt(0)+x.lbl.slice(1).toLowerCase())+'<span style="display:block;font-size:11px;font-style:italic;color:var(--text3)">hors brut : versé en plus, sans effet sur la comparaison</span></span><span class="pp-n">'+fmtEuro(x.mt).replace(/\s*€/,'')+'</span><b></b></div>';}).join('');
   if(c&&c.late.length)h+=tit('Rattrapages et autres lignes')+c.late.map(function(l){return '<div class="pp-r"><span class="pp-l">'+_h(l.lbl)+(l.q!=null?' ('+(_BUL_H[l.k]?fmtMin(Math.round(l.q*60)):l.q)+')':'')+'<span style="display:block;font-size:11px;font-style:italic">'+(l.info?'sans effet sur la comparaison':l.ym!=null&&l.ym<_calcStartYM()?'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+' : avant le début de la vérification, non vérifié':'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+((S.bulletins||{})[l.ym+1]?', manquait sur le <a onclick="event.stopPropagation();_swipeGo(-1,function(){openBulletinModal('+(l.ym+1)+')})" style="color:var(--blue);cursor:pointer;font-style:normal">bulletin '+_deMois(l.ym+1)+'</a>':''))+'</span></span><span class="pp-n" style="color:var(--text2)">'+fe(l.mt)+'</span><b style="color:var(--text3)">—</b></div>';}).join('');
   // Alerte demi-heure des HS : grisée, sans ⚠, quand l'écart HS correspondant est ignoré
   if(c){var _hsI=c.items.filter(function(i){return i.id==='a:hs'||i.id==='r:hsLow'||i.id==='r:hsHigh';}),_aIg=_hsI.length>0&&_hsI.every(function(i){return i.ign;});
