@@ -2341,7 +2341,8 @@ function _pmWeek(){var P=window._PM;if(!P||!P.last)return;var k=P.last,m=getMond
   var end=function(){var P=window._PM;if(!drag||!P)return;var D=drag;drag=null;P.last=D.b;
     if(D.moved)P.sel=P.tmp||P.sel;else if(_pmOk(D.a,P.type)){if(P.sel[D.a]===P.type)delete P.sel[D.a];else P.sel[D.a]=P.type;}
     P.tmp=null;_haptic();_pmPaint();};
-  var on=function(e){return window._PM&&keyOf(e.target);};
+  // seul un jour qu'on peut choisir (ou déjà choisi) démarre une sélection ; ailleurs (repos…), glisser change de mois comme d'habitude
+  var on=function(e){var P=window._PM,k=P&&keyOf(e.target);return !!k&&(_pmOk(k,P.type)||!!P.sel[k]);};
   // tout toucher, même hors mode pose (appui long qui l'ouvre) : les événements souris simulés qui suivent sont ignorés
   document.addEventListener('touchstart',function(){lastT=Date.now();},{capture:true,passive:true});document.addEventListener('touchend',function(){lastT=Date.now();},{capture:true,passive:true});
   document.addEventListener('touchstart',function(e){if(!on(e)||e.touches.length>1)return;e.stopPropagation();lastT=Date.now();var t=e.touches[0];start(cellAt(t.clientX,t.clientY));},{capture:true,passive:true});
