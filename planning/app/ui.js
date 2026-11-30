@@ -1453,6 +1453,7 @@ function _fitLand(){var col=document.querySelector('.cal-col'),cw=document.query
   w=Math.max(innerWidth*.36,Math.min(innerWidth*.52,w)); // toute la hauteur, sans dépasser la moitié de l'écran environ : de la place pour les soldes
   R.style.setProperty('--lcw',w+'px');}
 function _fitPhone(){_hdrAlign();if(_isLand()){_fitLand();return;}
+  if(document.body.classList.contains('pm-on'))return; // mode pose : la barre d'onglets est cachée, le calendrier garde sa taille
   if(innerWidth>480)return;var v2=document.getElementById('side-v2'),bar=document.getElementById('tabbar'),c=document.querySelector('#cal .dc');
   if(!v2||!v2.offsetHeight||!bar||!c||!c.offsetWidth)return;
   var R=document.documentElement,p=parseFloat(R.style.getPropertyValue('--dcp'))||1.05,top=innerHeight-(parseFloat(getComputedStyle(bar).bottom)||0)-bar.offsetHeight-18; // pas sa position à l'écran : effacée sous une fenêtre, elle est plus bas
