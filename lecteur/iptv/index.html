@@ -2907,8 +2907,11 @@ function jfRow(title, list, prog) {
   return `<div class="vrow"><h3>${esc(title)}</h3><div class="vwrap"><div class="vscroll">${jfPosters(list, prog)}</div></div></div>`;
 }
 function jfPosters(list, prog) {
+  // même film en plusieurs fichiers (deux téléchargements, deux dossiers) : une seule affiche
+  const seen = new Set(); list = list.filter(x => { const t = (x.ProviderIds || {}).Tmdb, k = x.Type === 'Episode' ? x.Id : t ? x.Type + t : x.Type + ':' + tnorm(x.Name || '') + ':' + (x.ProductionYear || ''); return !seen.has(k) && seen.add(k); });
   return list.map(x => { const it = jfItem(x), k = JF.shown.push(x) - 1, ud = x.UserData || {};
-    const pr = prog && ud.PlaybackPositionTicks && x.RunTimeTicks ? { pct: ud.PlaybackPositionTicks / x.RunTimeTicks * 100, lab: 'reste ' + fmtDur((x.RunTimeTicks - ud.PlaybackPositionTicks) / 1e7) } : null;
+    const he = prog && x.Type === 'Movie' ? histOf(it) : null;   // vu dans l'appli (torrent, abonnement) plutôt que par Jellyfin
+    const pr = prog && ud.PlaybackPositionTicks && x.RunTimeTicks ? { pct: ud.PlaybackPositionTicks / x.RunTimeTicks * 100 } : he && he.dur ? { pct: he.pos / he.dur * 100 } : null;
     // data-v aussi : aperçu au survol avec la bande-annonce (TMDB, via l'identifiant TMDB de Jellyfin) ; le clic reste à Jellyfin
     return posterHtml(it, V.shown.push(it) - 1, 0, pr).replace('<button class="poster"', '<button class="poster" data-jfv="' + k + '"')
       .replace('<div class="im">', `<div class="im"><span class="hxb"><span data-trash="j:${k}" title="Supprimer (de l'appli et du disque)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></span></span>`); }).join('');
@@ -2927,7 +2930,7 @@ async function jfRender() {
       jfGet(u + 'Movie&SortBy=SortName'), jfGet(u + 'Series&SortBy=SortName')]);
     const have = new Set([...(mov.Items || []), ...(ser.Items || [])].filter(x => (x.ProviderIds || {}).Tmdb).map(x => (x.Type === 'Series' ? 's' : 'm') + x.ProviderIds.Tmdb));
     const pend = (await Promise.race([dlItems(['m', 's']).catch(() => []), new Promise(r => setTimeout(() => r([]), 2000))])).filter(x => !have.has(tmIdOf(x.it)));
-    let h = (pend.length ? `<div class="vrow" data-dd="keep"><h3>En cours sur ce PC<small>téléchargement ou rangement pas encore fini</small></h3><div class="vwrap"><div class="vscroll">${pendPosters(pend)}</div></div></div>` : '') + jfRow('Reprendre', res.Items || [], true) + jfRow('Ajoutés récemment', late.Items || []) + jfRow('Films', mov.Items || []) + jfRow('Séries', ser.Items || []);
+    let h = (pend.length ? `<div class="vrow" data-dd="keep"><h3>En cours sur ce PC<small>téléchargement ou rangement pas encore fini</small></h3><div class="vwrap"><div class="vscroll">${pendPosters(pend)}</div></div></div>` : '') + jfRow('Reprendre', [...(res.Items || []), ...(mov.Items || []).filter(x => !(res.Items || []).some(y => y.Id === x.Id) && movResumable(jfItem(x)))], true) + jfRow('Ajoutés récemment', late.Items || []) + jfRow('Films', mov.Items || []) + jfRow('Séries', ser.Items || []);
     if (!h) h = '<div class="empty">Votre médiathèque est vide pour l\'instant : les films et séries rangés dans les dossiers de Jellyfin apparaîtront ici.</div>';
     return h;                                           // compte Jellyfin : dans Paramètres › Sources
   } catch (e) {
