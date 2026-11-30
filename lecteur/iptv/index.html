@@ -2463,7 +2463,7 @@ setInterval(() => { if ($('#vodTorS [data-fepdl], #vodTorS [data-fssdl]')) { EPH
 function serProg(it) {
   const ES = epSeenOf(it), h = histOf(it), se = seenEntry(it), p = l => { const m = /S(\d+)E(\d+)/.exec(l || ''); return m ? [+m[1], +m[2]] : null; };
   const hp = h && p(h.lab), sp = se && p(se.lab); let rp = null, pct = 0;
-  if (hp && (!sp || (h.at || 0) >= (se.at || 0))) { rp = hp; pct = h.dur ? Math.min(100, h.pos / h.dur * 100) : 0; }
+  if (hp && (!sp || (hp[0] === sp[0] && hp[1] === sp[1]) || (h.at || 0) >= (se.at || 0) - 300e3)) { rp = hp; pct = h.dur ? Math.min(100, h.pos / h.dur * 100) : 0; }
   else if (sp) rp = se.f ? [sp[0], sp[1] + 1] : sp;
   return { seen: (s, n) => ES.has('S' + s + 'E' + n) || !!(rp && (s < rp[0] || (s === rp[0] && n < rp[1]))), rp, pct };
 }
@@ -4697,7 +4697,7 @@ async function tvSeasons(it) {
   const data = { ns: ss.length ? Math.max(...ss.map(x => x.season_number)) : 0, eps: Object.fromEntries(ss.map(x => [x.season_number, x.episode_count])) };
   DB.cachePut({ id: ck, at: Date.now(), data }); return data;
 }
-function seenEntry(it) { const k = itemKey(it); let g = ''; try { g = gKey(it); } catch (e) {} return seenAll().find(x => x.k === k || (g && x.g === g)) || null; }
+function seenEntry(it) { return seenAll().find(x => sameTitle(x, it)) || null; }
 // 'hide' : déjà vu ; 'new' : série vue, nouvelle saison depuis ; '' : à proposer
 async function seenState(it) {
   const f = fbOf(it), h = seenEntry(it);
@@ -5725,7 +5725,7 @@ function histPut(e) { const h = histAll().filter(x => x.k !== e.k); h.unshift(Ob
 function histDrop(k) { LS.set('vod.hist', histAll().filter(x => x.k !== k)); }
 // entrée « Reprendre » d'un titre : la plus récente parmi ce titre et ses autres versions (même fiche TMDB : autre catégorie
 // ou autre source, torrent, autre appareil)
-function histOf(it) { const k = itemKey(it); let g = ''; try { g = gKey(it); } catch (e) {} return histAll().filter(x => x.k === k || (g && x.g === g)).sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null; }
+function histOf(it) { return histAll().filter(x => sameTitle(x, it)).sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null; }
 /* série : épisode où reprendre, dans la liste de ses épisodes. Le plus récent entre « Reprendre » et les épisodes vus : un
    épisode vu plus récemment ailleurs (autre version, torrent, Ma médiathèque, autre appareil) fait avancer la reprise ;
    épisode vu en entier → le suivant. -1 si rien */
@@ -5786,10 +5786,11 @@ const fbAll = () => { const o = LS.get('vod.fb', {}); return o && typeof o === '
 const fbOf = it => { try { return fbAll()[gKey(it)] || null; } catch (e) { return null; } };
 /* épisodes vus en entier, par série (fiche TMDB : valable d'une version à l'autre, synchronisé) : { gKey: ['S1E3', …] } */
 const epSeenAll = () => { const o = LS.get('vod.epseen', {}); return o && typeof o === 'object' ? o : {}; };
-const epSeenOf = it => { try { return new Set(epSeenAll()[gKey(it)] || []); } catch (e) { return new Set(); } };
+const epSeenOf = it => { try { const o = epSeenAll(); return new Set([...(o[gKey(it)] || []), ...(o[nameKey(it)] || [])]); } catch (e) { return new Set(); } };
 function epSeenSet(it, s, n) {
-  if (!it) return; const o = epSeenAll(), g = gKey(it), l = new Set(o[g] || []), k = 'S' + s + 'E' + n; if (l.has(k)) return;
-  l.add(k); o[g] = [...l]; const keys = Object.keys(o); if (keys.length > 300) delete o[keys[0]]; LS.set('vod.epseen', o);
+  if (!it) return; const o = epSeenAll(), k = 'S' + s + 'E' + n; let ch = false;
+  for (const g of [gKey(it), nameKey(it)]) { if (!g) continue; const l = new Set(o[g] || []); if (!l.has(k)) { l.add(k); o[g] = [...l]; ch = true; } }
+  if (!ch) return; const keys = Object.keys(o); if (keys.length > 600) delete o[keys[0]]; LS.set('vod.epseen', o);
 }
 // titre vu : avis « Déjà vu » posé (sans l'enlever s'il l'est déjà) et retiré de Ma liste
 function markSeen(it) {
@@ -5847,10 +5848,14 @@ function itemOf(e) {
   if (!meta || !meta.t) { itMetaMiss(e.k, e.k[0], tm); return null; }
   const v = virtItem(e.k[0] + tm, meta); if (!v.cover && M.c) v.cover = M.c; return v;
 }
-function seenPut(k, lab, fin) {
+// clé par nom et année : relie un même titre venu de sources différentes (abonnement, torrent, Ma médiathèque) sans fiche TMDB commune
+const nameKey = it => { try { return it ? (it.kind === 'series' ? 's' : 'm') + ':' + tnorm(it.name) + ':' + (it.year || '') : ''; } catch (e) { return ''; } };
+const NKM = new Map(), nkOf = x => x.nk || (NKM.has(x.k) ? NKM.get(x.k) : (NKM.set(x.k, nameKey(itemOf(x))), NKM.get(x.k)));   // entrées d'avant : nom retrouvé
+const sameTitle = (x, it) => { const k = itemKey(it); let g = ''; try { g = gKey(it); } catch (e) {} const nk = nameKey(it); return x.k === k || (g && x.g === g) || (nk && nkOf(x) === nk); };
+function seenPut(k, lab, fin, nk) {
   const l = seenAll(), o = l.find(x => x.k === k);
   if (o && l[0] === o && o.lab === lab && (o.f || !fin) && Date.now() - o.at < 30 * 60e3) return;   // déjà à jour : pas d'écriture toutes les 5 s
-  LS.set('vod.seen', [{ k, g: (o && o.g) || gOf(k), at: Date.now(), lab, f: fin || (o && o.lab === lab && o.f) ? 1 : 0 }].concat(l.filter(x => x.k !== k)).slice(0, 500));
+  LS.set('vod.seen', [{ k, g: (o && o.g) || gOf(k), nk: nk || (o && o.nk) || '', at: Date.now(), lab, f: fin || (o && o.lab === lab && o.f) ? 1 : 0 }].concat(l.filter(x => x.k !== k)).slice(0, 500));
 }
 function histTrack(c, ended) {
   if (!c || !c.vod || !c.it) return;
@@ -5861,16 +5866,16 @@ function histTrack(c, ended) {
   const ce = dur > 300 ? chapMarks().end || 0 : 0;
   const done = ended || (dur > 300 && ((ce > dur * 0.6 && pos >= ce - 5) || (c.ep ? pos > dur * 0.92 || dur - pos < 150 : dur - pos < Math.max(420, dur * 0.06))));
   const k = itemKey(c.it);
-  if (done || pos >= 300) seenPut(k, c.ep ? 'S' + c.ep.s + 'E' + c.ep.n : '', done);
+  if (done || pos >= 300) seenPut(k, c.ep ? 'S' + c.ep.s + 'E' + c.ep.n : '', done, nameKey(c.it));
   if (done && !c.ep) markSeen(c.it);                     // film fini : « Déjà vu » et sorti de Ma liste
   if (done && c.ep) epSeenSet(c.it, c.ep.s, c.ep.n);     // épisode fini : coché dans la fiche de la série
   if (done) {
-    if (c.next) histPut({ k, url: c.next.url, lab: 'S' + c.next.s + 'E' + c.next.n, pos: 0, dur: 0, nx: null });   // série : prochain épisode à voir
+    if (c.next) histPut({ k, nk: nameKey(c.it), url: c.next.url, lab: 'S' + c.next.s + 'E' + c.next.n, pos: 0, dur: 0, nx: null });   // série : prochain épisode à voir
     else histDrop(k);
     return;
   }
   if (pos < 30) return;
-  histPut({ k, url: c.url, lab: c.ep ? 'S' + c.ep.s + 'E' + c.ep.n : '', pos, dur, nx: c.next || null });
+  histPut({ k, nk: nameKey(c.it), url: c.url, lab: c.ep ? 'S' + c.ep.s + 'E' + c.ep.n : '', pos, dur, nx: c.next || null });
 }
 /* ---------- Films étrangers en VF seule : langues des fichiers lues par l'appli Windows (en-tête du fichier, quelques
    secondes, comme avant une lecture), d'abord pour ce qui est en vue. Résultats synchronisés (vod.lang) : les autres
@@ -6205,7 +6210,12 @@ async function vodSearchMore(q0, already) {
 }
 // « Reprendre » : relance directement le film ou l'épisode à la position retenue (série : épisodes relus pour le suivant)
 async function resumeHist(k) {
-  const e = histAll().find(x => x.k === k), it = itemByKey(k); if (!e || !it) return;
+  const e = histAll().find(x => x.k === k); if (!e) return;
+  let it = itemByKey(k);
+  // titre hors catalogue de l'abonnement (mode torrent, Ma médiathèque) : sa fiche, ou le torrent repris là où il en était
+  if (!it) { it = itemOf(e); if (!it) return toast('Titre introuvable');
+    if (it.kind === 'movie' && /\/torrent\//.test(e.url || '') && typeof torLast === 'function' && torLast(it)) return torPlayLast(it);
+    return openVod(it); }
   if (it.kind === 'movie' && /\/torrent\/file\//.test(e.url || '') && torLast(it)) return torPlayLast(it);
   /* film : adresse refaite avec l'abonnement actuel (celle gardée dans Reprendre peut venir d'un ancien abonnement, ancien
      serveur ou anciens identifiants : refusée) ; position reprise de l'ancienne adresse */
