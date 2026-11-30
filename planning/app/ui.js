@@ -2303,12 +2303,14 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
 function _pmStart(k,type,stay){if(document.querySelector('#modal-root .overlay'))closeModal();if(annualOpen&&typeof toggleAnnual==='function')toggleAnnual();
   var P=window._PM={type:type||(window._PM0||'cg'),sel:{},last:k||null};if(k&&_pmOk(k,P.type))P.sel[k]=P.type;
   if(k&&!stay){var d=new Date(k+'T12:00:00');if(d.getMonth()!==curM||d.getFullYear()!==curY){curY=d.getFullYear();curM=d.getMonth();render();}}
+  ['pm-bar','pm-cap'].forEach(function(id){var e=document.getElementById(id);if(e&&e.classList.contains('out'))e.remove();}); // sortie encore en cours : repart de zéro
   document.body.classList.remove('pm-leave','pm-back');document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();}
 // sortie animée : la barre redescend, le bandeau remonte, le liseré s'efface, puis la barre d'onglets revient
 function _pmEnd(){window._PM=null;_pmPaint(true);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
   if(!B.classList.contains('pm-on')){els.forEach(function(e){e.remove();});return;}
   B.classList.add('pm-leave');els.forEach(function(e){e.classList.add('out');});
-  setTimeout(function(){if(window._PM)return;els.forEach(function(e){e.remove();});B.classList.remove('pm-on','pm-leave');B.classList.add('pm-back');setTimeout(function(){B.classList.remove('pm-back');},400);},230);}
+  setTimeout(function(){els.forEach(function(e){e.remove();});},230);
+  setTimeout(function(){if(window._PM)return;B.classList.remove('pm-on','pm-leave');B.classList.add('pm-back');setTimeout(function(){B.classList.remove('pm-back');},400);},500);}
 // jour sélectionnable : à poser (travaillé, libre) ou, pour Retirer, déjà posé
 function _pmOk(k,t){return t==='del'?!!(S.conges||{})[k]:_psOk(k);}
 function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('pm-bar');if(!b){b=document.createElement('div');b.id='pm-bar';document.body.appendChild(b);}
