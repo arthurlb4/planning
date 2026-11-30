@@ -6098,7 +6098,7 @@ async function openVod(it) {
     <div class="plot">${esc(info.plot || info.description || it.plot || '')}</div>
     <div id="vodCrew">${info.director ? `<div class="cr">Réalisation : ${esc(info.director)}</div>` : ''}${info.cast || info.actors ? `<div class="cr">Avec : ${esc(info.cast || info.actors)}</div>` : ''}</div>`;
   const listBtn = '';
-  const flat = it.kind === 'series' ? epFlat(eps) : [];
+  const flat = it.kind === 'series' ? epFlat(eps) : []; let fbDone = false;   // boutons Ma liste, Vu… déjà placés (séries : au-dessus des saisons)
   if (it.kind === 'movie') {
     const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get('pos.' + url, 0) : 0;
     if (it.jfx) { JF.link = it.jfx; JF.for = it; const ud = it.jfx.UserData || {}, jp = ud.PlaybackPositionTicks ? ud.PlaybackPositionTicks / 1e7 : 0;
@@ -6107,7 +6107,7 @@ async function openVod(it) {
     else if (vodSrc() === 'tor') h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn icon" data-pmenu title="Abonnement IPTV et autres versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><button class="btn" data-vlc="${esc(url)}">VLC</button>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC (qBittorrent)') : ''}</div>`;
     else h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-pmenu><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${pos > 60 ? 'Reprendre à ' + fmtDur(pos) : 'Lecture'}<svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>${pos > 60 ? `<button class="btn" data-pm="${esc(url)}" data-zero>Depuis le début</button>` : ''}${listBtn}<button class="btn" data-vlc="${esc(url)}">VLC</button></div>`;
     if (!it.jfx) setTimeout(() => jfLink(it).catch(() => {}), 0);
-  } else if (it.jfx) { h += '<div id="vodJfS"><div class="spin" style="margin:16px 0"></div></div>'; setTimeout(() => jfSeriesFiche(it), 0); }
+  } else if (it.jfx) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; h += '<div id="vodJfS"><div class="spin" style="margin:16px 0"></div></div>'; setTimeout(() => jfSeriesFiche(it), 0); }
   else if (!flat.length) h += it.tor ? (torOk() && prwConf() ? '' : '<p class="hint" style="margin-top:14px">Série absente de votre abonnement : pas d\'épisode à lire ici (les torrents se lisent dans l\'appli Windows).</p>') : `<div class="row" style="margin-top:14px">${listBtn}</div><p class="hint" style="margin-top:14px">Aucun épisode trouvé.</p>`;
   else {
     // Reprendre l'épisode en cours (ou le suivant à voir), sinon le premier
@@ -6120,6 +6120,7 @@ async function openVod(it) {
     const ES = epSeenOf(it), isEp = (x, k) => ES.has('S' + x.s + 'E' + x.n) || (started && k < k0);
     const sst = n => { const l = flat.map((x, k) => [x, k]).filter(([x]) => x.s === n); return [l.filter(([x, k]) => isEp(x, k)).length, l.length]; };
     const [sv, st] = sst(sel);
+    h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true;   // Ma liste, Vu… au-dessus des saisons
     h += `<div class="row" style="margin-top:14px;align-items:center;gap:12px"><select class="field" id="seasonSel" style="width:auto;margin:0">${seasons.map(n => { const [a, b] = sst(n); return `<option value="${n}"${n === sel ? ' selected' : ''}>Saison ${n} · ${a === b ? 'vue ✓' : a + ' / ' + b + ' vus'}</option>`; }).join('')}</select>
       <span class="ssp" title="${sv} épisode${sv > 1 ? 's' : ''} vu${sv > 1 ? 's' : ''} sur ${st}"><i style="width:${st ? Math.round(sv / st * 100) : 0}%"></i></span><span class="hint" style="margin:0">${sv} / ${st}</span></div><div class="eps">`;
     h += flat.map((x, k) => [x, k]).filter(([x]) => x.s === sel).map(([x, k]) => { const url = epUrl(x), pos = LS.get('pos.' + url, 0), d = x.e.info || {}, dur = +d.duration_secs || 0;
@@ -6127,8 +6128,8 @@ async function openVod(it) {
       return `<button class="ep${vu ? ' vu' : ''}" data-epk="${k}" data-epn="${x.n}"><span class="epi" ${img ? `data-img="${esc(img)}" style="background-image:url('${esc(img)}')"` : ''}><span class="n">${esc(x.n)}</span>${vu ? '<span class="epv">✓ Vu</span>' : ''}${pct ? `<i style="width:${pct}%"></i>` : ''}</span><span class="ept"><b>${esc(cleanTitle(x.e.title || 'Épisode ' + x.n).replace(/^.*?S\d+\s*E\d+\s*[-:·]?\s*/i, '') || 'Épisode ' + x.n)}</b><span class="d">${esc([fmtDur(d.duration_secs) || d.duration, pos > 60 ? 'vu jusqu\'à ' + fmtDur(pos) : ''].filter(Boolean).join(' · '))}</span><span class="eppl">${esc(d.plot || '')}</span></span></button>`; }).join('');
     h += '</div>';
   }
-  if (it.kind === 'series' && vodSrc() === 'tor' && !it.jfx) { h += '<div id="vodTorS"></div>'; setTimeout(() => vodTorSeries(it).catch(() => {}), 0); }
-  h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div><div class="cr" id="vodLangs">${esc(langLine(it))}</div><div id="vodCast"></div><div id="vodSimilar"></div>`;
+  if (it.kind === 'series' && vodSrc() === 'tor' && !it.jfx) { if (!fbDone) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; } h += '<div id="vodTorS"></div>'; setTimeout(() => vodTorSeries(it).catch(() => {}), 0); }
+  h += `${fbDone ? '' : `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`}<div class="cr" id="vodLangs">${esc(langLine(it))}</div><div id="vodCast"></div><div id="vodSimilar"></div>`;
   $('#vodDetail').innerHTML = h + '</div></div>';
   showTrailer(it);
   V.open = { it, eps, cover, flat };
