@@ -1282,7 +1282,7 @@ function _payPageHtml(ym){
     if(c.status==='ok')msg='✓ Conforme au calcul';
     else if(c.status==='later')msg='✓ Conforme, avec un rattrapage payé en '+lt;
     else if(c.status==='late')msg='✓ Conforme, avec des rattrapages d’anciens mois';
-    else if(A>0.1)msg='⚠ '+(c.adj<0?'Il manque '+fmtEuro(A)+' sur le bulletin':'Le bulletin paie '+fmtEuro(A)+' de plus')+(c.paidLater?', après le rattrapage de '+lt:'');
+    else if(A>0.1){var _T=Math.round((c.adj+(c.lateSum||0))*100)/100,_AT=Math.abs(_T);msg='⚠ '+(_T<0?'Il manque '+fmtEuro(_AT)+' sur le bulletin':'Le bulletin paie '+fmtEuro(_AT)+' de plus')+(c.paidLater?', après le rattrapage de '+lt:'');}
     else msg='⚠ Le total correspond, mais des lignes diffèrent';
     var ig=c.status==='ecart'&&_bulIgn(ym,c),nI=c.nIgn||0;
     var _iT=_bulIgnTxt(c);
@@ -1292,6 +1292,8 @@ function _payPageHtml(ym){
       +(/cart?s? ignorés/i.test(msg)&&_iT?'<span class="pp-n" style="font-weight:400;color:var(--text3)">'+_iT.replace(/\s*€/,'')+'</span>':'')
       +(c.status==='ecart'&&c.items.length?'<a style="font-weight:400;color:var(--blue);cursor:pointer;margin-left:auto;min-width:66px;text-align:right;flex-shrink:0;white-space:nowrap" onclick="event.stopPropagation();_openBulIgnMenu(this,'+ym+')">Ignorer…</a>':'')+'</div>'
     // Écarts ignorés en partie : combien et leur montant, sur une ligne à part
+    // lignes que l'app ne calcule pas (indemnité, rattrapages…) : comprises dans le total ci-dessus, séparées ici
+    +(c.status==='ecart'&&!ig&&A>0.1&&Math.abs(c.lateSum||0)>0.1?'<div style="font-size:11px;color:var(--text3);margin:-2px 0 4px">dont '+fmtEuro(Math.abs(c.lateSum))+' de lignes que l’app ne calcule pas (plus bas) · écart à vérifier : '+(c.adj>0?'+':'−')+fmtEuro(A)+'</div>':'')
     // Montant des écarts ignorés dans la colonne bulletin (ligne à part si d'autres écarts restent)
     +(nI&&!ig&&!/écarts ignorés/.test(msg)?'<div class="pp-r" style="color:var(--text3)"><span class="pp-l">'+nI+' écart'+(nI>1?'s':'')+' ignoré'+(nI>1?'s':'')+'</span><span class="pp-n">'+_iT.replace(/\s*€/,'')+'</span><b></b></div>':'')
     // Ce que les lignes n'expliquent pas : visible ici aussi (pas seulement dans « Ignorer… »), avec où chercher
