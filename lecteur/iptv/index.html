@@ -2314,6 +2314,7 @@ async function torPlay(x, g, b, opts) {
     if (opts.remember) torLastSave(opts.remember, x, j, f);
     const furl = window.desktop.remux + '/torrent/file/' + j.id + '/' + f.i + '/' + encodeURIComponent(f.name);
     if (opts.resumeAt > 30) LS.set(posK(furl), Math.floor(opts.resumeAt));
+    else if (opts.fromStart) LS.set(posK(furl), 0);   // film déjà vu : relu depuis le début
     const ex = opts.extra ? opts.extra(j, f) : {};
     // torrent → fiche (rangée « Téléchargés sur ce PC » de Films & séries)
     if (ex.it) { const o = LS.get('vod.tordl', {}) || {}, it = ex.it; o[j.id] = { kind: it.kind, tmdb: it.tmdb || (tm && tm.id) || 0, g: gKey(it), k: itemKey(it), n: it.name, y: it.year || 0, p: it.cover || (tm && tm.poster ? 'https://image.tmdb.org/t/p/w342' + tm.poster : ''), at: Date.now() };
@@ -2543,12 +2544,12 @@ function torLastSave(it, x, j, f) {
 }
 const torLastUrl = r => window.desktop && r ? window.desktop.remux + '/torrent/file/' + r.id + '/' + r.fi + '/' + encodeURIComponent(r.fname) : '';
 // relecture du torrent retenu : même torrent rouvert, même fichier
-function torPlayLast(it, b) {
+function torPlayLast(it, b, fromStart) {
   const r = torLast(it); if (!r || !torOk()) return Promise.resolve();
   // empreinte (r.id) : torrent déjà sur le PC rouvert directement, sans redemander le .torrent à l'indexeur (lien parfois expiré)
   const x = { magnetUrl: /^magnet:/i.test(r.src) ? r.src : '', downloadUrl: /^magnet:/i.test(r.src) ? '' : r.src, title: r.title, size: r.size, seeders: r.sd, infoHash: /^[0-9a-f]{40}$/i.test(r.id || '') ? r.id : '' };
   const g = VT.it === it && VT.g ? VT.g : { kind: 'movie', tm: { name: it.name, poster: '' } };
-  return torPlay(x, g, b, { pname: it.name, it, pick: vids => vids.find(v => v.i === r.fi) || vids.find(v => v.name === r.fname) || null, extra: () => ({ it, name: it.name, torAlts: VT.it === it && VT.list.length ? movieAlts(it, null) : null }) });
+  return torPlay(x, g, b, { pname: it.name, it, fromStart, pick: vids => vids.find(v => v.i === r.fi) || vids.find(v => v.name === r.fname) || null, extra: () => ({ it, name: it.name, torAlts: VT.it === it && VT.list.length ? movieAlts(it, null) : null }) });
 }
 const movieAlts = (it, x) => ({ kind: 'movie', it, g: VT.g, list: VT.list, cur: x });
 async function torPlayBest(it, b) {
@@ -2820,7 +2821,7 @@ $('#vodDetail').addEventListener('click', e => {
   const rs = e.target.closest('[data-tsres]'); if (rs && V.open) { e.stopPropagation(); torSerResume(V.open.it, true); return; }
   const b = e.target.closest('[data-tgo]'); if (!b || !V.open) return;
   e.stopPropagation(); const it = V.open.it;
-  torLast(it) ? torPlayLast(it, b) : torPlayBest(it, b);
+  torLast(it) ? torPlayLast(it, b, !movResumable(it)) : torPlayBest(it, b);
 }, true);
 /* Paramètres › Appareils (appli Windows) : Prowlarr (indexeurs) et connexion à YouTube (bandes-annonces) */
 function prwSettings() {
@@ -5278,8 +5279,7 @@ async function renderVod() {
     // Reprendre (films commencés, épisode en cours ou suivant de chaque série) et Ma liste
     const hist = histAll().slice().sort((a, b) => (b.at || 0) - (a.at || 0)).map(e => ({ e, it: itemOf(e) })).filter(x => x.it && kinds.includes(x.e.k[0]))
       .filter((x, i, a) => a.findIndex(y => y.it === x.it || y.e.k === x.e.k || (x.e.g && y.e.g === x.e.g)) === i)   // une seule fois par titre (la plus récente)
-      .filter(({ e, it }) => { if (it.kind !== 'movie') return true; if (e.dur && e.dur - (e.pos || 0) < Math.max(420, e.dur * 0.06)) return false;   // arrivé au générique : vu, plus à reprendre
-        const se = seenEntry(it); return !(se && se.f && (se.at || 0) >= (e.at || 0) - 120e3); });   // film fini : plus à reprendre
+      .filter(({ e, it }) => it.kind !== 'movie' || movResumable(it, e));   // film fini (générique atteint, ou vu depuis) : plus à reprendre
     if (hist.length) h += `<div class="vrow" data-dd="keep"><h3>Reprendre</h3><div class="vwrap"><div class="vscroll">${hist.slice(0, 20).map(({ e, it }) => posterHtml(it, V.shown.push(it) - 1, 0, { pct: e.dur ? e.pos / e.dur * 100 : 0, lab: !e.lab ? '' : e.pos > 0 ? e.lab : 'À suivre · ' + e.lab }).replace(/<span class="vub"[^>]*>Vu<\/span>/, '').replace('<button class="poster"', `<button class="poster" data-hist="${esc(e.k)}"`).replace('<div class="im">', `<div class="im"><span class="hxb"><span class="hpl" data-hplay="${esc(e.k)}" title="${it.kind === 'series' ? 'Reprendre l\'épisode' : 'Reprendre la lecture'}"><svg viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg></span><span data-trash="h:${esc(e.k)}" title="Supprimer (de l'appli et du disque)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></span></span>`)).join('')}</div></div></div>`;
     const ml = myListItems(kinds);
     if (ml.length) h += vodRow('Ma liste', '', ml, false, true);
@@ -5733,6 +5733,12 @@ function remapAll() {
 setInterval(() => { if (V.data && V.data._gmap) remapAll(); }, 60000);   // titres arrivés d'un autre appareil
 const gOf = k => { const it = itemByKey(k); return it ? gKey(it) : ''; };
 const histAll = () => { const h = LS.get('vod.hist', []); return Array.isArray(h) ? h : []; };
+// film à reprendre : commencé, pas arrivé au générique, pas vu en entier depuis
+function movResumable(it, e) {
+  e = e || histOf(it); if (!e || !(e.pos > 60)) return false;
+  if (e.dur && e.dur - e.pos < Math.max(420, e.dur * 0.06)) return false;
+  const se = seenEntry(it); return !(se && se.f && (se.at || 0) >= (e.at || 0) - 120e3);
+}
 function histPut(e) { const h = histAll().filter(x => x.k !== e.k); h.unshift(Object.assign({ at: Date.now(), g: gOf(e.k) }, e)); LS.set('vod.hist', h.slice(0, 40)); }
 function histDrop(k) { LS.set('vod.hist', histAll().filter(x => x.k !== k)); }
 // entrée « Reprendre » d'un titre : la plus récente parmi ce titre et ses autres versions (même fiche TMDB : autre catégorie
@@ -6138,8 +6144,8 @@ async function openVod(it) {
     const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get('pos.' + url, 0) : 0;
     if (it.jfx) { JF.link = it.jfx; JF.for = it; const ud = it.jfx.UserData || {}, jp = ud.PlaybackPositionTicks ? ud.PlaybackPositionTicks / 1e7 : 0;
       h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-jfplay><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${jp > 60 ? 'Reprendre à ' + fmtDur(jp) : 'Lecture'}</button><span class="hint" style="align-self:center">Dans Ma médiathèque</span></div>`; }
-    else if (it.tor) h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn icon" data-pmenu title="Autres sources et versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC (qBittorrent)') : ''}</div><p class="hint" style="margin-top:8px">Pas dans votre abonnement : trouvé dans vos indexeurs (torrent).</p>`;
-    else if (vodSrc() === 'tor') h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn icon" data-pmenu title="Abonnement IPTV et autres versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><button class="btn" data-vlc="${esc(url)}">VLC</button>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC (qBittorrent)') : ''}</div>`;
+    else if (it.tor) h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn icon" data-pmenu title="Autres sources et versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC (qBittorrent)') : ''}</div><p class="hint" style="margin-top:8px">Pas dans votre abonnement : trouvé dans vos indexeurs (torrent).</p>`;
+    else if (vodSrc() === 'tor') h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn icon" data-pmenu title="Abonnement IPTV et autres versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><button class="btn" data-vlc="${esc(url)}">VLC</button>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC (qBittorrent)') : ''}</div>`;
     else h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-pmenu><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${pos > 60 ? 'Reprendre à ' + fmtDur(pos) : 'Lecture'}<svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>${pos > 60 ? `<button class="btn" data-pm="${esc(url)}" data-zero>Depuis le début</button>` : ''}${listBtn}<button class="btn" data-vlc="${esc(url)}">VLC</button></div>`;
     if (!it.jfx) setTimeout(() => jfLink(it).catch(() => {}), 0);
   } else if (it.jfx) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; h += '<div id="vodJfS"><div class="spin" style="margin:16px 0"></div></div>'; setTimeout(() => jfSeriesFiche(it), 0); }
