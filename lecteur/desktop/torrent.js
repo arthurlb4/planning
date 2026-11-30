@@ -306,7 +306,7 @@ async function qbtEnsure(base) {
 async function qbtAdd(url, category, port) {
   const base = 'http://127.0.0.1:' + port;
   await qbtEnsure(base);
-  const send = () => fetch(base + '/api/v2/torrents/add', { method: 'POST', body: new URLSearchParams({ urls: url, category }), headers: qbtCookie ? { Cookie: qbtCookie } : {} });
+  const send = () => fetch(base + '/api/v2/torrents/add', { method: 'POST', body: new URLSearchParams({ urls: url, category, sequentialDownload: 'true', firstLastPiecePrio: 'true' }), headers: qbtCookie ? { Cookie: qbtCookie } : {} });
   let r = await send();
   if (r.status === 403 || r.status === 401) { await qbtLogin(base); r = await send(); }
   // qBittorrent 5.1 et plus : 202 et compte rendu JSON (success_count, failure_count, pending_count) ; avant : « Ok. » ou « Fails. »
@@ -400,6 +400,7 @@ async function qbtGiveBuf(buf, h, dir, cat, watched) {
   fd.append('torrents', new Blob([buf], { type: 'application/x-bittorrent' }), h + '.torrent');
   fd.append('savepath', dir); fd.append('category', cat || ''); fd.append('tags', 'lecteur');
   fd.append('autoTMM', 'false'); fd.append('contentLayout', 'Original'); fd.append('useDownloadPath', 'false');
+  fd.append('sequentialDownload', 'true'); fd.append('firstLastPiecePrio', 'true');   // dans l'ordre de lecture, début et fin d'abord (index des MKV) : lisible pendant le téléchargement
   const r = String(await qbt('/api/v2/torrents/add', { method: 'POST', body: fd, timeout: 30000 }));
   if (/^fails/i.test(r.trim()) && !(await qbtHas(h).catch(() => null))) throw new Error('torrent refusé par qBittorrent');
   const o = idxRead(); if (o[h]) { o[h].qbt = 1; delete o[h].give; idxWrite(o); }
@@ -588,6 +589,7 @@ module.exports = function handleTorrent(req, res, u) {
         if (buf) fd.append('torrents', new Blob([buf], { type: 'application/x-bittorrent' }), h + '.torrent'); else fd.append('urls', src);
         fd.append('savepath', await dlDir()); fd.append('category', o.cat || ''); fd.append('tags', 'lecteur');
         fd.append('autoTMM', 'false'); fd.append('contentLayout', 'Original'); fd.append('useDownloadPath', 'false');
+  fd.append('sequentialDownload', 'true'); fd.append('firstLastPiecePrio', 'true');   // dans l'ordre de lecture, début et fin d'abord (index des MKV) : lisible pendant le téléchargement
         if (ep) fd.append('stopped', 'true'), fd.append('paused', 'true');     // rien avant d'avoir écarté les autres épisodes
         await qbt('/api/v2/torrents/add', { method: 'POST', body: fd, timeout: 30000 });
         if (ep) (async () => {                                  // description reçue (lien magnet : quelques secondes) → autres épisodes écartés
