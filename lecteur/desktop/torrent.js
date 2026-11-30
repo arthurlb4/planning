@@ -174,6 +174,14 @@ function addWt(src, cat, dir) {
         t.deselect(0, t.pieces.length - 1, false);
         t.files.forEach(f => f.deselect());
         const f = mainFile(t); if (f) f.select();
+        /* début ET fin du film demandés en urgence : un MKV range souvent son index (pour se déplacer) à la fin du fichier, et
+           le lecteur le lit avant de démarrer ; sans ça, la fin n'arrivait qu'au hasard des sources et un gros fichier
+           (20 Go) mettait plus d'une minute à démarrer alors que le téléchargement allait vite */
+        if (f && f._startPiece != null && t.pieceLength) try {
+          const nh = Math.max(2, Math.ceil(24e6 / t.pieceLength)), ne = Math.max(1, Math.ceil(16e6 / t.pieceLength)), e0 = Math.max(f._startPiece, f._endPiece - ne + 1);
+          t.select(f._startPiece, Math.min(f._endPiece, f._startPiece + nh), 3); t.select(e0, f._endPiece, 3);
+          t.critical(f._startPiece, Math.min(f._endPiece, f._startPiece + 1)); t.critical(e0, f._endPiece);
+        } catch (e) {}
         idxTouch(t); metaSave(t);
         resolve(info(t));
       });
