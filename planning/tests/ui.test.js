@@ -204,7 +204,8 @@ function mockApi(route) {
         const e = new Date(k + 'T12:00:00'); let k2 = null; for (let i = 1; i < 10 && !k2; i++) { e.setDate(e.getDate() + 1); if (_psOk(dk(e))) k2 = dk(e); }
         _pmType('rend'); window._PM.sel[k2] = 'rend'; _pmPaint(); const sum = document.getElementById('pm-sum').textContent, types = [window._PM.sel[k], window._PM.sel[k2]].join();
         await _pmGo(); await new Promise(r => setTimeout(r, 650)); const posed = [S.conges[k], S.conges[k2]], off = !document.body.classList.contains('pm-on');
-        _pmStart(null); _pmType('del'); window._PM.sel[k] = 'del'; window._PM.sel[k2] = 'del'; await _pmGo(); const gone = !S.conges[k] && !S.conges[k2];
+        _pmStart(null); const m0 = curM; _pmMonth(1); const m1 = curM, mt = document.getElementById('pm-mt').textContent; _pmMonth(-1); if (m1 === m0 || mt.indexOf(String(curY)) < 0) return ['mois'];
+        _pmType('del'); window._PM.sel[k] = 'del'; window._PM.sel[k2] = 'del'; await _pmGo(); const gone = !S.conges[k] && !S.conges[k2];
         render(); return [tabs, on, types, /Congés \d+ j · reste \d+ j/.test(sum) && /Rendus \d+h\d\d · (reste|manque)/.test(sum), posed[0] === 'cg' && /rend/.test(posed[1] || ''), off, gone]; });
       ok('Mode pose : ouvert depuis la page du jour, congé et rendu posés ensemble (types gardés, totaux et soldes), puis retirés', r[0] === 'Modifier|Congé · Rendu|Absence' && r[1] && r[2] === 'cg,rend' && r[3] && r[4] && r[5] && r[6], JSON.stringify(r)); }
     // Jour de mixte : rien de pré-choisi, « Autres » (toutes les équipes) fermé, comme pour une vacation classique
