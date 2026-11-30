@@ -2302,8 +2302,12 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
 function _pmStart(k,type,stay){if(document.querySelector('#modal-root .overlay'))closeModal();if(annualOpen&&typeof toggleAnnual==='function')toggleAnnual();
   var P=window._PM={type:type||(window._PM0||'cg'),sel:{},last:k||null};if(k&&_pmOk(k,P.type))P.sel[k]=P.type;
   if(k&&!stay){var d=new Date(k+'T12:00:00');if(d.getMonth()!==curM||d.getFullYear()!==curY){curY=d.getFullYear();curM=d.getMonth();render();}}
-  document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();}
-function _pmEnd(){window._PM=null;document.body.classList.remove('pm-on');['pm-bar','pm-cap'].forEach(function(id){var e=document.getElementById(id);if(e)e.remove();});_pmPaint(true);}
+  document.body.classList.remove('pm-leave','pm-back');document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();}
+// sortie animée : la barre redescend, le bandeau remonte, le liseré s'efface, puis la barre d'onglets revient
+function _pmEnd(){window._PM=null;_pmPaint(true);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
+  if(!B.classList.contains('pm-on')){els.forEach(function(e){e.remove();});return;}
+  B.classList.add('pm-leave');els.forEach(function(e){e.classList.add('out');});
+  setTimeout(function(){if(window._PM)return;els.forEach(function(e){e.remove();});B.classList.remove('pm-on','pm-leave');B.classList.add('pm-back');setTimeout(function(){B.classList.remove('pm-back');},400);},230);}
 // jour sélectionnable : à poser (travaillé, libre) ou, pour Retirer, déjà posé
 function _pmOk(k,t){return t==='del'?!!(S.conges||{})[k]:_psOk(k);}
 function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('pm-bar');if(!b){b=document.createElement('div');b.id='pm-bar';document.body.appendChild(b);}
@@ -2318,7 +2322,7 @@ function _pmType(v){var P=window._PM;_haptic();var was=P.type;P.type=v;window._P
 function _pmSum(){var P=window._PM,e=document.getElementById('pm-sum');if(!P||!e)return;var t=_psSum(P.tmp||P.sel);e.innerHTML=t||'<span style="color:var(--text3)">Toucher des jours, ou glisser pour une période</span>';}
 // cases du calendrier : marquées selon la sélection (redessinées après chaque rendu du mois)
 function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{};[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var t=off?null:S2[e.getAttribute('data-key')];
-  e.classList.toggle('pm-in',!!t);['cg','rend','absent','del'].forEach(function(x){e.classList.toggle('pm-'+x,t===x);});e.classList.toggle('pm-no',!off&&!!P&&!_pmOk(e.getAttribute('data-key'),P.type));});if(!off){_pmSum();var w=document.getElementById('pm-week');if(w)w.disabled=!P.last;}}
+  e.classList.toggle('pm-in',!!t);['cg','rend','absent','del'].forEach(function(x){e.classList.toggle('pm-'+x,t===x);});});if(!off){_pmSum();var w=document.getElementById('pm-week');if(w)w.disabled=!P.last;}}
 // Semaine : tous les jours de la semaine du dernier jour touché, au type choisi
 function _pmWeek(){var P=window._PM;if(!P||!P.last)return;var k=P.last,m=getMonday(new Date(k+'T12:00:00'));_haptic();for(var i=0;i<7;i++){var d=new Date(m);d.setDate(m.getDate()+i);var x=dk(d);if(_pmOk(x,P.type))P.sel[x]=P.type;}_pmPaint();}
 // gestes sur le calendrier en mode pose : toucher ajoute ou retire un jour, glisser choisit une période (pas de changement de mois)
