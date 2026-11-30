@@ -1047,6 +1047,8 @@ function _bulParse(lines){
     // « ABSENCE NON REMUNEREE 160 1,00 15,548 -15,55 » : grève ou absence non payée (retenue, mois du bulletin)
     if((m=/^ABSENCE NON REMUNEREE(?: (\d+))? (\d+,\d+) (\d+,\d+) (-?\d+,\d+)$/.exec(t))){if(!b.absNR)b.absNR={q:0,mt:0,div:m[1]?+m[1]:null};b.absNR.q+=_bulNum(m[2]);b.absNR.mt=Math.round((b.absNR.mt+_bulNum(m[4]))*100)/100;return;}
     if((m=/(?:^| )MESURE NAO (.+?) (-?\d+,\d+)$/.exec(t))){b.nao[m[1]]=_bulNum(m[2]);return;}
+    // Indemnité de remplacement (dans le brut) : lue telle quelle, l'app ne la calcule pas (ligne « autre » du mois de travail)
+    if((m=/^INDEMNITE DE REMPLACEMENT\b.*? (-?\d[\d ]*,\d\d)$/.exec(t))){b.rap.push({ym:null,k:'autre',lbl:'INDEMNITE DE REMPLACEMENT',q:null,mt:_bulNum(m[1])});return;}
     // « Autres éléments de paie » hors brut (« REMBT EXP MOB NON SOUMIS 200,00 », frais, mobilité…) : libellé et montant, rien d'autre
     if((m=/^((?:REMBT|REMB\.?|REMBOURSEMENT|FORFAIT MOBILIT|IND(?:EMNITE)? KM|FRAIS)\b.*?|.*\bNON SOUMIS\b.*?) (-?\d[\d ]*,\d\d)$/.exec(t))&&!/^RAP /.test(t)){if(!b.hb)b.hb=[];b.hb.push({lbl:m[1].replace(/(?: -?\d[\d ]*,\d+)+$/,''),mt:_bulNum(m[2])});return;}
     // « SALAIRE DE QUALIFICATION base taux montant » : base temps plein (→ palier) et taux de travail (→ contrat)
