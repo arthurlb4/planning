@@ -512,19 +512,21 @@ async function iptvSyncList(request, env, url) {
 async function iptvScTop(request, url, ctx) {
   var o = request.headers.get('Origin') || '';
   var h = { 'Access-Control-Allow-Origin': ALLOWED_ORIGINS.indexOf(o) >= 0 ? o : ALLOWED_ORIGIN, 'Vary': 'Origin', 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=43200' };
-  var k = url.searchParams.get('k'), y = +url.searchParams.get('y');
-  if ((k !== 'films' && k !== 'series') || !(y >= 2000 && y <= 2100)) return new Response(JSON.stringify({ error: 'paramètres' }), { status: 400, headers: h });
-  var cache = caches.default, ck = new Request('https://cache.local/sctop2/' + k + '/' + y);
+  var k = url.searchParams.get('k'), y = +url.searchParams.get('y'), pid = url.searchParams.get('id') || '', psl = url.searchParams.get('s') || '';
+  var poll0 = /^\d{3,9}$/.test(pid) && /^[A-Za-z0-9_]{3,120}$/.test(psl);   // un classement précis
+  if (!poll0 && ((k !== 'films' && k !== 'series') || !(y >= 2000 && y <= 2100))) return new Response(JSON.stringify({ error: 'paramètres' }), { status: 400, headers: h });
+  var cache = caches.default, ck = new Request('https://cache.local/sctop2/' + (poll0 ? 'p' + pid : k + '/' + y));
   var hit = await cache.match(ck); if (hit) { var hb = await hit.text(); return new Response(hb, { headers: h }); }
   var UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36', 'Accept-Language': 'fr-FR,fr;q=0.9' };
   var slug = k === 'films' ? 'les_meilleurs_films_de_' + y : 'les_meilleures_series_de_' + y;
   var out = { url: '', items: [] };
   try {
-    var q = k === 'films' ? 'meilleurs films de ' + y : 'meilleures séries de ' + y;
-    var sr = await fetch('https://www.senscritique.com/search?query=' + encodeURIComponent(q), { headers: UA });
-    var st = await sr.text(), m = new RegExp('/top/resultats/' + slug + '/(\\d+)').exec(st);
+    var m = poll0 ? [0, pid] : null;
+    if (!poll0) { var q = k === 'films' ? 'meilleurs films de ' + y : 'meilleures séries de ' + y;
+      var sr = await fetch('https://www.senscritique.com/search?query=' + encodeURIComponent(q), { headers: UA });
+      var st = await sr.text(); m = new RegExp('/top/resultats/' + slug + '/(\\d+)').exec(st); }
     if (m) {
-      out.url = 'https://www.senscritique.com/top/resultats/' + slug + '/' + m[1];
+      out.url = 'https://www.senscritique.com/top/resultats/' + (poll0 ? psl : slug) + '/' + m[1];
       var pr = await fetch(out.url, { headers: UA }), html = await pr.text();
       var nd = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html);
       var ap = nd ? ((JSON.parse(nd[1]).props || {}).pageProps || {}).__APOLLO_STATE__ || {} : {};

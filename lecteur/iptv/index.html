@@ -653,6 +653,7 @@ body.homeview #channels,body.homeview #player{display:none}
 .ag-days{margin:14px -24px 0;padding:10px 24px;background:var(--bg0);border-top:.5px solid var(--border);border-bottom:.5px solid var(--border);position:sticky;top:-6px;z-index:2}
 .ag-sports{margin-top:12px}
 .chip:disabled{opacity:.35;cursor:default}
+.sctops{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}.sctops .chip{height:30px;padding:0 12px;font-size:13px}
 .chip{flex:none;height:34px;padding:0 14px;border-radius:999px;background:var(--bg2);border:.5px solid var(--border);color:var(--text2);font-size:14px;white-space:nowrap}
 .chip.on{background:var(--text);color:var(--bg);font-weight:500;border-color:transparent}
 .ev{display:grid;grid-template-columns:64px 1fr;gap:14px;padding:14px 4px;border-bottom:.5px solid var(--border)}
@@ -4880,12 +4881,12 @@ const BS_ENC = {"salt":"0cMLFcctzhONyJudE2rBnA==","iv":"9hWwAv28mEwo33u8","data"
 /* Le vrai top SensCritique de l'année (page « Les meilleures séries de 2026 », lue par le relais), titres retrouvés sur
    TMDB (les 100) ; gardé 24 h. Secours : « What's on? API » ci-dessous */
 const SCTOP_URL = 'https://planning-gcal.arthur-lebreton94.workers.dev/iptv/sctop';
-async function scTopSc(kind) {
-  const yr = new Date().getFullYear(), ck = 'sctop4:' + kind + ':' + yr, c = await DB.cacheGet(ck).catch(() => null);
-  if (c && Date.now() - c.at < 864e5) return c.data;
+async function scTopSc(kind, top) {
+  const yr = new Date().getFullYear(), ck = top ? 'sctop4:p' + top.id : 'sctop4:' + kind + ':' + yr, c = await DB.cacheGet(ck).catch(() => null);
+  if (c && Date.now() - c.at < (top ? 7 : 1) * 864e5) return c.data;
   if (!LS.get('pref.tmdb', '')) return null;
   // appli Windows : lu depuis le PC (SensCritique refuse les serveurs du relais) ; sinon par le relais
-  const qs = '?k=' + (kind === 'tvshow' ? 'series' : 'films') + '&y=' + yr, get = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+  const qs = top ? '?id=' + top.id + '&s=' + top.s : '?k=' + (kind === 'tvshow' ? 'series' : 'films') + '&y=' + yr, get = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
   let j = window.desktop && window.desktop.remux ? await get(window.desktop.remux + '/sctop' + qs) : null;
   if (!j || !j.items || !j.items.length) j = await get(SCTOP_URL + qs);
   const L = j && Array.isArray(j.items) ? j.items.slice(0, 100) : []; if (L.length < 5) return null;
@@ -4907,6 +4908,38 @@ async function scTopSc(kind) {
   const data = { ids, meta };
   if (ids.length >= 5) DB.cachePut({ id: ck, at: Date.now(), data });
   return ids.length >= 5 ? data : null;
+}
+/* Autres classements SensCritique (onglets Films et Séries) : un au choix, chargé après la page ; gardé 7 jours */
+const SCT_MORE = {
+  m: [[3996052, 'les_meilleurs_films_de_2025', '2025'], [4124677, 'les_meilleurs_films_des_annees_2020', 'Années 2020'], [4239303, 'les_meilleurs_films_francais_de_2026', 'Français 2026'],
+    [4002455, 'les_meilleurs_films_francais_de_2025', 'Français 2025'], [4239312, 'les_meilleurs_films_streaming_de_2026', 'Streaming 2026'], [3998400, 'les_meilleurs_films_streaming_de_2025', 'Streaming 2025'],
+    [3711061, 'les_meilleurs_films_de_2024', '2024'], [3374898, 'les_meilleurs_films_de_2023', '2023'], [4289143, 'les_meilleurs_films_de_science_fiction_des_annees_2020', 'Science-fiction'],
+    [4184769, 'les_meilleurs_films_d_horreur_des_annees_2020', 'Horreur 2020'], [188963, 'les_meilleurs_films_d_horreur', 'Horreur'], [4351544, 'les_meilleurs_films_d_animation_des_annees_2020', 'Animation'],
+    [1088237, 'les_meilleurs_films_d_animation_francais', 'Animation française'], [3879388, 'les_meilleurs_films_de_science_fiction_francais', 'SF française'], [432762, 'les_meilleurs_films_coreens', 'Coréens'],
+    [2477925, 'les_meilleurs_films_a24', 'A24'], [422638, 'les_meilleurs_films_de_super_heros', 'Super-héros'], [465445, 'Les_meilleurs_films_pour_enfants', 'Pour enfants']],
+  s: [[4001795, 'les_meilleures_series_de_2025', '2025'], [4124861, 'les_meilleures_series_des_annees_2020', 'Années 2020'], [3711333, 'les_meilleures_series_de_2024', '2024'],
+    [210486, 'les_meilleures_series_francaises', 'Françaises'], [884087, 'les_meilleures_mini_series', 'Mini-séries'], [464567, 'les_meilleures_series_qui_durent_moins_de_15h', 'Moins de 15 h'],
+    [1060453, 'les_meilleures_series_originales_netflix', 'Netflix'], [3220773, 'les_meilleures_series_apple_tv', 'Apple TV+'], [1689390, 'les_meilleures_series_prime_video', 'Prime Video'],
+    [2288507, 'les_meilleures_series_thriller', 'Thriller'], [817932, 'les_meilleures_series_dramatiques', 'Dramatiques'], [2396911, 'les_series_les_plus_droles', 'Les plus drôles'],
+    [817849, 'les_meilleures_series_de_fantasy', 'Fantasy'], [979418, 'les_meilleures_series_d_anticipation', 'Anticipation'], [817858, 'les_meilleures_series_d_horreur', 'Horreur'],
+    [3247276, 'les_meilleures_series_inspirees_d_une_histoire_vraie', 'Histoires vraies'], [549045, 'les_meilleures_series_documentaires', 'Documentaires'],
+    [4359651, 'les_meilleures_series_d_animation_des_annees_2020', 'Animation'], [282242, 'les_meilleurs_animes_japonais', 'Animes']]
+};
+function scMoreHtml(kd) {
+  const L = SCT_MORE[kd], cur = Math.min(L.length - 1, +LS.get('pref.scmore.' + kd, 0) || 0);
+  return `<div class="vrow" data-dd="keep" id="scMore" data-k="${kd}"><h3>Tops SensCritique<small>classements des membres · choisissez</small></h3><div class="sctops">${L.map((x, i) => `<button class="chip${i === cur ? ' on' : ''}" data-scmore="${i}">${esc(x[2])}</button>`).join('')}</div><div id="scMoreRow"><div class="spin" style="margin:16px 0"></div></div></div>`;
+}
+async function scMoreFill(i) {
+  const box = $('#scMore'); if (!box) return; const kd = box.dataset.k, L = SCT_MORE[kd];
+  if (i == null) i = Math.min(L.length - 1, +LS.get('pref.scmore.' + kd, 0) || 0); else LS.set('pref.scmore.' + kd, i);
+  box.querySelectorAll('[data-scmore]').forEach(b => b.classList.toggle('on', +b.dataset.scmore === i));
+  const row = $('#scMoreRow'), x = L[i]; row.innerHTML = '<div class="spin" style="margin:16px 0"></div>'; box.dataset.i = i;
+  const T = await scTopSc(kd === 's' ? 'tvshow' : 'movie', { id: x[0], s: x[1] }).catch(() => null);
+  if (!document.contains(row) || +box.dataset.i !== i) return;
+  if (!T) { row.innerHTML = '<p class="hint">Classement indisponible pour l\'instant.</p>'; return; }
+  const P = popIndex((V.data && V.data.items) || []), meta = Object.assign({}, (TM.data && TM.data.meta) || {}, T.meta);
+  const l = popList(T.ids, P, meta, [kd]);
+  row.innerHTML = l.length ? vodRow('', '', l.slice(0, 100), true).replace(/^<div class="vrow"[^>]*><h3><\/h3>/, '<div>') : '<p class="hint">Aucun titre trouvé.</p>';
 }
 async function scTop(kind) {
   const best = await scTopSc(kind).catch(() => null); if (best) return best;
@@ -5329,6 +5362,7 @@ async function renderVod() {
         const l = popList(T.ids, P, POP.meta, [kd]);
         if (l.length >= 3) h += vodRow('Top SensCritique ' + new Date().getFullYear() + ' · ' + lab, 'le classement de l\'année des membres de SensCritique', l.slice(0, 100), true);
       }
+      if (kinds.length === 1) { h += scMoreHtml(kinds[0]); setTimeout(function w(n) { if ($('#scMore')) scMoreFill(); else if (n < 50) setTimeout(() => w(n + 1), 200); }, 0, 0); }   // onglets Films / Séries : autres tops
       if (kinds.includes('m')) {
         const NP = await PRE.np;
         if (NP && NP.ids.length) {
@@ -5575,6 +5609,7 @@ $('#vodInner').addEventListener('click', e => {
   // Reprendre : ✓ marquer comme vu, ✕ retirer de la rangée
   const hv = e.target.closest('[data-histv]'), hx = e.target.closest('[data-histx]');
   if (hv || hx) { e.stopPropagation(); const k = (hv || hx).dataset[hv ? 'histv' : 'histx']; if (hv) seenPut(k, '', true); histDrop(k); toast(hv ? 'Marqué comme vu' : 'Retiré de Reprendre'); renderVod(); return; }
+  const sm = e.target.closest('[data-scmore]'); if (sm) { e.stopPropagation(); scMoreFill(+sm.dataset.scmore); return; }   // autre top SensCritique
   const hp = e.target.closest('[data-hplay]'); if (hp) { e.stopPropagation(); resumeHist(hp.dataset.hplay); return; }   // ▶ au survol : lecture directe
   const hs = e.target.closest('[data-hist]'); if (hs) { const e0 = histAll().find(x => x.k === hs.dataset.hist), it = e0 && itemOf(e0); if (it) openVod(it); else resumeHist(hs.dataset.hist); return; }   // affiche : la fiche
   const t = e.target.closest('[data-tab]'), c = e.target.closest('[data-cat]'), p = e.target.closest('[data-v]');
