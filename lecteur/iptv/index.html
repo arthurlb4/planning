@@ -703,6 +703,7 @@ body.solo #side .sdh{background:transparent}
 .sbrow{display:flex;align-items:center;gap:6px;margin:10px 6px 10px 10px}
 .sbrow .searchbar{margin:0;flex:1;min-width:0}
 /* panneau de l'accueil : boutons qui font défiler jusqu'à la section (toujours visibles sous la recherche) */
+button.agl{display:block;margin:12px 4px 4px;height:32px;font-size:13px}
 #hlJump{display:none;gap:8px;margin:0 10px 6px}body.homelist #hlJump{display:flex}#hlJump[hidden]{display:none!important}#hlJump .chip{flex:1;height:32px;font-size:13px}
 #sidesBtn{flex:none;height:38px;width:30px;border-radius:10px}
 #sidesBtn svg{transition:transform .3s ease}
@@ -1924,7 +1925,9 @@ function searchExtras(q, want) {
   if (want.includes('ev')) {
     if (!AGENDA.events && S.pl && !AGENDA._ld) { AGENDA._ld = 1; loadAgenda().then(() => { AGENDA._ld = 0; if (S.query.trim()) renderHomeList(false); else if (V.q && document.body.classList.contains('vod')) renderVod(); }).catch(() => { AGENDA._ld = 0; }); }
     const now = Date.now();
-    out.ev = (AGENDA.events || []).filter(e => e.end > now && e.start < now + 7 * 864e5 && e.tv && e.tv.length && hit(e.title + ' ' + (e.sport || ''))).slice(0, 6);
+    // matchs en cours seulement ; ceux à venir : un lien vers l'agenda
+    const all = (AGENDA.events || []).filter(e => e.end > now && e.start < now + 7 * 864e5 && e.tv && e.tv.length && hit(e.title + ' ' + (e.sport || '')));
+    out.ev = all.filter(e => e.start <= now).slice(0, 6); out.evMore = all.length - out.ev.length;
   }
   if (want.includes('ch')) {
     const seen = new Set();
@@ -1935,13 +1938,15 @@ function searchExtras(q, want) {
 const evLine = e => `${e.start <= Date.now() ? '<b style="color:#e5322d">EN DIRECT</b>' : esc(dayLabel(e.start)) + ' ' + hm(e.start)} · ${esc(e.tv.map(x => x.label).join(', '))}`;
 function extrasHtml(X, kind) {
   let h = '';
-  if (X.ev.length) h += `<h2>Matchs</h2><div class="brand"><div class="chs">${X.ev.map((e, k) => `<button class="chr" data-xev="${k}" title="${esc(e.title)}"><span class="lg">${imgOrA(logoUrl(e.tv[0].label), e.tv[0].list[0].logo, initials(e.tv[0].label), '')}</span><span class="m"><span class="l">${esc(e.title)}</span><span class="e">${evLine(e)}</span></span></button>`).join('')}</div></div>`;
+  if (X.ev.length) h += `<h2>Matchs en cours</h2><div class="brand"><div class="chs">${X.ev.map((e, k) => `<button class="chr" data-xev="${k}" title="${esc(e.title)}"><span class="lg">${imgOrA(logoUrl(e.tv[0].label), e.tv[0].list[0].logo, initials(e.tv[0].label), '')}</span><span class="m"><span class="l">${esc(e.title)}</span><span class="e">${evLine(e)}</span></span></button>`).join('')}</div></div>`;
+  if (X.evMore) h += `<button class="chip agl" data-xag>${X.evMore} match${X.evMore > 1 ? 's' : ''} à venir : voir l'agenda ›</button>`;
   if (X.vod.length) h += `<h2>Films et séries</h2><div class="brand"><div class="chs">${X.vod.map((it, k) => `<button class="chr" data-xvod="${k}" title="${esc(it.name)}"><span class="lg xpo">${coverOf(it) ? `<img src="${esc(posterUrl(coverOf(it)))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span><span class="m"><span class="l">${esc(it.name)}</span><span class="e">${esc([it.kind === 'series' ? 'Série' : 'Film', it.year, it.rating ? '★ ' + it.rating.toFixed(1) : ''].filter(Boolean).join(' · '))}</span></span></button>`).join('')}</div></div>`;
   if (X.ch.length) h += `<h2>Chaînes</h2><div class="brand"><div class="chs">${X.ch.map((c, k) => `<button class="chr" data-xch="${k}" title="Regarder ${esc(niceName(c))}"><span class="lg">${imgOrA(chLogo(c), c.logo, initials(niceName(c)), '')}</span><span class="m"><span class="l">${esc(niceName(c))} <span class="qb${chInfo(c).q === 4 ? ' k4' : ''}">${QLBL[chInfo(c).q]}</span></span><span class="e" data-xepg="${k}"></span></span></button>`).join('')}</div></div>`;
   return h;
 }
 // clic sur un résultat croisé (colonne de gauche ou page Films & séries)
 function extrasClick(e, X) {
+  if (e.target.closest('[data-xag]')) { document.body.classList.remove('drawer'); setHomeView(true, true, 'agenda'); return true; }
   const a = e.target.closest('[data-xev],[data-xvod],[data-xch]'); if (!a || !X) return false;
   if (a.dataset.xev != null) { const ev = X.ev[+a.dataset.xev]; if (ev) { setHomeView(false); play(ev.tv[0].list[0], ev.tv[0].list.slice(1)); } }
   else if (a.dataset.xvod != null) { const it = X.vod[+a.dataset.xvod]; if (it) openVod(it); }
@@ -1965,7 +1970,7 @@ function renderHomeList(resetScroll) {
     if (S.view.length > 400) h += '<p class="hint" style="padding:6px 4px">Plus de 400 chaînes trouvées : précisez la recherche.</p>';
     const X = box._x = searchExtras(S.query, ['vod', 'ev']), xh = extrasHtml(X);
     // matchs d'abord (le plus souvent ce qu'on cherche en tapant une équipe), films et séries après les chaînes
-    if (X.ev.length) h = extrasHtml({ ev: X.ev, vod: [], ch: [] }) + h;
+    if (X.ev.length || X.evMore) h = extrasHtml({ ev: X.ev, evMore: X.evMore, vod: [], ch: [] }) + h;
     if (X.vod.length) h += extrasHtml({ ev: [], vod: X.vod, ch: [] });
     if (!h) h = '<p class="hint" style="padding:10px 4px">Aucune chaîne, aucun film ni match trouvé.</p>';
     box._res = res; box.innerHTML = h; box.scrollTop = 0; markHomeList(); $('#hlJump').hidden = true; return;
@@ -5394,7 +5399,7 @@ async function renderVod() {
     const X = V.x = { ch: [], ev: [], vod: [] };
     const PL = platOf(q); if (PL) h += await platRows(PL, all);
     if (!document.body.classList.contains('vod') || norm(V.q).trim() !== q) return;
-    if (X.ch.length || X.ev.length) h += `<div class="vxs">${extrasHtml(X)}</div>`;
+    if (X.ch.length || X.ev.length || X.evMore) h += `<div class="vxs">${extrasHtml(X)}</div>`;
     h += `<div class="vgrid">${res.map(it => posterHtml(it, V.shown.push(it) - 1)).join('')}</div>` + (res.length ? '' : '<div class="empty" id="vodNone">Aucun titre de ce nom dans le catalogue.</div>') + '<div id="vodTm"></div>';
     setTimeout(() => vodSearchMore(V.q, res), 0);
     h += '<div id="xjf"></div><div id="xprw"></div>';
