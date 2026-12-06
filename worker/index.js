@@ -491,6 +491,11 @@ async function iptvSyncList(request, env, url) {
     h['Content-Type'] = 'application/octet-stream'; h['X-List-At'] = String((r.metadata && r.metadata.at) || 0); h['X-List-Enc'] = (r.metadata && r.metadata.enc) || '';
     return new Response(r.value, { status: 200, headers: h });
   }
+  if (request.method === 'POST' && url.searchParams.get('del')) {   // copie retirée (« Mon abonnement », plus partagé) ; POST simple : pas de pré-vérification CORS
+    await env.PLANNING_DB.delete(key);
+    h['Content-Type'] = 'application/json';
+    return new Response('{"ok":true}', { status: 200, headers: h });
+  }
   if (request.method === 'POST') {
     var buf = await request.arrayBuffer();
     if (!buf.byteLength) return new Response('vide', { status: 400, headers: h });
@@ -500,6 +505,7 @@ async function iptvSyncList(request, env, url) {
     h['Content-Type'] = 'application/json';
     return new Response('{"ok":true}', { status: 200, headers: h });
   }
+
   return new Response('méthode', { status: 405, headers: h });
 }
 

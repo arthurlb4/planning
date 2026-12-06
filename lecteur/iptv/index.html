@@ -8882,7 +8882,7 @@ async function listGunz(buf, enc) {
 }
 // dépôt de la copie d'une liste de cet appareil (pas d'une liste elle-même reprise du partage)
 async function listShare(p, force) {
-  if (!p || p.extra || p.fromShare || !p.text) return;
+  if (!p || p.extra || p.fromShare || !p.text || p.id === 'builtin') return;   // « Mon abonnement » : jamais déposé (ses adresses contiennent les identifiants)
   const ids = await listIds(listKey(p)); if (!ids) return;
   const U = LS.get('dev.listup', {}), u = U[ids.l], sig = p.text.length + ':' + (p.count || 0);
   if (!force && u && u.sig === sig && Date.now() - u.at < 864e5) return;
@@ -8962,7 +8962,7 @@ function localItems() {
     const sk = toShared(k); if (!sk) continue;
     try { items[sk] = [JSON.parse(localStorage.getItem(full)), st[sk] || 0]; } catch (e) {}
   }
-  S.playlists.filter(p => !p.extra).forEach(p => { const sk = 'list@' + listKey(p); items[sk] = [Object.assign({ name: p.name, url: p.url || '' }, p.bv ? { bv: p.bv } : {}), st[sk] || 1]; });   // bv : version de « Mon abonnement »
+  S.playlists.filter(p => !p.extra).forEach(p => { const sk = 'list@' + listKey(p); items[sk] = [Object.assign({ name: p.name, url: p.id === 'builtin' ? '' : p.url || '' }, p.bv ? { bv: p.bv } : {}), st[sk] || 1]; });   // « Mon abonnement » : sans son adresse (chaque appareil se déverrouille avec le mot de passe) ; bv : sa version
   Object.keys(tomb).forEach(sk => { if (!items[sk]) items[sk] = [null, st[sk] || 1]; });
   // reprises des films : seulement les 300 plus récentes
   const pos = Object.keys(items).filter(k => k.startsWith('pos.')).sort((a, b) => items[b][1] - items[a][1]);
@@ -8974,7 +8974,7 @@ async function applyRemote(sk, val, t) {
   if (sk.startsWith('list@')) {
     const key = sk.slice(5), p = S.playlists.find(x => listKey(x) === key);
     if (val === null) { if (p) { await DB.del(p.id); S.playlists = S.playlists.filter(x => x !== p); if (S.pl === p) { S.pl = null; S.channels = []; } } }
-    else if (!p && (val.url || val.name)) {
+    else if (!p && key !== 'builtin' && (val.url || val.name)) {   // « Mon abonnement » : pas repris d'un autre appareil, déverrouillé ici avec le mot de passe
       // Liste venue d'un autre appareil, à télécharger ici. Après un échec : pas de nouvel essai avant 1 h (puis 2, 4… jusqu'à
       // 24 h ; 6 h au moins après un refus « trop de demandes ») — avant, chaque synchro (toutes les 3 min, et à chaque retour
       // sur la page) redemandait la liste au fournisseur, qui restait bloqué en 429
@@ -9005,10 +9005,20 @@ async function applyRemote(sk, val, t) {
   try { localStorage.setItem('iptv.' + lk, JSON.stringify(val)); } catch (e) {}
   st[sk] = t; localStorage.setItem('iptv.sync.stamps', JSON.stringify(st));
 }
+// une fois : l'adresse de « Mon abonnement » déjà envoyée est remplacée sur le serveur de synchro (synchro sans adresse, plus
+// récente) et sa copie partagée effacée
+async function builtinUnshare() {
+  if (LS.get('dev.bunshare', 0) || !LS.get('sync.code')) return;
+  const p = S.playlists.find(x => x.id === 'builtin'); if (p) setStamp('list@builtin', Date.now());
+  const ids = await listIds('builtin').catch(() => null);
+  if (ids) { const r = await fetch(LIST_URL + '?k=' + ids.k + '&l=' + ids.l + '&del=1', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '-' }).catch(() => null); if (!r || !r.ok) return; }
+  LS.set('dev.bunshare', 1);
+}
 async function syncNow() {
   const code = LS.get('sync.code'); if (!code || SY.busy) return;
   SY.busy = true; renderSync();
   try {
+    await builtinUnshare().catch(() => {});
     const k = await syncHash(code);
     const remote = await (await fetch(SYNC_URL + '?k=' + k, { cache: 'no-store' })).json();
     const R = (remote && remote.items) || {};
