@@ -22,6 +22,8 @@ function convertCss(css) {
   css = css.replace(/inset:\s*([^;}!]+)/g, (_, v) => sides(v));
   css = css.replace(/(\d+)dvh/g, '$1vh');
   css = css.replace(/:focus-visible/g, ':focus');
+  // lumière du liseré (style verre) : pas de souris sur la télé, valeur de repos sans calc() dans rgba
+  css = css.replace(/calc\(([\d.]+) \+ [\d.]+ \* var\(--gl,0\)\)/g, '$1').replace(/calc\([\d.]+ \* var\(--gl,0\)\)/g, '0');
   // « gap » des lignes flexibles (Chromium 84+) : marges entre enfants, seulement si le moteur ne connaît pas (classe html.nogap)
   const media = mediaRanges(css), extra = [];
   const rule = /([^{}]+)\{([^{}]*)\}/g; let m;
