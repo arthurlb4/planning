@@ -9069,20 +9069,30 @@ function renderStyleBox() {
 /* Style verre : le liseré des surfaces de verre s'éclaire là où se trouve la souris (variables --mx / --my de l'élément survolé) */
 (function verreLight() {
   const SEL = '.btn,.chip,.searchbar,.srow,.dl,.trow,.tsbest,.field,.poster .im,.tvc .tvi,.sq,.ev .tv button,.brand,.sheet,#channels,#side';
-  let last = null, raf = 0, ev = null;
-  const clear = el => { el.style.removeProperty('--mx'); el.style.removeProperty('--my'); };
+  // position du reflet au repos (la même que dans le style) : il y revient en glissant quand la souris s'en va
+  const rest = el => el.matches('.sheet') ? [0.8, -0.1] : el.id === 'channels' ? [0.7, -0.08] : el.id === 'side' ? [0.3, -0.08] : el.matches('.sq') ? [0.3, 0] : [0.5, -0.3];
+  const L = new Map(); let cur = null, raf = 0, ev = null;
+  const restPx = el => { const r = el.getBoundingClientRect(), [fx, fy] = rest(el); return [fx * r.width, fy * r.height]; };
+  const tick = () => {
+    raf = 0;
+    if (ev) { const t = ev.target, el = t && t.closest ? t.closest(SEL) : null;
+      if (cur && cur !== el && L.has(cur)) { const s = L.get(cur); [s.tx, s.ty] = restPx(cur); s.out = true; }
+      if (el) { const r = el.getBoundingClientRect(); let s = L.get(el);
+        if (!s) { const [x, y] = restPx(el); s = { x, y }; L.set(el, s); }
+        s.tx = ev.clientX - r.left; s.ty = ev.clientY - r.top; s.out = false; }
+      cur = el; ev = null; }
+    L.forEach((s, el) => {                               // le reflet suit la souris en douceur (et revient au repos de même)
+      s.x += (s.tx - s.x) * 0.22; s.y += (s.ty - s.y) * 0.22;
+      if (s.out && Math.abs(s.tx - s.x) < 0.8 && Math.abs(s.ty - s.y) < 0.8 || !el.isConnected) { el.style.removeProperty('--mx'); el.style.removeProperty('--my'); L.delete(el); return; }
+      el.style.setProperty('--mx', s.x.toFixed(1) + 'px'); el.style.setProperty('--my', s.y.toFixed(1) + 'px');
+    });
+    if (L.size) raf = requestAnimationFrame(tick);
+  };
   document.addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse' || !document.documentElement.classList.contains('verre')) return;
-    ev = e; if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0; const t = ev.target, el = t && t.closest ? t.closest(SEL) : null;
-      if (last && last !== el) clear(last);
-      last = el; if (!el) return;
-      const r = el.getBoundingClientRect();
-      el.style.setProperty('--mx', (ev.clientX - r.left) + 'px'); el.style.setProperty('--my', (ev.clientY - r.top) + 'px');
-    });
+    ev = e; if (!raf) raf = requestAnimationFrame(tick);
   }, { passive: true });
-  document.addEventListener('pointerleave', () => { if (last) { clear(last); last = null; } });
+  document.addEventListener('pointerleave', () => { ev = { target: null }; if (!raf) raf = requestAnimationFrame(tick); });
 })();
 // Lecture › Chaînes : volume égalisé (appli Windows)
 function renderNormBox() {
