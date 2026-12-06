@@ -4594,7 +4594,7 @@ function hovOpen(poster) {
 }
 // Aperçu dans une rangée : l'affiche elle-même s'élargit (les voisines glissent), bande-annonce et boutons dedans
 function hovInline(poster, it) {
-  // La bande-annonce est d'abord chargée en coulisse ; l'affiche ne s'élargit qu'une fois la vidéo lancée (sinon rien)
+  // Bande-annonce trouvée : chargée tout de suite, l'affiche s'élargit 250 ms plus tard, la vidéo s'y montre dès qu'elle joue (sinon rien)
   HOV.el = poster; const sc0 = poster.closest('.vscroll'); HOV.sl = sc0 ? { el: sc0, x: sc0.scrollLeft } : null;
   trailerFor(it).then(tr => {
     if (!tr || HOV.it !== it || HOV.el !== poster) return;
@@ -4606,14 +4606,16 @@ function hovInline(poster, it) {
     // toujours sans le son pendant le chargement en coulisse : le son (si choisi) ne vient qu'avec l'image, à l'ouverture
     f.src = `${YT_EMBED}/embed/${encodeURIComponent(tr.key)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&rel=0&modestbranding=1&playsinline=1&enablejsapi=1${cc}${trStart(tr.key)}`;
     f.allow = 'autoplay; encrypted-media'; f.tabIndex = -1; f.title = 'Bande-annonce'; f.dataset.k = tr.key;
-    f.onload = () => ytOnPlay(f, () => {                 // la vidéo joue vraiment : on ouvre, puis le son
-      if (HOV.el !== poster || !document.body.contains(poster)) return;
+    // l'affiche s'élargit peu après le survol (image de l'affiche en attendant) ; la vidéo apparaît en fondu dès qu'elle joue
+    let opened = false;
+    const open = () => {
+      if (opened || HOV.el !== poster || !document.body.contains(poster)) return; opened = true;
       const h = im.offsetHeight, w = Math.round(h * 16 / 9);
       // rangée : affiche trop près du bord droit pour s'agrandir vers la droite → elle grandit vers la gauche en poussant les
       // précédentes (son bord droit reste en place pendant l'animation)
       const sc0 = poster.closest('.vscroll'), a0 = poster.getBoundingClientRect(), b0 = sc0 && sc0.getBoundingClientRect();
       const pin = sc0 && a0.left + w > b0.right - 8 ? a0.right : 0;
-      poster.style.setProperty('--ph', h + 'px'); poster.style.width = w + 'px'; poster.classList.add('xp'); f.classList.add('on');
+      poster.style.setProperty('--ph', h + 'px'); poster.style.width = w + 'px'; poster.classList.add('xp');
       if (pin) { const t0 = performance.now(); HOV.pinned = true;
         const keep = () => { if (HOV.el !== poster) return; HOV.auto = Date.now(); const d = poster.getBoundingClientRect().right - pin; if (Math.abs(d) >= 0.5) sc0.scrollLeft += d; if (HOV.sl && HOV.sl.el === sc0) HOV.sl.x = sc0.scrollLeft; if (performance.now() - t0 < 450) requestAnimationFrame(keep); };
         requestAnimationFrame(keep); } else HOV.pinned = false;
@@ -4623,13 +4625,17 @@ function hovInline(poster, it) {
       // Historique (affiches à la suite) : même chose, sans pousser les suivantes (marge droite négative)
       if (poster.closest('.hgrid')) { const g = poster.closest('.hgrid').getBoundingClientRect(), over = a0.left + w - g.right, ml = over > 0 ? -Math.min(over, a0.left - g.left) : 0;
         poster.style.marginLeft = ml + 'px'; poster.style.marginRight = (a0.width - w - ml) + 'px'; }
-      if (LS.get('pref.hoverSound', false)) setTimeout(() => { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*'); } catch (e) {} }, 250);
       poster.insertAdjacentHTML('beforeend', `<span class="xpb"><span class="bt"><span class="btn primary" data-hplay><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${it.kind === 'series' ? 'Épisodes' : 'Lecture'}</span><span class="btn" data-hinfo>Plus d'infos</span><span class="hfb">${fbButtons(it, 'fbi').replace(/<button /g, '<span ').replace(/<\/button>/g, '</span>')}</span></span>
         <span class="mt">${esc([noteTxt(it), (it.services || []).join(', ')].filter(Boolean).join(' · '))}</span></span>`);
       setTimeout(() => { const sc = poster.closest('.vscroll'); if (!sc || HOV.el !== poster || HOV.pinned) return; const a = poster.getBoundingClientRect(), bb = sc.getBoundingClientRect();
         if (a.right > bb.right - 8) { HOV.auto = Date.now(); sc.scrollBy({ left: a.right - bb.right + 16, behavior: 'smooth' }); } }, 320);
+    };
+    f.onload = () => ytOnPlay(f, () => {                 // la vidéo joue vraiment : on la montre, puis le son
+      open(); if (HOV.el !== poster || !document.body.contains(poster)) return;
+      f.classList.add('on');
+      if (LS.get('pref.hoverSound', false)) setTimeout(() => { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*'); } catch (e) {} }, 250);
     }, 4000);
-    ytListen(f); v.prepend(f);
+    ytListen(f); v.prepend(f); setTimeout(open, 250);
   }).catch(() => {});
 }
 // Clics dans l'aperçu d'une rangée (avant l'ouverture normale de la fiche)
