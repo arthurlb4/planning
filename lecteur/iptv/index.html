@@ -655,6 +655,9 @@ h2.hbh{display:none}   /* titre en petit logo : style verre seulement (l'origina
 .ag-sports{margin-top:12px}
 .chip:disabled{opacity:.35;cursor:default}
 .sck{display:inline-flex;gap:6px;margin-left:12px;vertical-align:2px}.sck .chip{height:26px;padding:0 10px;font-size:12px}
+.scnav{display:flex;align-items:center;gap:6px;margin:2px 0 10px}.scnav .sctops{flex:1;min-width:0;margin:0}
+.scar{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--bg3);border:.5px solid var(--border);color:var(--text);transition:opacity .2s}.scar:hover{background:var(--bg4)}.scar svg{width:16px;height:16px}
+.scnav.at0 .scar.l,.scnav.atend .scar.r{opacity:.25;pointer-events:none}
 .sctops{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;margin:2px -2px 10px;padding:2px}.sctops::-webkit-scrollbar{display:none}.sctops .chip{flex:none}.sctops .chip{height:30px;padding:0 12px;font-size:13px}
 .chip{flex:none;height:34px;padding:0 14px;border-radius:999px;background:var(--bg2);border:.5px solid var(--border);color:var(--text2);font-size:14px;white-space:nowrap}
 .chip.on{background:var(--text);color:var(--bg);font-weight:500;border-color:transparent}
@@ -5003,12 +5006,16 @@ function scMoreHtml(kd, both) {
   if (both) kd = LS.get('pref.scmore.k', 'm') === 's' ? 's' : 'm';
   const L = SCT_MORE[kd], cur = Math.min(L.length - 1, +LS.get('pref.scmore.' + kd, 0) || 0);
   const sw = both ? `<span class="sck">${[['m', 'Films'], ['s', 'Séries']].map(([k, t]) => `<button class="chip${k === kd ? ' on' : ''}" data-sck="${k}">${t}</button>`).join('')}</span>` : '';
-  return `<div class="vrow" data-dd="keep" id="scMore" data-k="${kd}"${both ? ' data-both="1"' : ''}><h3>Tops SensCritique<small>classements des membres · choisissez</small>${sw}</h3><div class="sctops">${L.map((x, i) => `<button class="chip${i === cur ? ' on' : ''}" data-scmore="${i}">${esc(x[2])}</button>`).join('')}</div><div id="scMoreRow"><div class="spin" style="margin:16px 0"></div></div></div>`;
+  return `<div class="vrow" data-dd="keep" id="scMore" data-k="${kd}"${both ? ' data-both="1"' : ''}><h3>Tops SensCritique<small>classements des membres · choisissez</small>${sw}</h3><div class="scnav"><button class="scar l" data-scar="-1" aria-label="Classements précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="sctops">${L.map((x, i) => `<button class="chip${i === cur ? ' on' : ''}" data-scmore="${i}">${esc(x[2])}</button>`).join('')}</div><button class="scar r" data-scar="1" aria-label="Classements suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div><div id="scMoreRow"><div class="spin" style="margin:16px 0"></div></div></div>`;
 }
+// flèches des tops SensCritique : grisées au début et à la fin de la ligne ; le classement choisi ramené en vue
+function scNav() { const r = $('#scMore .sctops'); if (!r) return; const n = r.parentNode; n.classList.toggle('at0', r.scrollLeft < 4); n.classList.toggle('atend', r.scrollLeft + r.clientWidth > r.scrollWidth - 4); }
+document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('sctops')) scNav(); }, true);
 async function scMoreFill(i) {
   const box = $('#scMore'); if (!box) return; const kd = box.dataset.k, L = SCT_MORE[kd];
   if (i == null) i = Math.min(L.length - 1, +LS.get('pref.scmore.' + kd, 0) || 0); else LS.set('pref.scmore.' + kd, i);
   box.querySelectorAll('[data-scmore]').forEach(b => b.classList.toggle('on', +b.dataset.scmore === i));
+  { const on = box.querySelector('[data-scmore].on'), r = box.querySelector('.sctops'); if (on && r) { const d = on.offsetLeft - r.offsetLeft; if (d < r.scrollLeft || d + on.offsetWidth > r.scrollLeft + r.clientWidth) r.scrollLeft = d - 40; } scNav(); }
   const row = $('#scMoreRow'), x = L[i]; row.innerHTML = '<div class="spin" style="margin:16px 0"></div>'; box.dataset.i = i;
   const T = await scTopSc(kd === 's' ? 'tvshow' : 'movie', { id: x[0], s: x[1] }).catch(() => null);
   if (!document.contains(row) || +box.dataset.i !== i) return;
@@ -5686,6 +5693,7 @@ $('#vodInner').addEventListener('click', e => {
   const hv = e.target.closest('[data-histv]'), hx = e.target.closest('[data-histx]');
   if (hv || hx) { e.stopPropagation(); const k = (hv || hx).dataset[hv ? 'histv' : 'histx']; if (hv) seenPut(k, '', true); histDrop(k); toast(hv ? 'Marqué comme vu' : 'Retiré de Reprendre'); renderVod(); return; }
   const sk = e.target.closest('[data-sck]'); if (sk) { e.stopPropagation(); LS.set('pref.scmore.k', sk.dataset.sck); const b = $('#scMore'); if (b) { b.outerHTML = scMoreHtml('m', true); scMoreFill(); } return; }   // tops SensCritique de l'accueil : films ou séries
+  const sa = e.target.closest('[data-scar]'); if (sa) { e.stopPropagation(); const r = sa.parentNode.querySelector('.sctops'); r.scrollBy({ left: +sa.dataset.scar * r.clientWidth * 0.7, behavior: 'smooth' }); return; }   // flèches des tops SensCritique
   const sm = e.target.closest('[data-scmore]'); if (sm) { e.stopPropagation(); scMoreFill(+sm.dataset.scmore); return; }   // autre top SensCritique
   const hp = e.target.closest('[data-hplay]'); if (hp) { e.stopPropagation(); resumeHist(hp.dataset.hplay); return; }   // ▶ au survol : lecture directe
   const hs = e.target.closest('[data-hist]'); if (hs) { const e0 = histAll().find(x => x.k === hs.dataset.hist), it = e0 && itemOf(e0); if (it) openVod(it); else resumeHist(hs.dataset.hist); return; }   // affiche : la fiche
