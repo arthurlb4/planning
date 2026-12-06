@@ -702,6 +702,8 @@ body.solo #side .sdh{background:transparent}
 /* Ranger la liste : bouton en haut de la liste, contre l'image */
 .sbrow{display:flex;align-items:center;gap:6px;margin:10px 6px 10px 10px}
 .sbrow .searchbar{margin:0;flex:1;min-width:0}
+/* panneau de l'accueil : boutons qui font défiler jusqu'à la section (toujours visibles sous la recherche) */
+#hlJump{display:none;gap:8px;margin:0 10px 6px}body.homelist #hlJump{display:flex}#hlJump[hidden]{display:none!important}#hlJump .chip{flex:1;height:32px;font-size:13px}
 #sidesBtn{flex:none;height:38px;width:30px;border-radius:10px}
 #sidesBtn svg{transition:transform .3s ease}
 body.vodplay:not(.rplay) #sidesBtn{display:none}
@@ -1073,6 +1075,7 @@ html.verre #builtinBox{border-color:rgba(255,255,255,.16)!important;border-radiu
 
   <section id="channels">
     <div class="sbrow"><label class="searchbar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="search" type="search" placeholder="Rechercher une chaîne" autocomplete="off" spellcheck="false"></label><button class="btn icon" id="sidesBtn" title="Ranger la liste (☰ pour la ressortir)" aria-label="Ranger la liste"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button></div>
+    <div id="hlJump"><button class="chip" data-hj="Généralistes">Généralistes</button><button class="chip" data-hj="Sport">Sport</button></div>
     <div id="listInfo"><b id="curGroup">Toutes les chaînes</b><span id="count"></span></div>
     <div id="list"><div id="spacer"></div><div id="rows"></div></div>
     <div id="homeList"></div>
@@ -1965,13 +1968,13 @@ function renderHomeList(resetScroll) {
     if (X.ev.length) h = extrasHtml({ ev: X.ev, vod: [], ch: [] }) + h;
     if (X.vod.length) h += extrasHtml({ ev: [], vod: X.vod, ch: [] });
     if (!h) h = '<p class="hint" style="padding:10px 4px">Aucune chaîne, aucun film ni match trouvé.</p>';
-    box._res = res; box.innerHTML = h; box.scrollTop = 0; markHomeList(); return;
+    box._res = res; box.innerHTML = h; box.scrollTop = 0; markHomeList(); $('#hlJump').hidden = true; return;
   }
   // Favoris (étoile) en tête : les catégories n'existent plus, c'est ici qu'on les retrouve
   const favs = S.channels.filter(c => S.fav.has(c.url)); box._favs = favs;
   if (favs.length) h += '<h2>Favoris</h2><div class="brand"><div class="chs">' + favs.map((c, k) => `<button class="chr" data-hf="${k}" title="Regarder ${esc(c.name)}"><span class="lg">${imgOrA(chLogo(c), c.logo, initials(niceName(c)), '')}</span><span class="m"><span class="l">${esc(niceName(c))} <span class="qb${chInfo(c).q === 4 ? ' k4' : ''}">${QLBL[chInfo(c).q]}</span></span></span></button>`).join('') + '</div></div>';
   fams.forEach((f, i) => {
-    if (f.sec !== sec) { h += `<h2>${esc(f.sec)}</h2>`; sec = f.sec; }
+    if (f.sec !== sec) { h += `<h2 data-sec="${esc(f.sec)}">${esc(f.sec)}</h2>`; sec = f.sec; }
     h += `<div class="brand"><div class="sqs">${imgOr(brandLogo(f.t) || logoUrl(f.subs[0].label), f.t, 'txt')}</div><div class="chs">${f.subs.map((x, j) => { const c = x.list[0], q = chInfo(c).q;
       if (famHidden(f, j)) return '';
       return `<button class="chr" data-hp="${i}:${j}" title="Regarder ${esc(x.label)}"><span class="lg">${imgOrA(logoUrl(x.label), c.logo, initials(x.label), '')}</span>
@@ -1980,11 +1983,25 @@ function renderHomeList(resetScroll) {
   box.innerHTML = h;
   box.scrollTop = resetScroll ? 0 : top;
   markHomeList();
+  $('#hlJump').hidden = false; hlJumpMark();
   fams.forEach((f, i) => f.subs.forEach(async (x, j) => {
     const list = await getEpg(x.list[0], 1), el = box.querySelector(`[data-hpe="${i}:${j}"]`);
     if (el && list && list.length) { el.textContent = list[0].title; el.title = list[0].title + ' · ' + hm(list[0].start) + '–' + hm(list[0].end); }
   }));
 }
+// Boutons Généralistes / Sport du panneau : défilement jusqu'à la section ; celui de la section visible est allumé
+function hlJumpMark() {
+  const box = $('#homeList'), top = box.getBoundingClientRect().top + 40; let cur = '';
+  box.querySelectorAll('h2[data-sec]').forEach(h => { if (h.getBoundingClientRect().top <= top) cur = h.dataset.sec; });
+  if (!cur && box.scrollTop < 8 && !box.querySelector('h2:not([data-sec])')) { const f = box.querySelector('h2[data-sec]'); if (f) cur = f.dataset.sec; }
+  document.querySelectorAll('#hlJump [data-hj]').forEach(b => b.classList.toggle('on', b.dataset.hj === cur));
+}
+$('#hlJump').addEventListener('click', e => {
+  const b = e.target.closest('[data-hj]'); if (!b) return;
+  const box = $('#homeList'), h = box.querySelector(`h2[data-sec="${b.dataset.hj}"]`); if (!h) return;
+  box.scrollTo({ top: box.scrollTop + h.getBoundingClientRect().top - box.getBoundingClientRect().top - 6, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+});
+$('#homeList').addEventListener('scroll', () => { if (!hlJumpMark.raf) hlJumpMark.raf = requestAnimationFrame(() => { hlJumpMark.raf = 0; hlJumpMark(); }); }, { passive: true });
 // Chaîne en cours en surbrillance (et sa case)
 function markHomeList() {
   if (!document.body.classList.contains('homelist')) return;
