@@ -2843,7 +2843,7 @@ document.addEventListener('click', e => {
   else if (k === 'tlast') { b.disabled = true; b.querySelector('small').textContent = 'connexion…'; torPlayLast(it).finally(pmClose); }
   else if (k === 'tor') { const x = VT.list[+v]; if (x) { b.disabled = true; b.querySelector('small') ? b.querySelector('small').textContent = 'connexion…' : b.insertAdjacentHTML('beforeend', '<small>connexion…</small>'); torPlay(x, VT.g, null, { remember: it, extra: () => ({ it, name: it.name, torAlts: movieAlts(it, x) }) }).finally(pmClose); } }
   else if (k === 'tbest') { pmClose(); torPlayBest(it, $('#vodDetail [data-tgo]')); }
-  else if (k === 'jf' && JF.link) { pmClose(); closeModals(); jfPlay(JF.link); }
+  else if (k === 'jf' && JF.link) { pmClose(); closeModals(); jfPlay(JF.link, it); }
 }, true);
 document.addEventListener('keydown', e => { if (PM.el && e.key === 'Escape') { e.stopPropagation(); pmClose(); } }, true);
 window.addEventListener('resize', pmClose);
@@ -2982,13 +2982,22 @@ async function jfRender() {
   }
 }
 // Lecture : fichier tel quel dans l'appli Windows (convertisseur habituel), flux HLS de Jellyfin ailleurs ; reprise de Jellyfin
-function jfPlay(x) {
+function jfPlay(x, fit) {
   const c = jfConf(), ext = String(x.Container || 'mkv').split(',')[0];
   const url = window.desktop && window.desktop.remux ? c.url + '/Videos/' + x.Id + '/stream.' + ext + '?static=true&ApiKey=' + c.token
     : c.url + '/Videos/' + x.Id + '/master.m3u8?MediaSourceId=' + x.Id + '&VideoCodec=h264&AudioCodec=aac&TranscodingMaxAudioChannels=2&SegmentContainer=ts&ApiKey=' + c.token;
   const pos = ((x.UserData || {}).PlaybackPositionTicks || 0) / 1e7; if (pos > 60) LS.set(posK(url), pos);
-  const it = jfItem(x);
-  play({ name: it.name, url, group: 'Ma médiathèque', logo: it.cover, n: 0, chno: '', vod: true, key: '', jfId: x.Id });
+  const ji = jfItem(x), ep = x.Type === 'Episode' ? { s: x.ParentIndexNumber || 0, n: x.IndexNumber || 0 } : null;
+  /* titre suivi dans l'historique, Reprendre et « Vus » comme une lecture par torrent ou abonnement : la fiche d'où vient la
+     lecture, sinon le titre TMDB (identifiant donné par Jellyfin), sinon le titre de Jellyfin */
+  const tmOf = y => (y && y.ProviderIds || {}).Tmdb, vi = (k, y) => { const v = virtItem(k + tmOf(y), { t: y.Name, y: y.ProductionYear || 0 }); if (!v.cover) v.cover = jfImg(y); return v; };
+  let it = fit && (fit.kind === 'series') === !!ep ? fit : null;
+  if (!it && !ep) it = tmOf(x) ? vi('m', x) : ji;
+  if (!it) it = { kind: 'series', id: 'jf' + x.SeriesId, name: x.SeriesName || '', year: 0, cover: jfImg({}, x.SeriesId), cats: [], services: [] };
+  const cur = { name: ji.name, url, group: 'Ma médiathèque', logo: ji.cover, n: 0, chno: '', vod: true, key: '', jfId: x.Id, it, ep };
+  play(cur);
+  // épisode lancé hors de la fiche de la série : la série retrouvée sur TMDB par Jellyfin, dès qu'il répond
+  if (ep && !fit && x.SeriesId) jfGet('/Users/' + jfConf().uid + '/Items/' + x.SeriesId).then(s => { if (tmOf(s)) { const v = vi('s', s); if (S.current && S.current.jfId === x.Id) S.current.it = v; cur.it = v; } }).catch(() => {});
   jfPost('/Sessions/Playing', { ItemId: x.Id, PositionTicks: Math.round(pos * 1e7) });
 }
 // position envoyée à Jellyfin toutes les 15 s, et à l'arrêt
@@ -3017,7 +3026,7 @@ async function jfSeriesFiche(it) {
     };
     draw();
     box.onclick = e => { const s0 = e.target.closest('[data-jfs]'); if (s0) { cur = +s0.dataset.jfs; draw(); return; }
-      const b = e.target.closest('[data-jfe]'); if (b && eps[+b.dataset.jfe]) { closeModals(); jfPlay(eps[+b.dataset.jfe]); } };
+      const b = e.target.closest('[data-jfe]'); if (b && eps[+b.dataset.jfe]) { closeModals(); jfPlay(eps[+b.dataset.jfe], it.tmdb ? it : null); } };
   } catch (e) { box.innerHTML = `<p class="err">${esc(e.message || e)}</p>`; }
 }
 async function jfSeries(x) {
@@ -3166,7 +3175,7 @@ async function jfLink(it) {
   const v = (((x.MediaSources || [])[0] || {}).MediaStreams || []).find(m0 => m0.Type === 'Video'), hJ = v && v.Height || 0;
   JF.link = x; JF.lab = hJ ? QLBL[qOfHeight(hJ)] : ''; JF.for = it; pmRefresh();
 }
-document.addEventListener('click', e => { if (!(e.target.closest && e.target.closest('[data-jfplay]')) || !JF.link) return; e.stopPropagation(); closeModals(); jfPlay(JF.link); }, true);
+document.addEventListener('click', e => { if (!(e.target.closest && e.target.closest('[data-jfplay]')) || !JF.link) return; e.stopPropagation(); const fi = V.open && V.open.it; closeModals(); jfPlay(JF.link, fi); }, true);
 // Dernière image figée par-dessus la vidéo pendant une relance (dessin seul : rien n'est relu, pas de souci d'origine)
 function freezeFrame() {
   const cv = $('#vfreeze'); if (!video.videoWidth) return;
@@ -5977,12 +5986,12 @@ function histTrack(c, ended) {
     else if (c.ep) {                                     // épisode suivant inconnu ici (torrent d'un épisode, fin de saison) : la série reste dans Reprendre si elle continue
       const it = c.it, s0 = c.ep.s, n0 = c.ep.n, nk = nameKey(it);
       tvSeasons(it).then(T => { const nx = !T ? [s0, n0 + 1] : n0 < (T.eps[s0] || 0) ? [s0, n0 + 1] : T.ns > s0 ? [s0 + 1, 1] : null;
-        if (nx) histPut({ k, nk, url: '', lab: 'S' + nx[0] + 'E' + nx[1], pos: 0, dur: 0, nx: null }); else histDrop(k); }).catch(() => {});
+        if (nx) histPut({ k, nk, url: '', lab: 'S' + nx[0] + 'E' + nx[1], pos: 0, dur: 0, nx: null, jf: c.jfId || '' }); else histDrop(k); }).catch(() => {});
     } else histDrop(k);
     return;
   }
   if (pos < 30) return;
-  histPut({ k, nk: nameKey(c.it), url: c.url, lab: c.ep ? 'S' + c.ep.s + 'E' + c.ep.n : '', pos, dur, nx: c.next || null });
+  histPut({ k, nk: nameKey(c.it), url: c.jfId ? '' : c.url, lab: c.ep ? 'S' + c.ep.s + 'E' + c.ep.n : '', pos, dur, nx: c.next || null, jf: c.jfId || '' });
 }
 /* ---------- Films étrangers en VF seule : langues des fichiers lues par l'appli Windows (en-tête du fichier, quelques
    secondes, comme avant une lecture), d'abord pour ce qui est en vue. Résultats synchronisés (vod.lang) : les autres
@@ -6338,6 +6347,13 @@ async function torSerResume(it, here) {
 async function resumeHist(k) {
   const e = histAll().find(x => x.k === k); if (!e) return;
   let it = itemByKey(k);
+  // lu depuis Ma médiathèque : repris dans Jellyfin (sa position), série : l'épisode commencé, sinon le suivant à voir
+  if (e.jf && jfConf()) try {
+    const c = jfConf(), x = await jfGet('/Users/' + c.uid + '/Items/' + e.jf), fit = it || itemOf(e);
+    if (x.Type !== 'Episode' || e.pos > 0) return jfPlay(x, fit);
+    const nx = ((await jfGet('/Shows/NextUp?UserId=' + c.uid + '&SeriesId=' + x.SeriesId + '&Fields=' + JF_FIELDS)).Items || [])[0];
+    if (nx) return jfPlay(nx, fit);
+  } catch (err) {}
   // titre hors catalogue de l'abonnement (mode torrent, Ma médiathèque) : sa fiche, ou le torrent repris là où il en était
   if (!it) { it = itemOf(e); if (!it) return toast('Titre introuvable');
     if (it.kind === 'movie' && typeof torLast === 'function' && torLast(it)) return torPlayLast(it);
