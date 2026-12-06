@@ -55,7 +55,7 @@ public class MainForm : Form
 
     public MainForm()
     {
-        Text = "Lecteur IPTV";
+        Text = "Lecteur";
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         BackColor = Color.FromArgb(0x16, 0x16, 0x15);
         StartPosition = FormStartPosition.Manual;
@@ -149,7 +149,7 @@ public class MainForm : Form
         // « zoomer » en transparence ; ça coupe aussi celles de réduire / agrandir (passage direct)
         try { int off = 1; DwmSetWindowAttribute(Handle, 3, ref off, 4); } catch { }
         try { await Init(); }
-        catch (Exception ex) { MessageBox.Show(this, "Démarrage impossible : " + ex.Message, "Lecteur IPTV", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        catch (Exception ex) { MessageBox.Show(this, "Démarrage impossible : " + ex.Message, "Lecteur", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
 
     async Task Init()

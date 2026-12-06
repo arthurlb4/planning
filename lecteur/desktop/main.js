@@ -84,7 +84,7 @@ function createWindow() {
     // sans la barre de Windows : boutons réduire / agrandir / fermer dessinés par la page, en haut à droite
     frame: false,
     ...(NATIVE && process.platform === 'win32' ? { transparent: true } : {}),
-    show: false, backgroundColor: NATIVE && process.platform === 'win32' ? '#00000000' : '#1c1c1e', title: 'Lecteur IPTV', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.ico'),
+    show: false, backgroundColor: NATIVE && process.platform === 'win32' ? '#00000000' : '#1c1c1e', title: 'Lecteur', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.ico'),
     webPreferences: {
       webSecurity: false,                 // pas de blocage CORS : les serveurs IPTV n'autorisent pas les navigateurs
       allowRunningInsecureContent: true,  // flux en http depuis la page en https

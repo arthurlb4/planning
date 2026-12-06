@@ -50,7 +50,7 @@ html = html.replace(/<script>((?:(?!<script>)[\s\S])*?)<\/script>(\s*<\/body>)/,
 });
 // Avant tout : mode télé, lecture par le lecteur de la télé d'abord, détection du « gap » flexible
 html = html.replace('<head>', `<head>\n<script>document.documentElement.className+=' tv';window.PREFER_NATIVE=true;</script>`);
-html = html.replace('<title>Lecteur IPTV</title>', '<title>Lecteur IPTV · TV</title>');
+html = html.replace('<title>Lecteur</title>', '<title>Lecteur · TV</title>');
 
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, html);
