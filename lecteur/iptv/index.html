@@ -2099,7 +2099,11 @@ function mustToday(fams, from, to, max) {
   const teams = myTeams().map(teamRe);
   if (teams.length && S.pl && (!S.subEv || Date.now() - S.subEv.at > 15 * 60e3) && !S.subEvLd) { S.subEvLd = 1;
     subTeamEvents().then(l => { S.subEv = { at: Date.now(), l }; S.subEvLd = 0; const b = document.body.classList; if (l.length && b.contains('homeview') && !b.contains('vod') && !b.contains('agenda')) renderHome(); }).catch(() => { S.subEvLd = 0; }); }
-  (AGENDA.events || []).concat(S.subEv ? S.subEv.l : []).forEach(e => {
+  /* match trouvé dans l'abonnement (heure souvent tirée du nom de la chaîne, parfois dans un autre fuseau) : écarté si le
+     programme TV a déjà un match de la même équipe à moins de 14 h ; celui du programme est gardé */
+  const AG = AGENDA.events || [], dupAg = e => { const t = norm(e.title + ' ' + (e.desc || '')), res = teams.filter(re => re.test(t));
+    return res.length && AG.some(a => Math.abs(a.start - e.start) < 14 * 3600e3 && res.some(re => re.test(norm(a.title + ' ' + (a.comp || ''))))); };
+  AG.concat(S.subEv ? S.subEv.l.filter(e => !dupAg(e)) : []).forEach(e => {
     if (e.end <= from || (from !== now && e.start < from) || e.start >= end.getTime() || !e.tv || !e.tv.length) return;
     const t = norm(e.title + ' ' + (e.comp || '')), sp = e.sport || '';
     // seulement football, basket et tennis ; le rugby pour l'équipe de France
@@ -4908,7 +4912,10 @@ function dayLabel(t) {
 }
 /* Mes équipes (ag.teams, synchronisé) : leurs matchs en tête de l'agenda et de l'accueil TV, mis en avant */
 const myTeams = () => { const t = LS.get('ag.teams', []); return Array.isArray(t) ? t : []; };
-const teamRe = t => new RegExp('(^|[^a-z0-9])' + norm(t).replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, '\\s+') + '($|[^a-z0-9])');
+// autres noms d'un même club (le programme écrit « Paris-SG », l'abonnement « PSG »…)
+const TEAM_ALIAS = [['psg', 'paris\\W*s(aint\\W*)?g(ermain)?'], ['om', 'olympique\\W*(de\\W*)?marseille', 'marseille'], ['ol', 'olympique\\W*lyonnais', 'lyon'], ['losc', 'lille'], ['asse', 'saint\\W*etienne'], ['spurs', 'san\\W*antonio(\\W*spurs)?']];
+const teamRe = t => { const k = norm(t).replace(/[^a-z0-9 ]/g, '').trim(), al = TEAM_ALIAS.find(l => l.some(x => new RegExp('^(' + x + ')$').test(k)));
+  return new RegExp('(^|[^a-z0-9])(' + (al ? al.join('|') : k.replace(/\s+/g, '\\s+')) + ')($|[^a-z0-9])'); };
 function isMine(e) { const n = norm(e.title || ''); return myTeams().some(t => norm(t).trim() && teamRe(t).test(n)); }
 function teamEvents(hours) { const now = Date.now(); return (AGENDA.events || []).filter(e => e.end > now && e.start < now + hours * 3600e3 && e.tv && e.tv.length && isMine(e)); }
 async function renderAgenda(force) {
