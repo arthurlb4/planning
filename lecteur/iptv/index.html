@@ -5136,9 +5136,11 @@ const SCT_MORE = {
     [4238480, 'les_meilleures_series_de_2026', '2026'], [568525, 'les_meilleures_series_des_annees_2010', 'Années 2010'], [195279, 'les_meilleures_series_des_annees_2000', 'Années 2000'], [515512, 'les_meilleures_series_de_science_fiction', 'Science-fiction'], [796074, 'les_meilleures_series_policieres', 'Policières'], [2634876, 'les_meilleurs_series_d_espionnage', 'Espionnage'], [188393, 'les_meilleures_series_comiques', 'Comiques'], [1604903, 'les_meilleures_sitcoms', 'Sitcoms'], [188409, 'les_meilleures_series_historiques', 'Historiques'], [275592, 'les_meilleures_series_politiques', 'Politiques'], [2158565, 'les_meilleures_series_d_anthologie', 'Anthologies'], [2171921, 'les_meilleures_series_post_apocalyptiques', 'Post-apocalyptiques'], [884077, 'les_meilleures_series_de_super_heros', 'Super-héros'], [210483, 'les_meilleures_series_britanniques', 'Britanniques'], [210487, 'les_meilleures_series_us', 'Américaines'], [825701, 'les_meilleures_series_europeennes', 'Européennes'], [309069, 'les_meilleures_series_diffusees_sur_hbo', 'HBO'], [1607080, 'les_meilleures_creations_originales_de_canal', 'Canal+'], [3012771, 'les_meilleures_series_originales_disney', 'Disney+'], [906289, 'les_meilleures_series_achevees', 'Terminées'], [2232747, 'les_meilleures_series_a_binge_watcher', 'À dévorer'], [882263, 'les_series_aux_meilleures_fins', 'Meilleures fins'], [4099555, 'les_series_les_plus_sous_estimees', 'Sous-estimées'], [3962678, 'les_meilleures_pepites_meconnues_du_petit_ecran', 'Pépites méconnues'], [874132, 'les_meilleures_series_a_voir_en_famille', 'En famille'], [301772, 'les_meilleures_series_d_animation', 'Animation (toutes)'], [4238639, 'les_meilleurs_animes_de_2026', 'Animes 2026'], [825749, 'les_meilleurs_animes_shonen', 'Shōnen'], [1219027, 'les_meilleurs_animes_seinen', 'Seinen']]
 };
 // both : accueil (films et séries) → choix Films / Séries en tête de la rangée, retenu
+// choix des tops SensCritique gardé tant que l'appli est ouverte ; au lancement : films, premier classement
+const SCSEL = {};
 function scMoreHtml(kd, both) {
-  if (both) kd = LS.get('pref.scmore.k', 'm') === 's' ? 's' : 'm';
-  const L = SCT_MORE[kd], cur = Math.min(L.length - 1, +LS.get('pref.scmore.' + kd, 0) || 0);
+  if (both) kd = (SCSEL.k || 'm') === 's' ? 's' : 'm';
+  const L = SCT_MORE[kd], cur = Math.min(L.length - 1, +SCSEL[kd] || 0);
   const sw = both ? `<span class="sck">${[['m', 'Films'], ['s', 'Séries']].map(([k, t]) => `<button class="chip${k === kd ? ' on' : ''}" data-sck="${k}">${t}</button>`).join('')}</span>` : '';
   return `<div class="vrow" data-dd="keep" id="scMore" data-k="${kd}"${both ? ' data-both="1"' : ''}><h3>Tops SensCritique<small>classements des membres · choisissez</small>${sw}</h3><div class="scnav"><button class="scar l" data-scar="-1" aria-label="Classements précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="sctops">${L.map((x, i) => `<button class="chip${i === cur ? ' on' : ''}" data-scmore="${i}">${esc(x[2])}</button>`).join('')}</div><button class="scar r" data-scar="1" aria-label="Classements suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div><div id="scMoreRow"><div class="spin" style="margin:16px 0"></div></div></div>`;
 }
@@ -5147,7 +5149,7 @@ function scNav() { const r = $('#scMore .sctops'); if (!r) return; const n = r.p
 document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('sctops')) scNav(); }, true);
 async function scMoreFill(i) {
   const box = $('#scMore'); if (!box) return; const kd = box.dataset.k, L = SCT_MORE[kd];
-  if (i == null) i = Math.min(L.length - 1, +LS.get('pref.scmore.' + kd, 0) || 0); else LS.set('pref.scmore.' + kd, i);
+  if (i == null) i = Math.min(L.length - 1, +SCSEL[kd] || 0); else SCSEL[kd] = i;
   box.querySelectorAll('[data-scmore]').forEach(b => b.classList.toggle('on', +b.dataset.scmore === i));
   { const on = box.querySelector('[data-scmore].on'), r = box.querySelector('.sctops'); if (on && r) { const d = on.offsetLeft - r.offsetLeft; if (d < r.scrollLeft || d + on.offsetWidth > r.scrollLeft + r.clientWidth) r.scrollLeft = d - 40; } scNav(); }
   const row = $('#scMoreRow'), x = L[i]; row.innerHTML = '<div class="spin" style="margin:16px 0"></div>'; box.dataset.i = i;
@@ -5829,7 +5831,7 @@ $('#vodInner').addEventListener('click', e => {
   // Reprendre : ✓ marquer comme vu, ✕ retirer de la rangée
   const hv = e.target.closest('[data-histv]'), hx = e.target.closest('[data-histx]');
   if (hv || hx) { e.stopPropagation(); const k = (hv || hx).dataset[hv ? 'histv' : 'histx']; if (hv) seenPut(k, '', true); histDrop(k); toast(hv ? 'Marqué comme vu' : 'Retiré de Reprendre'); renderVod(); return; }
-  const sk = e.target.closest('[data-sck]'); if (sk) { e.stopPropagation(); LS.set('pref.scmore.k', sk.dataset.sck); const b = $('#scMore'); if (b) {
+  const sk = e.target.closest('[data-sck]'); if (sk) { e.stopPropagation(); SCSEL.k = sk.dataset.sck; const b = $('#scMore'); if (b) {
     // fondu : l'ancienne liste s'efface, la nouvelle apparaît (hauteur gardée pendant le chargement, rien ne saute)
     const h = ($('#scMoreRow') || {}).offsetHeight || 0; b.classList.add('scout');
     setTimeout(() => { const o = $('#scMore'); if (!o) return; o.outerHTML = scMoreHtml('m', true); const n = $('#scMore'); if (!n) return;
