@@ -126,14 +126,22 @@ def main():
     # suite de XML TV Fr
     taken = set()
     for f in sys.argv[2:]:
-        try: j = json.load(open(f)); cp, src = j.get('ch', {}), j.get('src', 'Canal+')
+        try: j = json.load(open(f)); cp, src, check = j.get('ch', {}), j.get('src', 'Canal+'), j.get('check')
         except Exception as e: print('grille', f, 'illisible :', e, file=sys.stderr); continue
-        used, diff = 0, []
+        used, diff, skip = 0, [], []
         for cid, l2 in cp.items():
             if cid in taken: continue
             l2 = [p for p in l2 if p[1] >= lo and p[0] <= hi]
             if len(l2) < 3: continue
             old = ch.get(cid, [])
+            # grille sans vrai programme (un même titre sur la moitié du temps : « Programme national », nom de la chaîne…)
+            span = {}
+            for p in l2: span[tkey(p[2])] = span.get(tkey(p[2]), 0) + p[1] - p[0]
+            if max(span.values()) * 2 >= sum(span.values()): skip.append(cid + ' (bouche-trou)'); continue
+            # chaîne reconnue par son nom (source « check ») : gardée seulement si assez d'émissions communes avec XML TV Fr
+            if check and len(old) >= 6:
+                common = sum(1 for p in l2 if any(abs(q[0] - p[0]) <= 1200 and tkey(q[2]) == tkey(p[2]) for q in old))
+                if common < 0.2 * len(l2): skip.append(cid + ' (autre chaîne ?)'); continue
             cur = lambda l: next((p[2] for p in l if p[0] <= now < p[1]), '')
             if cur(old) and cur(l2) and tkey(cur(old)) != tkey(cur(l2)): diff.append(cid + ' : « ' + cur(old) + ' » → « ' + cur(l2) + ' »')
             new = []
@@ -143,6 +151,7 @@ def main():
             end = new[-1][1]
             ch[cid] = new + [p for p in old if p[0] >= end]; used += 1; taken.add(cid)
         print('grille', src, 'retenue pour', used, 'chaînes ; émission en cours différente de XML TV Fr pour', len(diff), file=sys.stderr)
+        if skip: print('  écartées :', ', '.join(skip), file=sys.stderr)
         for x in diff[:40]: print('  ' + x, file=sys.stderr)
     swapped = 0
     for cid, l in ch.items():

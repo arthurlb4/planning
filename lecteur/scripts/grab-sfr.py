@@ -1,7 +1,7 @@
 # Troisième source du guide des programmes : la grille publiée par SFR (guide TV de tv.sfr.fr), un fichier public par jour pour
 # près de 400 chaînes. Sert, comme la grille Canal+ (scripts/grab-canal.py), à corriger XML TV Fr pour les chaînes que Canal+ ne
 # couvre pas (titres et horaires seulement). 3 fichiers par passage (hier, aujourd'hui, demain) et la liste des chaînes.
-# Chaînes reconnues par leur nom (liste SFR ↔ noms du guide XML TV Fr). Identification honnête d'abord ; si SFR la refuse,
+# Chaînes reconnues par leur nom (liste SFR ↔ noms du guide XML TV Fr), vérifié ensuite par build-epg.py ("check"). Identification honnête d'abord ; si SFR la refuse,
 # en-têtes d'un navigateur (ce script seul, sur GitHub Actions, autorisé par le propriétaire du dépôt, comme pour Canal+).
 # L'appli, elle, s'identifie toujours en « LecteurIPTV/<version> (Windows) ». En cas d'échec : fichier vide, guide fait sans.
 # Repris de la méthode du projet libre iptv-org/epg (sites/tv.sfr.fr).
@@ -34,6 +34,11 @@ def get(url):
                 print('SFR : identification honnête refusée (' + str(e.code) + '), en-têtes de navigateur', file=sys.stderr)
                 mode['h'] = BROWSER; continue
             raise
+
+# noms SFR différents de ceux du guide
+ALIAS = {'lcpanps': 'LaChaineParlementaire.fr', 'lequipe': 'LEquipe21.fr', 'rmcsportlive2': 'RMCSport2.fr', 'rmcsportlive3': 'RMCSport3.fr',
+         'rmcsportlive4': 'RMCSport4.fr', 'euronewsfra': 'Euronews.fr', 'cinewesternplus': 'CineWestern.fr',
+         'france3viastella': 'France3CorseViaStella.fr', 'viavosges': 'VosgesTV.fr', 'valdeloiretv': 'TVTours.fr'}
 
 def key(s):
     s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower().replace('+', ' plus ').replace('&', ' et ')
@@ -72,8 +77,10 @@ def main():
     except Exception as e:
         chans = []; print('SFR : liste des chaînes refusée (' + str(e) + '), guide fait sans', file=sys.stderr)
     sid2cid, miss = {}, []
+    names.update(ALIAS)
     for c in chans:
-        m = next((names[v] for v in variants(key(c['nom_chaine'])) if v in names), None)
+        n = re.sub(r'\s*(\(.*\)|/.*)$', '', c['nom_chaine'])          # « TVPI (TV Biarritz) », « Pink TV / Pink X »
+        m = next((names[v] for v in variants(key(n)) if v in names), None)
         if m and m not in sid2cid.values(): sid2cid[str(c['epg_id'])] = m
         elif not m: miss.append(c['nom_chaine'])
     print('SFR :', len(chans), 'chaînes dans la liste,', len(sid2cid), 'reconnues dans le guide ; non reconnues :', ', '.join(miss[:60]), file=sys.stderr)
@@ -97,7 +104,7 @@ def main():
             if t and b > a: p[a] = [a, b, t, (it.get('subTitle') or '').strip()]
         if p: out[cid] = sorted(p.values())
     print('SFR :', len(out), 'chaînes,', ko, 'jours en échec', file=sys.stderr)
-    json.dump({'at': int(time.time() * 1000), 'src': 'SFR', 'ch': out}, sys.stdout, ensure_ascii=False, separators=(',', ':'))
+    json.dump({'at': int(time.time() * 1000), 'src': 'SFR', 'check': 1, 'ch': out}, sys.stdout, ensure_ascii=False, separators=(',', ':'))
 
 if __name__ == '__main__':
     main()
