@@ -144,7 +144,8 @@ body.homelist #listInfo{display:none}
 /* Fondu à la disparition : la couleur de la barre suit (par héritage) une couleur animée de la zone qui défile */
 #homeList,#list,#vodSide,#vod,#home,#agenda{border-color:rgba(255,255,255,0);transition:border-color .8s ease}
 #homeList.scrolling,#list.scrolling,#vodSide.scrolling,#vod.scrolling,#home.scrolling,#agenda.scrolling{border-color:rgba(255,255,255,.28);transition:border-color .15s}
-#homeList::-webkit-scrollbar-thumb,#list::-webkit-scrollbar-thumb,#vodSide::-webkit-scrollbar-thumb,#vod::-webkit-scrollbar-thumb,#home::-webkit-scrollbar-thumb,#agenda::-webkit-scrollbar-thumb{background:transparent;border-right:6px solid;border-color:inherit}
+#homeList::-webkit-scrollbar-thumb,#list::-webkit-scrollbar-thumb,#vodSide::-webkit-scrollbar-thumb,#vod::-webkit-scrollbar-thumb,#home::-webkit-scrollbar,#home::-webkit-scrollbar-track,#home::-webkit-scrollbar-corner{background:transparent}   /* le bandeau de l'accueil passe dessous */
+#home::-webkit-scrollbar-thumb,#agenda::-webkit-scrollbar-thumb{background:transparent;border-right:6px solid;border-color:inherit}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}}
 #vodSide{display:none;flex:1;min-height:0;overflow-y:auto;padding:0 10px 40px}
 body.vod.drawer #vodSide{display:block}
@@ -623,6 +624,11 @@ body.homeview #channels,body.homeview #player{display:none}
 .tvhero:not(.noplay){grid-template-rows:minmax(330px,auto)}
 .tvhero:not(.noplay) .thag{contain:size;min-height:0}
 .tvhero>.tvlast{width:100%;flex-direction:column;align-items:stretch;padding:10px;gap:10px}.tvhero>.tvlast .tli{width:100%}
+/* tuile de la dernière chaîne (avant que le lecteur ne s'y loge) : exactement la place du lecteur, 16/9, texte sur l'image */
+.tvhero>.tvlast{position:relative;display:block;padding:0;aspect-ratio:16/9;align-self:start;border-radius:14px;overflow:hidden;background:#000;border:0}
+.tvhero>.tvlast .tli{position:absolute;inset:0;width:auto;aspect-ratio:auto;border-radius:0}
+.tvhero>.tvlast .tlm{position:absolute;left:0;right:0;bottom:0;padding:40px 16px 14px;background:linear-gradient(transparent,rgba(0,0,0,.82))}
+.tvhero>.tvlast .tli:has(.ti) .tlg{top:12px;left:14px;bottom:auto}
 .tvhero>.tvlast .tlp{display:none}
 .tvhero>.tvlast .tli::after{content:'';position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.92) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5.5v13l11-6.5z' fill='%23111'/%3E%3C/svg%3E") 55% 50%/24px no-repeat;box-shadow:0 6px 24px rgba(0,0,0,.5);transition:transform .2s}
 .tvhero>.tvlast:hover .tli::after{transform:scale(1.08)}
@@ -2177,12 +2183,6 @@ async function subTeamEvents() {
 }
 // fin de « aujourd'hui » : 6 h du matin le lendemain (avant 6 h, la nuit compte encore pour la veille : 6 h ce matin)
 function dayEnd() { const d = new Date(); if (d.getHours() >= 6) d.setDate(d.getDate() + 1); d.setHours(6, 0, 0, 0); return d.getTime(); }
-/* jour d'un programme tel qu'on le vit : jusqu'à 6 h du matin, la nuit compte pour la veille (match NBA à 2 h = la soirée d'avant) ;
-   « Demain · mardi 8 » pour le lendemain */
-function dayLabel(t) {
-  const lg = x => { const d = new Date(x - 6 * 3600e3); d.setHours(0, 0, 0, 0); return d; }, d = lg(t), n = Math.round((d - lg(Date.now())) / 864e5);
-  const l = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }); return n === 1 ? 'Demain · ' + l : l;
-}
 const mustShows = () => { const l = LS.get('pref.musts', null); return Array.isArray(l) ? l : ['Quotidien']; };
 // from / to : par défaut aujourd'hui, jusqu'à 6 h du matin ; « Cette semaine » : les 7 jours suivants
 function mustToday(fams, from, to, max) {
@@ -4997,10 +4997,12 @@ async function loadAgenda(force) {
   AGENDA.events = [...map.values()].sort((a, b) => a.start - b.start); AGENDA.at = Date.now(); AGENDA.pl = S.pl;
   return AGENDA.events;
 }
-const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+/* jour tel qu'on le vit : jusqu'à 6 h du matin, on est encore la veille (à 1 h dans la nuit de lundi à mardi : « aujourd'hui » =
+   lundi ; un match à 2 h du matin compte pour la soirée d'avant) */
+const liveDay = t => { const d = new Date(t - 6 * 3600e3); d.setHours(0, 0, 0, 0); return d; };
+const dayKey = t => { const d = liveDay(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 function dayLabel(t) {
-  const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0);
-  const n = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - today) / 864e5);
+  const d = liveDay(t), n = Math.round((d - liveDay(Date.now())) / 864e5);
   return n === 0 ? "Aujourd'hui" : n === 1 ? 'Demain' : d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });
 }
 /* Mes équipes (ag.teams, synchronisé) : leurs matchs en tête de l'agenda et de l'accueil TV, mis en avant */
