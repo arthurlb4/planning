@@ -609,7 +609,7 @@ body.homeview #channels,body.homeview #player{display:none}
 .tvc .tvs{display:block;max-width:100%;min-width:0;font-size:12px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* TV : programme et horaire dans une case légère glissée sous l'image, comme sous les affiches des films */
 .tvlastw{margin-bottom:6px}
-.tvhero{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr);gap:18px;align-items:stretch;margin-bottom:10px}
+.tvhero{display:grid;grid-template-columns:minmax(0,560px) minmax(250px,1fr);gap:18px;align-items:stretch;margin-bottom:10px}
 .tvhero.noplay{grid-template-columns:minmax(0,1fr)}
 .tvhero .thslot{aspect-ratio:16/9;border-radius:14px;background:#000}
 .tvhero>.tvlast{width:100%;flex-direction:column;align-items:stretch;padding:10px;gap:10px}.tvhero>.tvlast .tli{width:100%}
@@ -1972,7 +1972,7 @@ function tvLast(fams) {
    à droite, ce qu'il ne faut pas manquer aujourd'hui */
 function tvHero(fams, tab) {
   const ag = mustToday(fams); S.must = ag;
-  const left = S.current && !S.current.vod ? '<div class="thslot" id="heroSlot"></div>' : tvLast(fams).replace('<div class="hsec tvlastw">', '').replace(/<\/div>$/, '');
+  const B = document.body.classList, left = S.current && !S.current.vod && B.contains('playing') && B.contains('mini') ? '<div class="thslot" id="heroSlot"></div>' : tvLast(fams).replace('<div class="hsec tvlastw">', '').replace(/<\/div>$/, '');
   const right = `<div class="thag"><div class="thh"><b>À ne pas manquer aujourd'hui</b><button class="chip" data-mustedit title="Émissions suivies (Quotidien…)">Émissions</button></div>${ag.length ? ag.map((e, k) => `<button class="thi${e.live ? ' live' : ''}" data-must="${k}" title="${esc(e.title + (e.desc ? ' — ' + e.desc : ''))}"><span class="tht">${e.live ? '<i class="lv">LIVE</i>' : esc(hm(e.start))}</span><span class="thm"><b>${esc(e.title)}</b><small>${esc(e.what)} · ${esc(e.ch)}</small></span></button>`).join('') : '<p class="hint">Rien de marquant repéré pour aujourd\'hui.</p>'}</div>`;
   if (!left && !ag.length) return '';
   return `<div class="hsec tvhero${left ? '' : ' noplay'}">${left}${right}</div>`;
@@ -2005,9 +2005,9 @@ function mustToday(fams) {
 }
 // lecture dans le cadre du haut de l'accueil : la chaîne démarre, puis l'accueil revient avec le lecteur logé dans le cadre
 function heroPlay(list) {
-  S.heroKeep = true; play(list[0], list.slice(1));     // l'accueil reste affiché (pas de passage par le grand lecteur)
-  const t0 = Date.now(), k = setInterval(() => { const ok = S.current === list[0] && document.body.classList.contains('playing');
-    if (ok || Date.now() - t0 > 4000) { clearInterval(k); S.heroKeep = false; if (ok) { setHomeView(true, true); renderHome(); } } }, 60);
+  S.heroKeep = true; try { play(list[0], list.slice(1)); } finally { S.heroKeep = false; }   // l'accueil reste affiché (pas de passage par le grand lecteur)
+  // la version lancée peut être une autre que list[0] (favorite, meilleure) : lecteur logé dans le cadre dès que la lecture part
+  if (document.body.classList.contains('playing') && S.current && !S.current.vod) setHomeView(true, true);
 }
 // à l'ouverture de l'appli, accueil TV affiché et rien en lecture : la dernière chaîne ouverte démarre dans le cadre du haut
 function heroAuto() {
@@ -3824,8 +3824,9 @@ async function play(c, alts) {
   const t = ++token;
   S.alts = alts || [];                                  // autres qualités de la même chaîne, essayées si celle-ci ne passe pas
   if (!S.retry) S.tries = [];                           // journal des essais (montré si rien ne passe)
+  const B0 = document.body.classList, stay = S.heroKeep || (S.retry && B0.contains('homeview') && B0.contains('mini'));   // essai d'une autre version depuis le mini lecteur ou le cadre de l'accueil : on y reste
   S.retry = false;
-  if (!S.heroKeep) setHomeView(false); document.body.classList.remove('drawer');   // lecture lancée dans le cadre de l'accueil : l'accueil reste
+  if (!stay) setHomeView(false); document.body.classList.remove('drawer');   // lecture lancée dans le cadre de l'accueil : l'accueil reste
   { const ae = document.activeElement; if (ae && ae !== document.body && !ae.matches('input,textarea')) ae.blur(); }   // clavier pour le lecteur (F, espace, flèches)
   if (typeof NXT !== 'undefined') { nextEpHalt(); const nb = $('#nextBox'); if (nb) nb.remove(); }
   stopEngines(); S.engine = ''; showNow(c); S.found = null; S.conv = false;
