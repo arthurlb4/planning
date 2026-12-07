@@ -1777,7 +1777,7 @@ function tvCard(f, i, j, p, opt) {
   const x = f.subs[j], c = x.list[0], logo = logoUrl(x.label) || c.logo || '', la = altAttr(logo, c.logo), now = Date.now(), live = p && p.start <= now && p.end > now;
   const im = p && p.img, sp = p && p.th === 'P' && /\s(\/|-|vs\.?)\s/.test(p.title) ? p.title : '';
   const meta = p ? (opt && opt.soir ? hm(p.start) : hm(p.start) + '–' + hm(p.end)) : 'Programme inconnu';
-  return `<button class="tvc${koL(x.list)}" data-play="${i}:${j}"${p ? '' : ` data-tepg="${i}:${j}"`} title="${esc((p ? p.title + ' · ' : '') + x.label)}"${sp ? ` data-crest="${esc(sp)}"` : ''}>
+  return `<button class="tvc${koL(x.list)}" data-play="${i}:${j}" data-pk="${p ? p.start + '|' + esc(p.title) : ''}"${p ? '' : ` data-tepg="${i}:${j}"`} title="${esc((p ? p.title + ' · ' : '') + x.label)}"${sp ? ` data-crest="${esc(sp)}"` : ''}>
     <span class="tvi${im ? '' : ' nol'}">${im ? `<img class="ti" src="${esc(im)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="tviFit(this)" onerror="this.parentNode.classList.add('nol');this.remove()">` : ''}
       <span class="tlg">${logo ? `<img src="${esc(logo)}"${la} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="logoFail(this,'rm!')">` : `<b>${esc(initials(x.label))}</b>`}</span>
       <span class="tch">${logo ? `<img src="${esc(logo)}"${la} alt="" loading="lazy" referrerpolicy="no-referrer" data-n="${esc(x.label)}" onerror="logoFail(this,'nm!')">` : esc(x.label)}</span>
@@ -2067,10 +2067,16 @@ function renderHomeList(resetScroll) {
     if (el) box.scrollTop += el.getBoundingClientRect().top - bt - anc.dy; }
   markHomeList();
   $('#hlJump').hidden = false; hlJumpMark(); hlFade();
+  hlEpgFill(fams);
+}
+// titres des émissions en cours dans le panneau des chaînes (à l'affichage, puis à chaque mise à jour du guide à l'écran)
+function hlEpgFill(fams) {
+  const box = $('#homeList'); fams = fams || homeIndex();
   fams.forEach((f, i) => f.subs.forEach(async (x, j) => {
     const list = await getEpg(x.list[0], 1), el = box.querySelector(`[data-hpe="${i}:${j}"]`);
-    if (list && list.length) HPE.set(x.label, list[0].title);
-    if (el && list && list.length) { el.textContent = list[0].title; el.title = list[0].title + ' · ' + hm(list[0].start) + '–' + hm(list[0].end); }
+    const p = list && list.find(q => q.start <= Date.now() + 60e3) || null;   // pas d'émission à venir affichée comme en cours
+    if (p) HPE.set(x.label, p.title); else HPE.delete(x.label);
+    if (el) { el.textContent = p ? p.title : ''; el.title = p ? p.title + ' · ' + hm(p.start) + '–' + hm(p.end) : ''; }
   }));
 }
 // Boutons Généralistes / Sport du panneau : défilement jusqu'à la section ; celui de la section visible est allumé
@@ -4024,7 +4030,18 @@ async function getEpg(c, limit) {
 const hm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const pct = p => Math.max(0, Math.min(100, (Date.now() - p.start) / (p.end - p.start) * 100));
 function fillTileEpg() {
+  const G = GUIDE.data, now = Date.now(); let re = false;
   S.tiles.forEach((f, i) => f.subs.forEach(async (x, j) => {
+    /* cartes de l'accueil TV : redessinées dès que l'émission en cours change (avant, une carte qui avait un programme à
+       l'affichage le gardait, même terminé, jusqu'au prochain redessin complet de l'accueil) ; sinon, barre avancée */
+    const gl = G && guideList(x.list[0], G);
+    if (gl) {
+      const p = gl.find(q => q.start <= now && q.end > now), k = p ? p.start + '|' + p.title : '';
+      document.querySelectorAll(`#homeInner .tvc[data-play="${i}:${j}"]`).forEach(el => {
+        if (el.dataset.pk === k) { const b = el.querySelector('.bar i'); if (b && p) b.style.width = pct(p) + '%'; return; }
+        el.outerHTML = tvCard(f, i, j, p); if (!re) { re = true; setTimeout(tvCrests, 0); }
+      });
+    }
     const list = await getEpg(x.list[0], 2);
     if (!list || !list.length) return;
     const p = list[0];
@@ -4045,7 +4062,7 @@ async function nowEpg(c) {
   el.innerHTML = `<b>${esc(list[0].title)}</b> · ${hm(list[0].start)}–${hm(list[0].end)}<span id="nowScore"></span>${list[1] ? ' · ensuite ' + esc(list[1].title) + ' (' + hm(list[1].start) + ')' : ''}`;
   findMatch(c);
 }
-setInterval(() => { if (S.current) { nowEpg(S.current); renderGuideSide(false); } const b = document.body.classList; if (b.contains('homeview') && !b.contains('agenda') && !b.contains('vod')) fillTileEpg(); }, window.PREFER_NATIVE ? 300000 : 60000);
+setInterval(() => { if (S.current) { nowEpg(S.current); renderGuideSide(false); } const b = document.body.classList; if (b.contains('homeview') && !b.contains('agenda') && !b.contains('vod')) fillTileEpg(); if (b.contains('homelist') && !S.query.trim()) hlEpgFill(); }, 60000);
 /* ---------- Replay (abonnement Xtream) : chaînes dont le serveur garde les programmes passés (tv_archive, N jours).
    Liste demandée une fois par jour en coulisse (seules les chaînes avec replay sont gardées). Programme passé lu par
    l'adresse « timeshift » du serveur (heure de début à l'heure du serveur, durée en minutes), comme un film : barre de
@@ -7379,6 +7396,8 @@ $('#vbMute').onclick = () => { if (video.muted || !video.volume) { video.muted =
 $('#vbRange').addEventListener('input', vbarFill);
 function vbarFill() { [$('#vbRange'), $('#vbVol')].forEach(r => { const a = +r.min || 0, b = +r.max || 1; r.style.setProperty('--p', Math.max(0, Math.min(100, ((+r.value - a) / (b - a || 1)) * 100)) + '%'); }); }
 $('#vbVol').addEventListener('input', vbarFill);
+// curseurs (volume, position) : rendus au clavier une fois lâchés, sinon les raccourcis (espace, flèches, M…) restaient bloqués
+['#vbVol', '#vbRange'].forEach(q => ['pointerup', 'change'].forEach(ev => $(q).addEventListener(ev, e => setTimeout(() => e.target.blur(), 0))));
 $('#vbVol').addEventListener('input', e => { video.volume = +e.target.value; video.muted = !video.volume; LS.set('dev.vol', video.volume); mpvVol(); document.querySelectorAll('#vodTrailer iframe, .hovc iframe, .poster .xpv iframe').forEach(ytVol); });
 $('#vbFull').onclick = () => setSolo(!isFull());
 $('#vbWin').onclick = () => isWin() ? setSolo(false) : setSolo(true, true);
@@ -8394,7 +8413,7 @@ $('#player').addEventListener('wheel', e => {
   volStep(e.deltaY < 0 ? 0.05 : -0.05);
 }, { passive: false });
 document.addEventListener('keydown', e => {
-  if (e.target.matches('input,textarea') || document.querySelector('.modal.open')) {
+  if (e.target.matches('input:not([type=range]),textarea') || document.querySelector('.modal.open')) {
     if (e.key === 'Escape') { closeModals(); e.target.blur && e.target.blur(); }
     else if (e.target.id === 'search' && e.key === 'ArrowDown') { e.preventDefault(); e.target.blur(); moveSel(1); }
     return;
