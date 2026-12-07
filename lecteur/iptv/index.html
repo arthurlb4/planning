@@ -657,6 +657,7 @@ h2.hbh{display:none}   /* titre en petit logo : style verre seulement (l'origina
 .ag-sports{margin-top:12px}
 .chip:disabled{opacity:.35;cursor:default}
 .sck{display:inline-flex;gap:6px;margin-left:12px;vertical-align:2px}.sck .chip{height:26px;padding:0 10px;font-size:12px}
+#scMore .scnav,#scMoreRow{transition:opacity .16s ease}#scMore.scout .scnav,#scMore.scout #scMoreRow{opacity:0}#scMore .scin{animation:scIn .3s ease both}@keyframes scIn{from{opacity:0}}
 .scnav{display:flex;align-items:center;gap:6px;margin:2px 0 10px;position:relative;z-index:4}.scnav .sctops{flex:1;min-width:0;margin:-12px 0;padding:14px 4px}html.verre .sctops .chip.on{box-shadow:inset 0 .5px 0 #fff,inset 0 -2px 4px rgba(0,0,0,.14),0 3px 8px rgba(255,255,255,.04)}.scnav .sctops{--fl:36px;--fr:36px;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 var(--fl),#000 calc(100% - var(--fr)),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 var(--fl),#000 calc(100% - var(--fr)),transparent 100%)}.scnav.at0 .sctops{--fl:0px}.scnav.atend .sctops{--fr:0px}
 .scar{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--bg3);border:.5px solid var(--border);color:var(--text);transition:opacity .2s}.scar:hover{background:var(--bg4)}.scar svg{width:16px;height:16px}
 .scnav.at0 .scar.l,.scnav.atend .scar.r{opacity:.25;pointer-events:none}
@@ -5150,10 +5151,11 @@ async function scMoreFill(i) {
   const row = $('#scMoreRow'), x = L[i]; row.innerHTML = '<div class="spin" style="margin:16px 0"></div>'; box.dataset.i = i;
   const T = await scTopSc(kd === 's' ? 'tvshow' : 'movie', { id: x[0], s: x[1] }).catch(() => null);
   if (!document.contains(row) || +box.dataset.i !== i) return;
-  if (!T) { row.innerHTML = '<p class="hint">Classement indisponible pour l\'instant.</p>'; return; }
+  if (!T) { row.innerHTML = '<p class="hint">Classement indisponible pour l\'instant.</p>'; row.style.minHeight = ''; delete box.dataset.fade; return; }
   const P = popIndex((V.data && V.data.items) || []), meta = Object.assign({}, (TM.data && TM.data.meta) || {}, T.meta);
   const l = popList(T.ids, P, meta, [kd]);
   row.innerHTML = l.length ? vodRow('', '', l.slice(0, 100), true).replace(/^<div class="vrow"[^>]*><h3><\/h3>/, '<div>') : '<p class="hint">Aucun titre trouvé.</p>';
+  if (box.dataset.fade) { delete box.dataset.fade; row.style.minHeight = ''; row.classList.remove('scin'); void row.offsetWidth; row.classList.add('scin'); }
 }
 async function scTop(kind) {
   const best = await scTopSc(kind).catch(() => null); if (best) return best;
@@ -5825,7 +5827,11 @@ $('#vodInner').addEventListener('click', e => {
   // Reprendre : ✓ marquer comme vu, ✕ retirer de la rangée
   const hv = e.target.closest('[data-histv]'), hx = e.target.closest('[data-histx]');
   if (hv || hx) { e.stopPropagation(); const k = (hv || hx).dataset[hv ? 'histv' : 'histx']; if (hv) seenPut(k, '', true); histDrop(k); toast(hv ? 'Marqué comme vu' : 'Retiré de Reprendre'); renderVod(); return; }
-  const sk = e.target.closest('[data-sck]'); if (sk) { e.stopPropagation(); LS.set('pref.scmore.k', sk.dataset.sck); const b = $('#scMore'); if (b) { b.outerHTML = scMoreHtml('m', true); scMoreFill(); } return; }   // tops SensCritique de l'accueil : films ou séries
+  const sk = e.target.closest('[data-sck]'); if (sk) { e.stopPropagation(); LS.set('pref.scmore.k', sk.dataset.sck); const b = $('#scMore'); if (b) {
+    // fondu : l'ancienne liste s'efface, la nouvelle apparaît (hauteur gardée pendant le chargement, rien ne saute)
+    const h = ($('#scMoreRow') || {}).offsetHeight || 0; b.classList.add('scout');
+    setTimeout(() => { const o = $('#scMore'); if (!o) return; o.outerHTML = scMoreHtml('m', true); const n = $('#scMore'); if (!n) return;
+      n.dataset.fade = '1'; n.querySelector('.scnav').classList.add('scin'); const r = $('#scMoreRow'); if (r && h) r.style.minHeight = h + 'px'; scMoreFill(); }, 160); } return; }   // tops SensCritique de l'accueil : films ou séries
   const sa = e.target.closest('[data-scar]'); if (sa) { e.stopPropagation(); const r = sa.parentNode.querySelector('.sctops'); // page par page : le top coupé (ou sous le fondu) au bord devient le premier visible, aucun n'est sauté
     const F = 40, x0 = r.scrollLeft, x1 = x0 + r.clientWidth, cs = [...r.children].map(c => [c.offsetLeft - r.offsetLeft, c.offsetLeft - r.offsetLeft + c.offsetWidth]);
     let to;
