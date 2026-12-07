@@ -553,7 +553,7 @@ body.hasmatch #nowScore{display:inline}
 #vodModal .sheet.hastr>h2{position:absolute;top:12px;right:12px;z-index:5;margin:0}
 #vodModal .sheet.hastr>h2 span{display:none}
 #vodModal .sheet.hastr>h2 .btn{background:rgba(0,0,0,.55);color:#fff;border-color:transparent}
-#vodModal .sheet.hastr #vodTrailer{width:auto;margin:-20px -20px 18px;padding-top:0;aspect-ratio:16/9;border-radius:20px 20px 0 0}
+#vodModal .sheet.hastr #vodTrailer{width:auto;margin:-20px -20px 18px;padding-top:0;aspect-ratio:16/9;border-radius:20px 20px 0 0}@supports (height:1cqw){#vodModal .sheet.hastr #vodTrailer{container-type:inline-size;aspect-ratio:auto;height:min(40vh,42vw)}#vodModal .sheet.hastr #vodTrailer iframe{top:50%;height:56.25cqw;transform:translateY(-50%)}#vodModal .sheet.hastr #vodTrailer iframe.bare{height:calc(56.25cqw + 128px)}}
 #vodTrailer iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
 #vodTrailer iframe.bare{pointer-events:none}
 /* Titre (haut) et logo YouTube (bas) rejetés hors du cadre : lecteur plus haut que la zone visible, vidéo centrée dedans */
@@ -2622,7 +2622,7 @@ async function vodTorSeason(it, s) {
   if (!V.open || V.open.it !== it || VTS.s !== s || !$('#vodTorSB')) return;
   VTS.eplist = eps || [];
   const desc = x => [torQ(x), torMo(x.size), torSd(x)].filter(Boolean).join(' · ');
-  const head = () => !R.done ? '<p class="hint tshead">Recherche dans vos indexeurs… les épisodes se lisent déjà : le meilleur torrent sera lancé.</p>'
+  const head = () => !R.done ? '<p class="hint tshead">Recherche…</p>'
     : R.bp ? '<span class="tshead"></span>'                // saison complète trouvée : rien à dire (choix possible dans le lecteur)
     : `<p class="hint tshead">${Object.keys(R.epRel).length ? 'Pas de saison complète : épisodes seuls.' : 'Rien pour la saison ' + s + ' dans vos indexeurs.'}</p>`;
   const src = n => !R.done ? '' : R.bp ? '' : R.epRel[n] ? desc(R.epRel[n]) : 'introuvable';   // (saison complète : rien d'écrit)
@@ -6381,8 +6381,8 @@ async function openVod(it) {
   showTrailer(it);
   // sous le titre : la phrase d'accroche de TMDB (très courte, rien du film dévoilé) ; à défaut, le résumé (serveur de
   // l'abonnement, sinon TMDB)
-  { const pl = $('#vodDetail .vd .plot'), own = info.plot || info.description || it.plot || '';
-    const put = (t, tag) => { if (!pl || !pl.isConnected) return; pl.textContent = t; pl.classList.toggle('tagl', !!tag); if (!tag) moreClamp($('#vodDetail')); };
+  { const own = info.plot || info.description || it.plot || '';
+    const put = (t, tag) => { const pl = $('#vodDetail .vd .plot'); if (!pl || !V.open || V.open.it !== it) return; pl.textContent = t; pl.classList.toggle('tagl', !!tag); if (!tag) moreClamp($('#vodDetail')); };
     if (!LS.get('pref.tmdb', '')) put(own);
     else tmdbInfo(it).then(ti => { const d = ti && ti.d; if (d && d.tagline) put(d.tagline, true); else put(own || (d && d.overview) || ''); }).catch(() => put(own)); }
   V.open = { it, eps, cover, flat };
@@ -6513,10 +6513,10 @@ async function vodEnrich(it) {
   const frRel = ti.kind === 'movie' ? (((d.release_dates || {}).results || []).find(r => r.iso_3166_1 === 'FR') || {}).release_dates || [] : [];
   const frTh = frRel.filter(x => x.type === 3 || x.type === 2).map(x => x.release_date).sort()[0] || '';
   const rd = (frTh || d.release_date || d.first_air_date || '').slice(0, 10), rdTxt = /^\d{4}-\d\d-\d\d$/.test(rd) ? new Date(rd + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ') : '';
-  // pas d'affiche du serveur (ou introuvable) : celle de TMDB
+  // affiche de TMDB (plus nette et plus juste que celle du serveur de l'abonnement)
   { const cv = $('#vodDetail .vd .cv'), pp = d.poster_path;
     const swap = () => { const im = document.createElement('img'); im.className = 'cv'; im.alt = ''; im.referrerPolicy = 'no-referrer'; im.src = img(pp, 'w500'); cv.replaceWith(im); };
-    if (cv && pp) { if (cv.tagName !== 'IMG' || (cv.complete && !cv.naturalWidth)) swap(); else if (!cv.complete) cv.addEventListener('error', swap, { once: true }); } }
+    if (cv && pp && !(cv.tagName === 'IMG' && cv.src === img(pp, 'w500'))) swap(); }
   const m = $('#vodMeta'); if (m) m.textContent = [rdTxt ? (ti.kind === 'movie' ? 'Sortie le ' : 'Depuis le ') + rdTxt : it.year, genres || it.genre, run, certTxt, it.services.join(', ')].filter(Boolean).join(' · ');
   const cr = d.credits || {}, dir = (cr.crew || []).filter(c => c.job === 'Director').map(c => c.name).slice(0, 2).join(', ') || (d.created_by || []).map(c => c.name).slice(0, 2).join(', ');
   const crew = $('#vodCrew'); if (crew && dir) crew.innerHTML = `<div class="cr">${ti.kind === 'movie' ? 'Réalisation' : 'Création'} : ${esc(dir)}</div>`;
