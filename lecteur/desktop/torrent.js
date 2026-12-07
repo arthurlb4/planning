@@ -635,6 +635,17 @@ module.exports = function handleTorrent(req, res, u) {
     }
     json(out); })().catch(e => json({ error: e.message }, 500)); return true;
   }
+  /* état du téléchargement d'un torrent (fiche d'un film) : part reçue, vitesse, temps restant, en pause ; dans l'appli
+     (lecture en cours) ou dans qBittorrent */
+  if (u.pathname === '/torrent/qinfo') { (async () => {
+    const h = String(u.searchParams.get('h') || '').toLowerCase(); if (!/^[0-9a-f]{40}$/.test(h)) return json({ error: 'h' }, 400);
+    const t = c.get(h);
+    if (t && t.ready) return json({ where: 'app', p: t.progress || 0, dl: t.downloadSpeed || 0, eta: t.timeRemaining ? Math.round(t.timeRemaining / 1000) : -1, size: t.length || 0, peers: t.numPeers || 0 });
+    if (!(await qbtUp(QBT))) return json({ where: '' });
+    const l = await qbt('/api/v2/torrents/info?hashes=' + h).catch(() => null), x = Array.isArray(l) && l[0];
+    if (!x) return json({ where: '' });
+    json({ where: 'qbt', p: x.progress || 0, dl: x.dlspeed || 0, eta: x.eta >= 8640000 ? -1 : x.eta, size: x.size || 0, state: x.state || '', peers: x.num_seeds || 0 });
+  })().catch(e => json({ error: e.message }, 500)); return true; }
   if (u.pathname === '/torrent/ping') { json({ ok: true }); return true; }   // réveil du module (surveillance, rangement)
   // rangement tout de suite (Paramètres) : compte rendu par torrent
   if (u.pathname === '/torrent/ranger') { RG.rangeAll().then(r => json({ ok: true, r }), e => json({ error: e.message }, 502)); return true; }

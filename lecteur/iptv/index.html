@@ -961,6 +961,7 @@ body.hassrc #vbar .vsrc{display:inline-flex}
 .dli.full{background:var(--ring);color:var(--bg2);cursor:default}.dli.full::before{display:none}.dli.full:hover{transform:none}
 /* trois états : vide (pas sur le PC, cliquable pour le télécharger), bleu (commencé, pas fini), plein (téléchargé) ; pas d'anneau */
 .dli::before{background:var(--track)!important}.dli.full{pointer-events:none}
+.mdli{font-size:12px;color:var(--text2);white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:-2px}.dli.busyq{cursor:default}
 .dli.mid{color:var(--blue)}.dli.mid::before{background:var(--blue)!important}
 .dli.wait{animation:dlip 1.2s ease-in-out infinite}@keyframes dlip{50%{opacity:.45}}
 #epMenu .el button .dli{margin-left:auto}
@@ -2245,7 +2246,7 @@ function extrasClick(e, X) {
 // Accueil dans la colonne de gauche : sections et cases par bouquet (logo, chaînes, programme en cours)
 // dernier programme affiché par chaîne : remis tout de suite quand la colonne est redessinée (sinon lignes plus basses le temps
 // de le relire, et la colonne bougeait)
-const HPE = new Map();
+const HPE = new Map(), HPP = new Map();   // titre et horaires de l'émission en cours par chaîne (panneau dessiné tout de suite à sa hauteur finale)
 // fondu en haut quand la liste est défilée, en bas quand il reste des chaînes plus bas
 function hlFade() { const hl = $('#homeList'); hl.classList.toggle('scr', hl.scrollTop > 2); hl.classList.toggle('scb', hl.scrollTop + hl.clientHeight < hl.scrollHeight - 2); }
 function renderHomeList(resetScroll) {
@@ -2278,7 +2279,7 @@ function renderHomeList(resetScroll) {
     h += `<div class="brand"><div class="sqs">${imgOr(brandLogo(f.t) || logoUrl(f.subs[0].label), f.t, 'txt')}</div><div class="chs">${f.subs.map((x, j) => { const c = x.list[0], q = chInfo(c).q;
       if (famHidden(f, j)) return '';
       return `<button class="chr${koL(x.list)}" data-hp="${i}:${j}" title="Regarder ${esc(x.label)}"><span class="lg">${imgOrA(logoUrl(x.label), c.logo, initials(x.label), '')}</span>
-        <span class="m"><span class="l">${esc(x.label)} <span class="qb${q === 4 ? ' k4' : ''}">${QLBL[q]}</span></span><span class="e" data-hpe="${i}:${j}">${esc(HPE.get(x.label) || '')}</span><span class="hpb" data-hpb="${i}:${j}"><i></i></span></span></button>`; }).join('')}${famMore(f, i)}</div></div>`;
+        <span class="m"><span class="l">${esc(x.label)} <span class="qb${q === 4 ? ' k4' : ''}">${QLBL[q]}</span></span><span class="e" data-hpe="${i}:${j}">${esc(HPE.get(x.label) || '')}</span><span class="hpb${(() => { const pp = HPP.get(x.label); return pp && pp.end > Date.now() ? ' on' : ''; })()}" data-hpb="${i}:${j}"><i style="width:${(() => { const pp = HPP.get(x.label); return pp && pp.end > Date.now() ? pct(pp) : 0; })()}%"></i></span></span></button>`; }).join('')}${famMore(f, i)}</div></div>`;
   });
   // position gardée sur la première chaîne visible (pas en pixels) : le contenu au-dessus peut changer de hauteur en redessinant
   // (qualité détectée au lancement d'une chaîne…), sinon la colonne bougeait toute seule
@@ -2301,7 +2302,7 @@ function hlEpgFill(fams) {
   fams.forEach((f, i) => f.subs.forEach(async (x, j) => {
     const list = await getEpg(x.list[0], 1), el = box.querySelector(`[data-hpe="${i}:${j}"]`);
     const p = list && list.find(q => q.start <= Date.now() + 60e3) || null;   // pas d'émission à venir affichée comme en cours
-    if (p) HPE.set(x.label, p.title); else HPE.delete(x.label);
+    if (p) { HPE.set(x.label, p.title); HPP.set(x.label, p); } else { HPE.delete(x.label); HPP.delete(x.label); }
     if (el) { el.textContent = p ? p.title : ''; el.title = p ? p.title + ' · ' + hm(p.start) + '–' + hm(p.end) : ''; }
     const pb = box.querySelector(`[data-hpb="${i}:${j}"]`); if (pb) { pb.classList.toggle('on', !!p); if (p) pb.firstChild.style.width = pct(p) + '%'; }   // avancée de l'émission
   }));
@@ -2630,6 +2631,7 @@ function torScore(x, g) {
   const heavy = t.remux || (x.size || 0) > 35e9;
   let v = tier * 1000 + L * 100 + (t.hevc ? 40 : 0) + (heavy ? -60 : 0) + (t.hdr ? 5 : 0) + Math.min(Math.log2(s + 1), 7) * 6;
   if (g && g.kind === 'series' && x._p && x._p.ep != null) v -= 300;
+  if (!(g && g.kind === 'series') && (x.size || 0) > 20e9) v -= 2000;   // film de plus de 20 Go : seulement s'il n'y a rien de plus léger (même en qualité moindre)
   if (s < 3) v -= 5000; if (t.cam) v -= 10000;
   return v;
 }
@@ -2882,7 +2884,29 @@ async function movHave(it) {
   Object.entries(j || {}).forEach(([h, l]) => { const v = (Array.isArray(l) ? l : []).filter(f => /\.(mkv|mp4|avi|m4v|mov|ts|m2ts|webm)$/i.test(f.name)).sort((a, b) => b.size - a.size)[0]; if (v && v.p >= best.p) best = { p: v.p, h }; });
   MVH.k = k; MVH.at = Date.now(); MVH.v = best; return best;
 }
-function movDli() { const d = $('#vodDetail [data-mdl]'), it = V.open && V.open.it; if (!d || !it) return; movHave(it).then(v => { if (d.isConnected) dliSet(d, v.p); }).catch(() => {}); }
+/* Film en cours de téléchargement : avancement, vitesse et temps restant (qBittorrent, ou l'appli pendant la lecture) à côté
+   du rond ; aide du rond selon l'état (en cours, en pause → clic pour reprendre) ; mis à jour toutes les 3 s */
+const fmtSpd = b => b >= 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' Mo/s' : Math.round(b / 1e3) + ' ko/s';
+const fmtEta = s => s < 0 ? '' : s < 60 ? 'moins d\'une minute' : s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + String(Math.round(s % 3600 / 60)).padStart(2, '0');
+function movDli() {
+  const d = $('#vodDetail [data-mdl]'), it = V.open && V.open.it; if (!d || !it) return;
+  movHave(it).then(async v => {
+    if (!d.isConnected) return; dliSet(d, v.p);
+    let inf = d.parentNode.querySelector('.mdli'); const say = t => { if (!t) { if (inf) inf.remove(); return; } if (!inf) { inf = document.createElement('span'); inf.className = 'mdli'; d.after(inf); } inf.textContent = t; };
+    clearTimeout(movDli.t);
+    if (!v.h || v.p >= 0.995) { say(''); return; }
+    const q = await fetch(window.desktop.remux + '/torrent/qinfo?h=' + v.h).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!d.isConnected) return;
+    const pc = Math.floor((q && q.where ? q.p : v.p) * 100) + ' %';
+    if (!q || !q.where) { say(pc); d.title = 'Téléchargé en partie sur ce PC : ' + pc + ' (clic : reprendre le téléchargement avec qBittorrent)'; return; }
+    const paused = /^(paused|stopped)/i.test(q.state || ''), stalled = /stalled|metaDL|queued/i.test(q.state || '') || (!paused && !q.dl);
+    const who = q.where === 'app' ? 'pendant la lecture' : 'qBittorrent';
+    const txt = paused ? pc + ' · en pause' : stalled ? pc + ' · en attente de sources' : pc + ' · ' + fmtSpd(q.dl) + (q.eta >= 0 ? ' · reste ' + fmtEta(q.eta) : '');
+    say(txt); d.classList.toggle('busyq', !paused);
+    d.title = paused ? 'Téléchargement en pause dans qBittorrent : ' + pc + ' (clic : reprendre)' : 'Téléchargement en cours (' + who + ') : ' + txt;
+    movDli.t = setTimeout(movDli, 3000);
+  }).catch(() => {});
+}
 async function movKeep(it) {
   const tm = (VT.it === it && VT.g && VT.g.tm) || {}, save = h => { const o = LS.get('vod.tordl', {}) || {}; if (h && !o[h]) { o[h] = { kind: 'movie', tmdb: it.tmdb || tm.id || 0, g: gKey(it), k: itemKey(it), n: it.name, y: it.year || 0, p: it.cover || '', at: Date.now() }; LS.set('vod.tordl', o); } };
   const send = async x => { const j = await fetch(window.desktop.remux + '/torrent/keep', { method: 'POST', body: JSON.stringify({ src: x.src || x.magnetUrl || x.downloadUrl || '', h: x.h || x.infoHash || '', ep: null, cat: 'films', tmdb: it.tmdb || tm.id || 0, title: it.name, orig: tm.orig || '', year: it.year || tm.year || 0 }) }).then(r => r.json()).catch(e => ({ error: e.message }));
@@ -3199,7 +3223,22 @@ function pmHtml() {
   const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get('pos.' + url, 0) : 0;
   const torOn = vodSrc() === 'tor', g = VT.g, tl = VT.it === it ? VT.list : [], bx = tl.length ? torBest(tl, g) : null, jf = JF.for === it && JF.link;
   if (PM.sub) {
-    let h = '<button class="pi back" data-pmback>‹ Retour</button>';
+    /* flèche du bouton Lecture : toutes les versions (le téléchargement a son propre bouton à côté) — reprise en cours, IPTV,
+       torrents (la conseillée marquée, chacune téléchargeable), Ma médiathèque */
+    const IC2 = '<svg class="pic" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z" fill="currentColor" stroke="none"/></svg>';
+    const tr = torOn ? torLast(it) : null, tp = tr ? LS.get(posK(torLastUrl(tr)), 0) : 0;
+    let h = tr ? `<button class="pi pi2" data-pmi="tlast">${IC2}<span class="tx"><b>${tp > 60 ? 'Reprendre à ' + fmtDur(tp) : 'Reprendre'}</b><small>Torrent déjà commencé · ${esc(torMo(tr.size))}</small></span>${qTag(tr.q)}</button>` : '';
+    if (jf) h += `<button class="pi pi2" data-pmi="jf">${IC2}<span class="tx"><b>Ma médiathèque</b><small>sur ce PC</small></span>${qTag(JF.lab)}</button>`;
+    const iv = it.tor ? [] : vs.slice().reverse();
+    if (iv.length) h += '<h5>Abonnement IPTV</h5>' + iv.map(x => `<button class="pi" data-pmi="iptv:${x.id}"><b>${esc(String(x.cat || 'Abonnement').replace(/[ᴬ-ᵡ⁰-⁹ᴴᴰᴿᴮʸᵁᴵᴼᴾ]+/g, '').trim().slice(0, 28) || 'Abonnement')}${x === pick && pos > 60 ? ' · reprise à ' + fmtDur(pos) : ''}</b>${qTag(vodLbl(x))}${hdrTag(x)}</button>`).join('');
+    if (torOn && VT.state === 'loading' && VT.it === it) h += '<h5>Torrent</h5><p class="hint" style="margin:6px 12px">Recherche des versions dans vos indexeurs…</p>';
+    const tor = bx ? [bx].concat(tl.filter(x => x !== bx)) : tl;
+    if (tor.length) h += '<h5>Torrent</h5>' + tor.map(x => `<span class="pirow"><button class="pi" data-pmi="tor:${tl.indexOf(x)}"><b>${esc(torMo(x.size))}${x === bx ? ' · conseillée' : ''}</b><small>${torSd(x)}</small>${qTag(torQ(x))}</button><button class="pq" data-pmq="${tl.indexOf(x)}" title="Télécharger cette version dans Ma médiathèque (qBittorrent)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button></span>`).join('');
+    if (!h) h = '<p class="hint" style="margin:6px 12px">Aucune version trouvée.</p>';
+    return h;
+  }
+  if (false) {
+    let h = '';
     const others = it.tor ? [] : vs.slice().reverse().filter(x => x !== pick);
     if (others.length) h += '<h5>IPTV</h5>' + others.map(x => `<button class="pi" data-pmi="iptv:${x.id}"><b>${esc(String(x.cat || 'Abonnement').replace(/[ᴬ-ᵡ⁰-⁹ᴴᴰᴿᴮʸᵁᴵᴼᴾ]+/g, '').trim().slice(0, 28) || 'Abonnement')}</b>${qTag(vodLbl(x))}${hdrTag(x)}</button>`).join('');
     const tor = tl.filter(x => x !== bx);
@@ -3233,7 +3272,7 @@ function pmPlace() {
   PM.el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
   PM.el.style.top = (r.bottom + 6 + hh > innerHeight - 8 ? Math.max(8, r.top - 6 - hh) : r.bottom + 6) + 'px';
 }
-function pmOpen() { pmClose(); PM.el = document.createElement('div'); PM.el.className = 'pmenu'; PM.el.innerHTML = pmHtml(); document.body.appendChild(PM.el); pmPlace(); }
+function pmOpen() { pmClose(); PM.sub = true; const it = V.open && V.open.it; if (it && vodSrc() === 'tor' && VT.it !== it) vodTorLoad(it); PM.el = document.createElement('div'); PM.el.className = 'pmenu'; PM.el.innerHTML = pmHtml(); document.body.appendChild(PM.el); pmPlace(); }
 function pmRefresh() { if (PM.el) { PM.el.innerHTML = pmHtml(); pmPlace(); } }
 document.addEventListener('click', e => {
   if (e.target.closest && e.target.closest('#vodDetail [data-pmenu]')) { e.stopPropagation(); PM.el ? pmClose() : pmOpen(); return; }
@@ -6799,8 +6838,8 @@ async function openVod(it) {
     const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get('pos.' + url, 0) : 0;
     if (it.jfx) { JF.link = it.jfx; JF.for = it; const ud = it.jfx.UserData || {}, jp = ud.PlaybackPositionTicks ? ud.PlaybackPositionTicks / 1e7 : 0;
       h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-jfplay><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${jp > 60 ? 'Reprendre à ' + fmtDur(jp) : 'Lecture'}</button><span class="hint" style="align-self:center">Dans Ma médiathèque</span></div>`; }
-    else if (it.tor) h += `<div class="row" style="margin-top:14px"><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Autres sources et versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC (qBittorrent)') : ''}</div>`;
-    else if (vodSrc() === 'tor') h += `<div class="row" style="margin-top:14px"><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Abonnement IPTV et autres versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span><button class="btn" data-vlc="${esc(url)}">VLC</button>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC (qBittorrent)') : ''}</div>`;
+    else if (it.tor) h += `<div class="row" style="margin-top:14px"><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Toutes les versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC, sans le regarder (qBittorrent, meilleure version de moins de 20 Go)') : ''}</div>`;
+    else if (vodSrc() === 'tor') h += `<div class="row" style="margin-top:14px"><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Toutes les versions (abonnement IPTV, torrent)"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span><button class="btn" data-vlc="${esc(url)}">VLC</button>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC, sans le regarder (qBittorrent, meilleure version de moins de 20 Go)') : ''}</div>`;
     else h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-pmenu><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${pos > 60 ? 'Reprendre à ' + fmtDur(pos) : 'Lecture'}<svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>${pos > 60 ? `<button class="btn" data-pm="${esc(url)}" data-zero>Depuis le début</button>` : ''}${listBtn}<button class="btn" data-vlc="${esc(url)}">VLC</button></div>`;
     if (!it.jfx) setTimeout(() => jfLink(it).catch(() => {}), 0);
   } else if (it.jfx) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; h += '<div id="vodJfS"><div class="spin" style="margin:16px 0"></div></div>'; setTimeout(() => jfSeriesFiche(it), 0); }
@@ -7036,7 +7075,7 @@ $('#vodDetail').addEventListener('click', e => {
 }, true);
 $('#vodDetail').addEventListener('click', e => {
   const md = e.target.closest('#vodDetail [data-mdl]');
-  if (md) { e.stopPropagation(); e.preventDefault(); if (md.classList.contains('full') || md.classList.contains('wait') || !V.open) return; md.classList.add('wait');
+  if (md) { e.stopPropagation(); e.preventDefault(); if (md.classList.contains('full') || md.classList.contains('wait') || md.classList.contains('busyq') || !V.open) return; md.classList.add('wait');   // déjà en cours : rien à faire
     movKeep(V.open.it).finally(() => setTimeout(() => { md.classList.remove('wait'); MVH.at = 0; movDli(); }, 1500)); return; }
   const fd = e.target.closest('#vodTorS [data-fepdl], #vodTorS [data-fssdl]');
   if (fd) { e.stopPropagation(); e.preventDefault(); if (fd.classList.contains('full') || fd.classList.contains('wait')) return; fd.classList.add('wait');
@@ -8649,7 +8688,7 @@ function scrollToSel() {
   // colonne des chaînes : la chaîne en cours placée vers le milieu quand elle serait trop près d'un bord (pas collée en bas)
   // (ouverture du lecteur depuis les pages) ; choisie dans la colonne elle-même : rien ne bouge
   if (document.body.classList.contains('homelist')) {
-    if (Date.now() - (S.sideClick || 0) < 1500) return;
+    if (Date.now() - (S.sideClick || 0) < 12000) return;   // (y compris les essais d'autres versions juste après)
     requestAnimationFrame(() => { const box = $('#homeList'), on = $('#homeList .chr.on'); if (!on || !box.clientHeight) return;
       const br = box.getBoundingClientRect(), r = on.getBoundingClientRect(), y = r.top - br.top;
       if (y < box.clientHeight * 0.12 || y + r.height > box.clientHeight * 0.78) box.scrollTop += y - (box.clientHeight - r.height) * 0.4; });
