@@ -2055,6 +2055,39 @@ setInterval(() => { const el = $('#heroNow'); if (!el || !S.current) return; con
 // Équipes françaises en coupe d'Europe, matchs de Victor Wembanyama (Spurs), équipes de France, vos équipes ; émissions suivies
 const FR_CLUBS = /\b(psg|paris(-| )?(sg|saint(-| )germain|fc|basketball)|marseille|lyon|monaco|lille|losc|lens|rennes|nice|strasbourg|nantes|brest|toulouse|stade toulousain|reims|montpellier|auxerre|angers|le havre|saint(-| )etienne|lorient|metz|la rochelle|bordeaux(-| )begles|ubb|racing 92|stade francais|clermont|toulon|castres|bayonne|pau|perpignan|vannes|asvel|villeurbanne)\b/;
 const EURO_CUP = /ligue des champions|champions league|ligue europa|europa league|conference|champions cup|challenge cup|euroligue|euroleague|eurocup|coupe d'europe/;
+/* Matchs de vos équipes vus dans l'abonnement seulement (chaînes « événement » ou NBA / League Pass, absentes du programme
+   des chaînes françaises) : chaîne dont le nom cite l'équipe (heure tirée de son programme, sinon de son nom), ou programme
+   d'une chaîne NBA / League Pass qui la cite. Cherché au plus toutes les 15 min. */
+async function subTeamEvents() {
+  const T = myTeams().filter(t => norm(t).trim()).map(t => [t, teamRe(t)]); if (!T.length) return [];
+  const hit = txt => { const n = norm(txt); return T.find(([, re]) => re.test(n)); };
+  const sportOf = txt => /nba|basket|league ?pass|wnba|euroleague/i.test(txt) ? 'Basket' : (SPORTS.find(([, re]) => re.test(txt)) || ['Football'])[0];
+  const out = [], now = Date.now(), named = [], nba = [];
+  // chaînes américaines de sport (ESPN, ABC, TNT, NBA TV, FanDuel Sports / Bally, NBC, Peacock, Prime…) : leur programme aussi
+  const US = /(^|[^a-z])(us|usa|united states|états-unis|etats-unis)([^a-z]|$)/i, USSP = /\b(espn\d?|abc|tnt|tru ?tv|nba ?tv|fanduel|bally|nbc|peacock|prime video|amazon|fox sports|fs1|cbs sports|sportsnet)\b/i;
+  for (const c of S.channels) { const n = (c.name || '') + ' ' + (c.group || ''); if (hit(c.name || '')) named.push(c); else if (/\b(nba|league ?pass)\b/i.test(n) || (USSP.test(c.name || '') && US.test(n))) nba.push(c); }
+  const fromName = nm => { const m = /(\d{1,2})[:h](\d{2})/.exec(nm); if (!m) return 0; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0);
+    const dm = /(\d{1,2})[/.](\d{1,2})(?![:h\d])/.exec(nm); if (dm) d.setMonth(+dm[2] - 1, +dm[1]); else if (d.getTime() < now - 4 * 3600e3) d.setDate(d.getDate() + 1); return d.getTime(); };
+  for (const c of named.slice(0, 30)) {
+    const l = await getEpg(c, 6).catch(() => null), p = (l || []).find(q => hit(q.title + ' ' + (q.desc || '')));
+    const st = p ? p.start : fromName(c.name); if (!st) continue;
+    out.push({ start: st, end: p ? p.end : st + 150 * 60e3, title: p && hit(p.title) ? p.title : niceName(c), desc: p ? p.desc || '' : '', sport: sportOf(c.name + ' ' + (c.group || '')), comp: '', tv: [{ label: niceName(c), list: [c] }] });
+  }
+  // une seule version par chaîne (nom propre), 40 chaînes au plus
+  const one = new Map(); nba.forEach(c => { const k = niceName(c); if (!one.has(k)) one.set(k, c); });
+  for (const c of [...one.values()].slice(0, 40)) for (const p of (await getEpg(c, 30).catch(() => null)) || []) {
+    if (p.end <= now || !hit(p.title + ' ' + (p.desc || ''))) continue;
+    const sp = /nba|basket/i.test(p.title + ' ' + (p.desc || '') + ' ' + c.name) ? 'Basket' : sportOf(p.title + ' ' + (p.desc || ''));
+    // titre générique (« NBA Basketball ») : le match tiré du résumé (« San Antonio Spurs at Los Angeles Lakers »)
+    const ttl = hit(p.title) ? p.title : (String(p.desc || '').split(/[.\n]/).find(x => hit(x)) || p.title).trim().slice(0, 80);
+    out.push({ start: p.start, end: p.end, title: ttl, desc: p.desc || '', sport: sp, comp: sp === 'Basket' ? 'NBA' : '', tv: [{ label: niceName(c), list: [c] }] });
+  }
+  // même match sur plusieurs chaînes : un seul, avec toutes ses chaînes
+  const m = [];
+  out.sort((a, b) => a.start - b.start).forEach(e => { const t = hit(e.title + ' ' + e.desc), o = m.find(x => Math.abs(x.start - e.start) < 30 * 60e3 && hit(x.title + ' ' + x.desc) === t);
+    if (o) e.tv.forEach(v => { if (!o.tv.some(w => w.label === v.label)) o.tv.push(v); }); else m.push(e); });
+  return m;
+}
 const mustShows = () => { const l = LS.get('pref.musts', null); return Array.isArray(l) ? l : ['Quotidien']; };
 // from / to : par défaut aujourd'hui, jusqu'à 3 h du matin ; « Cette semaine » : les 7 jours suivants
 function mustToday(fams, from, to, max) {
@@ -2062,7 +2095,9 @@ function mustToday(fams, from, to, max) {
   const out = [], seen = new Set(), add = (e) => { const k = norm(e.title).replace(/ø/g, 'o').replace(/[^a-z0-9]+/g, '') + '|' + Math.round(e.start / 9e5); if (!seen.has(k)) { seen.add(k); out.push(e); } };
   if (!AGENDA.events && S.pl && !AGENDA._ld) { AGENDA._ld = 1; loadAgenda().then(() => { AGENDA._ld = 0; const b = document.body.classList; if (b.contains('homeview') && !b.contains('vod') && !b.contains('agenda')) renderHome(); }).catch(() => { AGENDA._ld = 0; }); }
   const teams = myTeams().map(teamRe);
-  (AGENDA.events || []).forEach(e => {
+  if (teams.length && S.pl && (!S.subEv || Date.now() - S.subEv.at > 15 * 60e3) && !S.subEvLd) { S.subEvLd = 1;
+    subTeamEvents().then(l => { S.subEv = { at: Date.now(), l }; S.subEvLd = 0; const b = document.body.classList; if (l.length && b.contains('homeview') && !b.contains('vod') && !b.contains('agenda')) renderHome(); }).catch(() => { S.subEvLd = 0; }); }
+  (AGENDA.events || []).concat(S.subEv ? S.subEv.l : []).forEach(e => {
     if (e.end <= from || (from !== now && e.start < from) || e.start >= end.getTime() || !e.tv || !e.tv.length) return;
     const t = norm(e.title + ' ' + (e.comp || '')), sp = e.sport || '';
     // seulement football, basket et tennis ; le rugby pour l'équipe de France
