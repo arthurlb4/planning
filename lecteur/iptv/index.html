@@ -1591,6 +1591,18 @@ function koNote(c) {
   try { localStorage.setItem('iptv.dev.vres', JSON.stringify(Object.fromEntries(VRES))); } catch (e) {}
   S.channels.forEach(x => { if (x.url === c.url) x._ci = null; }); S._varCh = null; S.home = null; vrPush();
 }
+// image reçue : la version n'est plus « ne démarre pas », grisé retiré tout de suite (panneau, accueil)
+function koClear(c) {
+  if (!c || c.vod) return; S._played = c.url;
+  const o = vrOf(c.url); if (!o.ko) return;
+  const n = Object.assign({}, o, { t: Date.now() }); delete n.ko; VRES.set(c.url, n);
+  try { localStorage.setItem('iptv.dev.vres', JSON.stringify(Object.fromEntries(VRES))); } catch (e) {}
+  S.channels.forEach(x => { if (x.url === c.url) x._ci = null; }); S._varCh = null; S.home = null; vrPush();
+  const b = document.body.classList;
+  if (b.contains('homelist')) renderHomeList(false);
+  if (b.contains('homeview') && !b.contains('vod') && !b.contains('agenda')) renderHome();
+  if (!b.contains('homelist') && typeof renderRows === 'function') renderRows(true);
+}
 const koC = c => c && chInfo(c).ko ? ' ko' : '', koL = l => l && l.length && l.every(c => chInfo(c).ko) ? ' ko' : '';
 function vrPush() {
   clearTimeout(vrPush.t); vrPush.t = setTimeout(() => {
@@ -3783,7 +3795,7 @@ async function play(c, alts) {
 }
 video.addEventListener('playing', () => attempt && attempt.ok());
 // Mesure de la vraie résolution : la plus haute vue sur la chaîne (et, en HLS, la meilleure version proposée par le flux)
-video.addEventListener('playing', () => { if (S.current) S._played = S.current.url; });
+video.addEventListener('playing', () => { if (S.current) koClear(S.current); });
 ['resize', 'playing'].forEach(ev => video.addEventListener(ev, () => { const c = S.current; if (c && !c.vod && video.videoHeight) setTimeout(() => { if (S.current === c && video.videoHeight) vresNote(c, video.videoHeight, { l: video.videoHeight }); }, 4000); }));
 // Films : vraie résolution de la version lue, retenue (écarte ensuite les films sous 1080p)
 ['resize', 'playing'].forEach(ev => video.addEventListener(ev, () => { const c = S.current; if (c && c.vod && c.it && c.it.kind === 'movie' && video.videoHeight) setTimeout(() => { const fc = S.current === c && video.videoHeight && filmCur(c); if (fc) vodResSet(fc.id, video.videoHeight); }, 4000); }));
@@ -6998,7 +7010,7 @@ if (window.desktop && window.desktop.mpv) {
     if (S.engine !== 'mpv') return;
     const h0 = S.mpvSt.h; Object.assign(S.mpvSt, st);
     const c = S.current; if (!c) return;
-    if (st.pos > 0) S._played = c.url;
+    if (st.pos > 0 && S._played !== c.url) koClear(c);
     if (!c.vod && st.h >= 200 && (st.h !== h0 || !mpvResT)) { clearTimeout(mpvResT); mpvResT = setTimeout(() => { if (S.current === c && S.engine === 'mpv' && S.mpvSt.h >= 200) vresNote(c, S.mpvSt.h, { l: S.mpvSt.h }); }, 4000); }   // vraie résolution lue par mpv
     if (st.back) { mpvBack(); return; }
     if (st.reveal) { clearTimeout(natVeil.t); document.body.classList.remove('veil'); return; }
