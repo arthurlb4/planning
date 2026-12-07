@@ -9,6 +9,29 @@
 import gzip, io, json, re, sys, time, unicodedata
 import xml.etree.ElementTree as ET
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
+PARIS = ZoneInfo('Europe/Paris')
+def day(t):  # jour (heure de Paris) d'un début d'émission en secondes
+    return datetime.fromtimestamp(t, PARIS).strftime('%Y%m%d')
+
+# Jours recopiés : la source remplit parfois un jour qui lui manque avec la grille d'un autre (ex. Canal+ : le GP d'Abu Dhabi et
+# Tottenham–Arsenal du dimanche annoncés aussi le lundi, aux mêmes heures). Repérés quand au moins 80 % des émissions du jour
+# (heure, titre, sous-titre, résumé identiques) figurent déjà un jour d'avant, dont au moins 3 films ou sports avec résumé
+# (ils ne repassent pas à la même heure le lendemain ; les chaînes à grille répétitive, info, musique, ne sont pas touchées).
+# Ces jours sont retirés : plus de programme affiché plutôt qu'un faux.
+EVT = re.compile(r'film|metrage|western|comedie|drame|suspense|policier|sport|foot|rugby|tennis|basket|automobil|formule|cyclisme|handball')
+def copied_days(sigs):
+    bad = set()
+    for cid, dd in sigs.items():
+        ks = sorted(dd)
+        for i, d in enumerate(ks):
+            cur = dd[d]
+            if len(cur) < 6: continue
+            for j in range(i):
+                prev = {x for x, _ in dd[ks[j]]}; m = [(x, e) for x, e in cur if x in prev]
+                if len(m) / len(cur) >= 0.8 and sum(1 for x, e in m if e and x[3]) >= 3: bad.add((cid, d)); break
+    return bad
 
 def key(s):
     s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower().replace('+', ' plus ')
@@ -61,7 +84,7 @@ def main():
     raw = open(sys.argv[1], 'rb').read()
     now = int(time.time())
     lo, hi = now - 2 * 3600, now + 30 * 3600
-    names, ch, wide = {}, {}, {}
+    names, ch, wide, sigs = {}, {}, {}, {}
     for _, el in ET.iterparse(io.BytesIO(gzip.decompress(raw)), events=('end',)):
         if el.tag == 'channel':
             names[el.get('id')] = (el.findtext('display-name') or '').strip(); el.clear(); continue
@@ -70,6 +93,9 @@ def main():
         try: start, end = ts(el.get('start')), ts(el.get('stop'))
         except Exception: el.clear(); continue
         title = (el.findtext('title') or '').strip()
+        cats = [c.text for c in el.findall('category')]
+        sigs.setdefault(cid, {}).setdefault(day(start), []).append(((datetime.fromtimestamp(start, PARIS).strftime('%H%M'), title, (el.findtext('sub-title') or '').strip(), (el.findtext('desc') or '').strip()[:120]),
+            bool(EVT.search(unicodedata.normalize('NFKD', ' '.join(c or '' for c in cats)).encode('ascii', 'ignore').decode().lower()))))
         if end < lo or start > hi:                   # hors de la fenêtre : seulement pour les images en largeur
             src = icon(el); r = wide_rank(src)
             if r is not None and title:
@@ -78,7 +104,7 @@ def main():
             el.clear(); continue
         sub = (el.findtext('sub-title') or '').strip()
         desc = re.sub(r'\s+', ' ', (el.findtext('desc') or '').strip())
-        img, th = icon(el), theme([c.text for c in el.findall('category')])
+        img, th = icon(el), theme(cats)
         el.clear()
         if not title: continue
         if len(desc) > 300: desc = desc[:297].rsplit(' ', 1)[0] + '…'
@@ -87,6 +113,11 @@ def main():
             for k2 in ((cid, tkey(title)), ('*', tkey(title))):
                 if k2 not in wide or r < wide[k2][0]: wide[k2] = (r, img)
         ch.setdefault(cid, []).append([start, end, title, sub, desc, img, th])
+    bad = copied_days(sigs); drop = 0
+    for cid in list(ch):
+        n0 = len(ch[cid]); ch[cid] = [p for p in ch[cid] if (cid, day(p[0])) not in bad]; drop += n0 - len(ch[cid])
+        if not ch[cid]: del ch[cid]
+    print('jours recopiés écartés :', len(bad), '(' + str(drop) + ' émissions dans la fenêtre) —', ', '.join(sorted(c + ' ' + d for c, d in bad if not c.startswith('Eurosport360'))[:40]), file=sys.stderr)
     swapped = 0
     for cid, l in ch.items():
         l.sort(key=lambda p: p[0])
