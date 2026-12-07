@@ -656,6 +656,8 @@ module.exports = function handleTorrent(req, res, u) {
     if (!x) return json({ where: '' });
     json({ where: 'qbt', p: x.progress || 0, dl: x.dlspeed || 0, eta: x.eta >= 8640000 ? -1 : x.eta, size: x.size || 0, state: x.state || '', peers: x.num_seeds || 0 });
   })().catch(e => json({ error: e.message }, 500)); return true; }
+  // films arrivés récemment d'après Radarr (voir ranger.js), même téléchargés sans l'appli
+  if (u.pathname === '/torrent/arrfilms') { RG.recentMovies().then(l => json(l || []), e => json({ error: e.message }, 502)); return true; }
   if (u.pathname === '/torrent/ping') { json({ ok: true }); return true; }   // réveil du module (surveillance, rangement)
   // rangement tout de suite (Paramètres) : compte rendu par torrent
   if (u.pathname === '/torrent/ranger') { RG.rangeAll().then(r => json({ ok: true, r }), e => json({ error: e.message }, 502)); return true; }

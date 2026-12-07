@@ -167,7 +167,18 @@ async function autorunSetup(nodeExe, script) {
   await qbt('/api/v2/app/setPreferences', { method: 'POST', body: new URLSearchParams({ json: JSON.stringify({ autorun_enabled: true, autorun_program: want }) }) });
   return 'mis en place';
 }
-module.exports = { hintSave, rangeAll, autorunSetup, log };
+/* Films reçus ces 30 derniers jours d'après Radarr (téléchargements en cours dans sa file, ou arrivés dans la médiathèque),
+   quelle que soit leur origine (qBittorrent à la main, Radarr…) : leur fiche TMDB, pour Ma liste dans l'appli */
+async function recentMovies() {
+  const c = arrConf('Radarr', 7878); if (!c) return null;
+  const since = Date.now() - 30 * 864e5, out = new Map();
+  const q = await arr(c, '/queue?pageSize=200&includeMovie=true').catch(() => null);
+  ((q && q.records) || []).forEach(r => { const m = r.movie; if (m && m.tmdbId) out.set(m.tmdbId, { tmdb: m.tmdbId, t: m.title || '', y: m.year || 0, at: Date.now(), dl: 1 }); });
+  const l = await arr(c, '/movie').catch(() => null);
+  (Array.isArray(l) ? l : []).forEach(m => { const at = Date.parse((m.movieFile && m.movieFile.dateAdded) || ''); if (m.tmdbId && at > since && !out.has(m.tmdbId)) out.set(m.tmdbId, { tmdb: m.tmdbId, t: m.title || '', y: m.year || 0, at }); });
+  return [...out.values()];
+}
+module.exports = { hintSave, rangeAll, autorunSetup, log, recentMovies };
 
 // appel par qBittorrent : node ranger.js <empreinte>
 if (require.main === module) {
