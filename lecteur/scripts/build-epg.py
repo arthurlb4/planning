@@ -87,7 +87,7 @@ def filler(l):
     for p in l: k = tkey(p[2]); span[k] = span.get(k, 0) + p[1] - p[0]; n[k] = n.get(k, 0) + 1
     if not span: return False
     k = max(span, key=span.get)
-    return span[k] * 2 >= sum(span.values()) and span[k] / n[k] >= 3 * 3600
+    return span[k] * 2 >= sum(span.values()) and span[k] / n[k] >= 3 * 3600 and next(p[2] for p in l if tkey(p[2]) == k)
 
 def ts(v):
     return int(datetime.strptime(v, '%Y%m%d%H%M%S %z').timestamp())
@@ -143,7 +143,8 @@ def main():
             l2 = [p for p in l2 if p[1] >= lo and p[0] <= hi]
             if len(l2) < 3: continue
             old = ch.get(cid, [])
-            if filler(l2): skip.append(cid + ' (bouche-trou)'); continue
+            f2 = filler(l2)
+            if f2: skip.append(cid + ' (bouche-trou « ' + f2 + ' »)'); continue
             # chaîne reconnue par son nom (source « check ») : gardée seulement si assez d'émissions communes avec XML TV Fr
             if check and len(old) >= 6 and not filler(old):
                 common = sum(1 for p in l2 if any(abs(q[0] - p[0]) <= 1200 and tkey(q[2]) == tkey(p[2]) for q in old))
