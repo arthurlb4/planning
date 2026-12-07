@@ -2033,10 +2033,22 @@ function mustToday(fams) {
     if (what) add({ start: e.start, end: e.end, live: e.start <= now, title: e.title, desc: e.desc || '', what, ch: e.tv[0].label, list: e.tv[0].list });
   });
   const G = GUIDE.data, shows = mustShows().map(x => norm(x)).filter(Boolean);
-  if (G && shows.length) fams.forEach(f => f.subs.forEach(x => (guideList(x.list[0], G) || []).forEach(p => {
-    if (p.start >= end.getTime()) return; const n = norm(p.title);
-    if (shows.some(sh => n === sh || n.startsWith(sh + ' ') || n.startsWith(sh + ':'))) add({ start: p.start, end: p.end, live: p.start <= now, title: p.title, desc: p.desc || '', what: 'Émission suivie', ch: x.label, list: x.list });
-  })));
+  /* émission découpée en parties (« Quotidien, première partie », « Quotidien », « Quotidien, 3e partie »…) : un seul bloc, du
+     début de la première partie à la fin de la dernière (parties qui se suivent à 20 min près, pub ou courte émission entre deux) */
+  const raw = (MS => s => MS.find(sh => s === sh || (s.startsWith(sh) && /^[^a-z0-9]/.test(s.slice(sh.length)))))(mustShows().map(x => [norm(x), x]).filter(x => x[0]).map(x => x[0]));
+  const nice = new Map(mustShows().map(x => [norm(x), x]));
+  if (G && shows.length) fams.forEach(f => f.subs.forEach(x => {
+    const id = !epgOff(x.list[0]) && guideId(x.list[0], G), l = id && G.ch[id]; if (!l) return;
+    let cur = null; const flush = () => { if (cur && cur.end > now) add({ start: cur.start, end: cur.end, live: cur.start <= now, title: cur.n > 1 ? nice.get(cur.sh) || cur.title : cur.title, desc: cur.desc, what: 'Émission suivie', ch: x.label, list: x.list }); cur = null; };
+    l.forEach(q => {
+      const st = q[0] * 1000, en = q[1] * 1000; if (en <= now - 6 * 3600e3 || st >= end.getTime()) return;
+      const sh = raw(norm(q[2]));
+      if (!sh) { if (cur && st - cur.end > 20 * 60e3) flush(); return; }
+      if (cur && cur.sh === sh && st - cur.end <= 20 * 60e3) { cur.end = en; cur.n++; if (!cur.desc && q[3]) cur.desc = q[3]; return; }
+      flush(); cur = { sh, start: st, end: en, n: 1, title: q[2], desc: [q[3], q[4]].filter(Boolean).join(' — ') };
+    });
+    flush();
+  }));
   return out.sort((a, b) => b.live - a.live || a.start - b.start).slice(0, 8);
 }
 /* Émissions suivies (« À ne pas manquer ») : recherche dans le guide des programmes des chaînes de vos listes, propositions pendant
