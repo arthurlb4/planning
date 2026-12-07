@@ -22,7 +22,8 @@ static class Updater
     public static event Action<JsonObject>? Changed;
 
     // numéro montré : celui de l'appli Windows (le 4e, numéro de construction, reste caché)
-    static string Short(string v) => string.Join(".", v.Split('.').Take(3));
+    // numéro complet, avec celui de la construction (sans lui, toutes les versions d'un même x.y.z s'affichaient pareil)
+    static string Short(string v) => string.Join(".", v.Split('.').Take(4));
     static Version Current => Version.TryParse(Application.ProductVersion.Split('+')[0], out var v) ? v : new Version(0, 0);
     static void Set(JsonObject st) { State = st; try { Changed?.Invoke(st); } catch { } }
 
