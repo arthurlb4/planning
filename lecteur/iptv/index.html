@@ -3457,7 +3457,7 @@ function qtBox(txt, n, total) {
   b.querySelector('button').onclick = () => { QT.stop = true; };
 }
 async function qtOne(c) {
-  QT.ko = null; c._mq = 0;
+  QT.ko = null; c._mq = 0; QT.cur = c;
   play(c, []); video.muted = true;
   const t0 = Date.now();
   while (Date.now() - t0 < 10000) {                    // attente du démarrage (10 s : au-delà, la version est trop lente de toute façon)
@@ -3474,15 +3474,16 @@ async function qtOne(c) {
 }
 async function qtRun(list, label, back) {
   if (QT.on || !list.length) return;
-  QT.on = true; QT.stop = false;
-  const wasMuted = video.muted;
+  QT.on = true; QT.stop = false; QT.user = false;
+  const wasMuted = QT.wm = video.muted;
   try {
     for (let i = 0; i < list.length && !QT.stop; i++) { qtBox((label(list[i]) || list[i].name) + ' · ' + (i + 1) + ' / ' + list.length + ' · environ ' + Math.ceil((list.length - i) * 6 / 60) + ' min', i, list.length); await qtOne(list[i]); }
   } finally {
-    QT.on = false; video.muted = wasMuted; const b = $('#qtBox'); if (b) b.remove();
+    QT.on = false; if (!QT.user) video.muted = wasMuted; const b = $('#qtBox'); if (b) b.remove();
     S.home = null; S._varCh = null; S.channels.forEach(x => { x._ci = null; });
-    toast(QT.stop ? 'Test arrêté' : 'Test terminé : les meilleures versions passent en premier');
-    back();
+    QT.cur = null;
+    if (QT.user) toast('Test arrêté : vous avez choisi une chaîne');   // la chaîne choisie reste à l'écran, avec le son
+    else { toast(QT.stop ? 'Test arrêté' : 'Test terminé : les meilleures versions passent en premier'); back(); }
   }
 }
 // Chaîne en cours : toutes ses versions, puis la meilleure
@@ -3667,6 +3668,7 @@ function convFail(c, t) {
 }
 async function play(c, alts) {
   if (!c) return;
+  if (QT.on && c !== QT.cur) { QT.stop = true; QT.user = true; QT.on = false; video.muted = !!QT.wm; }   // chaîne choisie pendant le test des qualités : test arrêté net, rien de noté
   S._played = '';
   // Film lancé depuis Films & séries : on retient l'endroit (onglet, recherche, défilement, fiche ouverte) pour y revenir
   if (c.vod) { const fromVod = document.body.classList.contains('homeview') && document.body.classList.contains('vod'), fiche = $('#vodModal').classList.contains('open') || !!(V.open && c.it && V.open.it === c.it);
