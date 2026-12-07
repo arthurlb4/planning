@@ -3449,12 +3449,19 @@ function variantsOf(c) {
 const qLabel = c => { const k = chInfo(c); return QLBL[k.q] + (k.hevc ? ' HEVC' : ''); };
 /* Test des qualités : chaque version lue sans le son quelques secondes (une seule lecture à la fois, comme le veut
    l'abonnement), mesurée, puis retour à la meilleure. Pour une chaîne, ou pour toutes les chaînes de l'accueil. */
-const QT = { on: false, stop: false, ko: null };
+const QT = { on: false, run: false, paused: false, stop: false, ko: null };
 function qtBox(txt, n, total) {
   let b = $('#qtBox');
   if (!b) { b = document.createElement('div'); b.id = 'qtBox'; document.body.appendChild(b); }
-  b.innerHTML = `<div><b>Test des qualités</b><span>${esc(txt)}</span><i style="width:${total ? Math.round(n / total * 100) : 0}%"></i></div><button class="btn">Arrêter</button>`;
-  b.querySelector('button').onclick = () => { QT.stop = true; };
+  b.innerHTML = `<div><b>Test des qualités${QT.paused ? ' · en pause' : ''}</b><span>${esc(txt)}</span><i style="width:${total ? Math.round(n / total * 100) : 0}%"></i></div>${QT.paused ? '<button class="btn primary" data-qtgo>Reprendre</button>' : ''}<button class="btn" data-qtstop>Arrêter</button>`;
+  b.querySelector('[data-qtstop]').onclick = () => { QT.stop = true; };
+  const g = b.querySelector('[data-qtgo]'); if (g) g.onclick = () => { QT.paused = false; QT.on = true; QT.wm = video.muted; };
+}
+// une chaîne choisie pendant le test : le test se met en pause (un seul lecteur, une seule lecture à la fois chez le fournisseur) ;
+// « Reprendre » le relance sur la version interrompue, seul « Arrêter » l'annule
+function qtPause() {
+  QT.paused = true; QT.on = false; video.muted = !!QT.wm;
+  qtBox('Vous regardez une chaîne : reprenez le test quand vous voulez', QT.i || 0, QT.n || 0);
 }
 async function qtOne(c) {
   QT.ko = null; c._mq = 0; QT.cur = c;
@@ -3462,28 +3469,35 @@ async function qtOne(c) {
   const t0 = Date.now();
   while (Date.now() - t0 < 10000) {                    // attente du démarrage (10 s : au-delà, la version est trop lente de toute façon)
     await new Promise(r => setTimeout(r, 400));
-    if (QT.stop || QT.ko === c) break;
+    if (QT.stop || QT.paused || QT.ko === c) break;
     if (S.current === c && S.engine && !video.paused && video.videoHeight) break;
   }
-  if (QT.stop) return;
+  if (QT.stop || QT.paused) return false;              // interrompue : rien de noté
   if (QT.ko === c || !(S.current === c && video.videoHeight)) {    // ne marche pas : notée, classée en dernier
-    koNote(c); if (document.body.classList.contains('homelist')) renderHomeList(false); return;   // grisée, synchronisée
+    koNote(c); if (document.body.classList.contains('homelist')) renderHomeList(false); return true;   // grisée, synchronisée
   }
   const o = vrOf(c.url); if (o.ko) { delete o.ko; VRES.set(c.url, o); }
-  for (let i = 0; i < 8 && !QT.stop; i++) await new Promise(r => setTimeout(r, 500));   // mesures (résolution, images/s, son) : 4 s suffisent
+  for (let i = 0; i < 8 && !QT.stop && !QT.paused; i++) await new Promise(r => setTimeout(r, 500));   // mesures (résolution, images/s, son) : 4 s suffisent
+  return !QT.paused;
 }
 async function qtRun(list, label, back) {
-  if (QT.on || !list.length) return;
-  QT.on = true; QT.stop = false; QT.user = false;
+  if (QT.run || !list.length) return;
+  QT.run = QT.on = true; QT.stop = QT.paused = false; QT.n = list.length;
   const wasMuted = QT.wm = video.muted;
   try {
-    for (let i = 0; i < list.length && !QT.stop; i++) { qtBox((label(list[i]) || list[i].name) + ' · ' + (i + 1) + ' / ' + list.length + ' · environ ' + Math.ceil((list.length - i) * 6 / 60) + ' min', i, list.length); await qtOne(list[i]); }
+    for (let i = 0; i < list.length && !QT.stop; i++) {
+      QT.i = i;
+      while (QT.paused && !QT.stop) await new Promise(r => setTimeout(r, 400));   // en pause : on attend « Reprendre » ou « Arrêter »
+      if (QT.stop) break;
+      qtBox((label(list[i]) || list[i].name) + ' · ' + (i + 1) + ' / ' + list.length + ' · environ ' + Math.ceil((list.length - i) * 6 / 60) + ' min', i, list.length);
+      if (!(await qtOne(list[i])) && QT.paused) i--;   // interrompue par une chaîne choisie : refaite à la reprise
+    }
   } finally {
-    QT.on = false; if (!QT.user) video.muted = wasMuted; const b = $('#qtBox'); if (b) b.remove();
+    const wasPaused = QT.paused;
+    QT.run = QT.on = QT.paused = false; QT.cur = null; if (!wasPaused) video.muted = wasMuted; const b = $('#qtBox'); if (b) b.remove();
     S.home = null; S._varCh = null; S.channels.forEach(x => { x._ci = null; });
-    QT.cur = null;
-    if (QT.user) toast('Test arrêté : vous avez choisi une chaîne');   // la chaîne choisie reste à l'écran, avec le son
-    else { toast(QT.stop ? 'Test arrêté' : 'Test terminé : les meilleures versions passent en premier'); back(); }
+    toast(QT.stop ? 'Test arrêté' : 'Test terminé : les meilleures versions passent en premier');
+    if (!wasPaused) back();                            // arrêté pendant la pause : la chaîne que vous regardez reste
   }
 }
 // Chaîne en cours : toutes ses versions, puis la meilleure
@@ -3668,7 +3682,7 @@ function convFail(c, t) {
 }
 async function play(c, alts) {
   if (!c) return;
-  if (QT.on && c !== QT.cur) { QT.stop = true; QT.user = true; QT.on = false; video.muted = !!QT.wm; }   // chaîne choisie pendant le test des qualités : test arrêté net, rien de noté
+  if (QT.on && c !== QT.cur) qtPause();   // chaîne choisie pendant le test des qualités : test en pause, rien de noté
   S._played = '';
   // Film lancé depuis Films & séries : on retient l'endroit (onglet, recherche, défilement, fiche ouverte) pour y revenir
   if (c.vod) { const fromVod = document.body.classList.contains('homeview') && document.body.classList.contains('vod'), fiche = $('#vodModal').classList.contains('open') || !!(V.open && c.it && V.open.it === c.it);
