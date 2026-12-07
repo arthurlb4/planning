@@ -837,7 +837,7 @@ body.vtools #prevBtn,body.vtools #nextBtn,body.vtools #soloBtn,body.vtools #solo
 #vbPlay .ipa{display:none}#vbPlay.on .ip{display:none}#vbPlay.on .ipa{display:block}
 /* style arrondi : lecture en triangle aux angles bien ronds (trait épais), pause en deux barres fines arrondies */
 #vbPlay .ip,#vodTrailer .trplay .ip{stroke-width:3.4;stroke-linejoin:round}#vbPlay .ipa,#vodTrailer .trplay .ipa{stroke:none}
-#vbMute .imu{display:none}#vbMute.off .iv{display:none}#vbMute.off .imu{display:block}#vbMute svg{stroke-width:1.6}#vbMute .spk{stroke:none}
+#vbMute .imu,#miniMute .imu{display:none}#vbMute.off .iv,#miniMute.off .iv{display:none}#vbMute.off .imu,#miniMute.off .imu{display:block}#miniMute .spk{stroke:none;fill:currentColor}#miniMute.off{background:rgba(229,50,45,.85)}#vbMute svg{stroke-width:1.6}#vbMute .spk{stroke:none}
 #vbFull .ifx{display:none}body.solo:not(.solowin) #vbFull .ifs{display:none}body.solo:not(.solowin) #vbFull .ifx{display:block}
 /* pleine fenêtre (appli) : la barre du haut du lecteur sert à déplacer la fenêtre (double-clic : agrandir) */
 html.natifapp body.solowin #now{-webkit-app-region:drag}html.natifapp body.solowin #now button,html.natifapp body.solowin #now a,html.natifapp body.solowin #now input{-webkit-app-region:no-drag}
@@ -1181,6 +1181,7 @@ html.verre #builtinBox{border-color:rgba(255,255,255,.16)!important;border-radiu
       <div id="miniSize" title="Glisser pour agrandir ou réduire"></div>
       <div id="miniBar">
         <span id="miniName"></span>
+        <button class="btn icon" id="miniMute" title="Couper le son"><svg viewBox="0 0 24 24"><path class="spk" d="M4 10.2v3.6c0 .6.4 1 1 1h2.6l4 3.4c.6.5 1.4.1 1.4-.7V6.5c0-.8-.8-1.2-1.4-.7l-4 3.4H5c-.6 0-1 .4-1 1z"/><path class="iv" d="M16.3 9.2a4 4 0 0 1 0 5.6M18.8 6.8a7.4 7.4 0 0 1 0 10.4" fill="none"/><path class="imu" d="M16.5 9.5l5 5M21.5 9.5l-5 5" fill="none"/></svg></button>
         <button class="btn icon" id="miniOpen" title="Agrandir"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
         <button class="btn icon" id="miniClose" title="Arrêter"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
@@ -1935,7 +1936,9 @@ function setHomeView(on, mini, page) {
   if (!on || page === 'vod') document.body.classList.remove('tvswitch');
   const agWas = document.body.classList.contains('homeview') && document.body.classList.contains('agenda') ? 'agenda' : '';
   { const B = document.body.classList, was = B.contains('homeview') ? (B.contains('vod') ? 'vod' : B.contains('agenda') ? 'agenda' : 'home') : '', now = on ? (page || 'home') : '';
-    if (now && now !== was && !B.contains('tvswitch')) S.arrive = Date.now(); }   // arrivée sur une page : rangées en cascade
+    if (now && now !== was && !B.contains('tvswitch')) S.arrive = Date.now(); }
+  // départ de Films & séries pendant une recherche : résultats gardés tels quels (catalogue, TMDB, indexeurs) pour le retour
+  { const B = document.body.classList; if (B.contains('homeview') && B.contains('vod') && page !== 'vod' && V.q && $('#vodInner .vgrid')) VQ.search = { q: V.q, h: $('#vodInner').innerHTML, shown: V.shown.slice(), pl: S.pl, top: $('#vod').scrollTop }; }   // arrivée sur une page : rangées en cascade
   if (typeof hovClose === 'function') hovClose(true);
   if (on) S.lastPage = page || '';                        // page à retrouver avec Échap depuis le lecteur
   document.body.classList.toggle('homeview', !!on);
@@ -1947,6 +1950,10 @@ function setHomeView(on, mini, page) {
     stopAll();
   }
   // Mini lecteur (chaînes) : automatique quand une lecture continue derrière une page ; contrôles du navigateur retirés en petit
+  // Films & séries : pas de mini lecteur (la chaîne s'arrête) ; de retour sur l'accueil TV, elle reprend dans le cadre du haut
+  if (on && page === 'vod' && S.current && !S.current.vod && document.body.classList.contains('playing')) { S.heroBack = [S.current].concat(S.alts || []); stopAll(); }
+  if (on && !page && S.heroBack && !document.body.classList.contains('playing')) { const l = S.heroBack; S.heroBack = null; setTimeout(() => { if (document.body.classList.contains('homeview') && !document.body.classList.contains('vod') && !document.body.classList.contains('agenda') && !document.body.classList.contains('playing')) heroPlay(l); }, 0); }
+  if (!on && S.autoMuted) { S.autoMuted = false; if (video.muted) { video.muted = false; mpvVol(); } }   // grand lecteur : le son revient
   const mn = !!(on && S.current && document.body.classList.contains('playing'));
   document.body.classList.toggle('mini', mn);
   if (!mn) document.body.classList.remove('herodock'); setTimeout(heroSync, 0);
@@ -2094,7 +2101,7 @@ function heroPlay(list) {
 function heroAuto() {
   const B = document.body.classList;
   if (B.contains('playing') || !S.pl || !B.contains('homeview') || B.contains('vod') || B.contains('agenda') || LS.get('pref.heroAuto', true) === false) return;
-  tvLast(homeIndex()); if (S.lastList && S.lastList.length) heroPlay(S.lastList);
+  tvLast(homeIndex()); if (S.lastList && S.lastList.length) { if (!video.muted) { video.muted = true; S.autoMuted = true; } heroPlay(S.lastList); muteMark(); }   // à l'ouverture : sans le son (bouton du mini lecteur), rendu en agrandissant
 }
 function heroSync() {
   const B = document.body.classList, slot = $('#heroSlot'), pl = $('#player');
@@ -5898,7 +5905,12 @@ async function renderVod() {
   const q = norm(V.q).trim();
   if (q) {
     // Titres (tolérant aux fautes de frappe), puis via TMDB : acteurs, titres originaux ou étrangers, genres
+    /* classement : titre identique, puis qui commence par la recherche, puis dont un mot commence par chaque mot cherché,
+       puis qui la contient ; à égalité, les mieux notés et les plus récents ; enfin les titres proches (fautes de frappe) */
     const w = q.split(/\s+/).filter(Boolean), exact = all.filter(i => w.every(x => norm(i.name).includes(x)));
+    const rk = i => { const n = norm(i.name).replace(/\s*\(\d{4}\)\s*$/, '').trim(), ws = n.split(/[^a-z0-9]+/);
+      return n === q ? 0 : n.startsWith(q) ? 1 : w.every(x => ws.some(y => y.startsWith(x))) ? 2 : 3; };
+    exact.sort((a, b) => rk(a) - rk(b) || (+b.rating || 0) - (+a.rating || 0) || (b.year || 0) - (a.year || 0));
     const res = exact.concat(all.filter(i => !exact.includes(i) && fuzzyHit(i.name, w))).slice(0, 120);
     // (plus de chaînes ni de matchs ici : la recherche de Films & séries ne montre que des films et des séries)
     const X = V.x = { ch: [], ev: [], vod: [] };
@@ -6133,6 +6145,8 @@ function vodPost(box) {
 /* Clic sur Accueil, Films ou Séries : la page déjà calculée pour cet onglet s'affiche tout de suite (avant : attente de toutes
    les sources, TMDB, Netflix, SensCritique, Jellyfin… à chaque clic), puis elle est recalculée derrière */
 function vodQuick(arrive) {
+  if (V.q) { const c = VQ.search; if (!c || c.q !== V.q || c.pl !== S.pl) return false;   // retour sur une recherche : résultats retrouvés
+    const box = $('#vodInner'); V.shown = c.shown.slice(); box.innerHTML = c.h; vodPost(box); requestAnimationFrame(() => { $('#vod').scrollTop = c.top; }); return true; }
   const c = VQ[V.tab]; if (!c || c.pl !== S.pl || V.q || V.cat) return false;
   const box = $('#vodInner'); V.shown = c.shown.slice(); box.innerHTML = c.h;
   V.lastTab = V.tab; vodPost(box);
@@ -7549,7 +7563,7 @@ function vbarUpdate() {
       $('#vbCur').textContent = at || !w ? 'Direct' : '−' + fmtT(Math.max(0, w[1] - cur - mpvGap())); $('#vbDur').textContent = '';
       $('#vbLive').classList.toggle('edge', at); $('#vbar').classList.toggle('atlive', at);
       rg.style.setProperty('--p', span ? (+rg.value / span * 100) + '%' : w ? Math.max(0, Math.min(100, (+rg.value - w[0]) / (w[1] - w[0]) * 100)) + '%' : '100%');
-      $('#vbPlay').classList.toggle('on', !M.paused); $('#vbMute').classList.toggle('off', video.muted || !video.volume); return;
+      $('#vbPlay').classList.toggle('on', !M.paused); muteMark(); return;
     }
     $('#vbar').classList.remove('atlive');
     /* différé (jusqu'au direct) : barre du direct gardée — 2 dernières heures, position = retard sur le direct, bouton DIRECT gris */
@@ -7557,12 +7571,12 @@ function vbarUpdate() {
       const span = rpSpan(C.replayOf) || RP_SPAN, behind = Math.max(0, (Date.now() - (C.rpSeg + cur * 1000)) / 1000);
       rg.min = 0; rg.max = span; if (!rg.matches(':active')) rg.value = Math.max(0, span - behind);
       $('#vbCur').textContent = '−' + fmtT(behind); $('#vbDur').textContent = ''; $('#vbLive').classList.remove('edge');
-      rg.style.setProperty('--p', (+rg.value / span * 100) + '%'); $('#vbPlay').classList.toggle('on', !M.paused); $('#vbMute').classList.toggle('off', video.muted || !video.volume); return;
+      rg.style.setProperty('--p', (+rg.value / span * 100) + '%'); $('#vbPlay').classList.toggle('on', !M.paused); muteMark(); return;
     }
     $('#vbCur').textContent = fmtT(cur); $('#vbDur').textContent = dur ? fmtT(dur) : '--:--';
     rg.min = 0; rg.max = Math.max(1, Math.floor(dur || cur + 3600)); if (!rg.matches(':active')) rg.value = Math.floor(cur);
     [rg, $('#vbVol')].forEach(r => { const a = +r.min || 0, b = +r.max || 1; r.style.setProperty('--p', Math.max(0, Math.min(100, ((+r.value - a) / (b - a || 1)) * 100)) + '%'); });
-    $('#vbPlay').classList.toggle('on', !M.paused); $('#vbMute').classList.toggle('off', video.muted || !video.volume);
+    $('#vbPlay').classList.toggle('on', !M.paused); muteMark();
     if (!$('#vbVol').matches(':active')) $('#vbVol').value = video.muted ? 0 : video.volume;
     return;
   }
@@ -7584,7 +7598,7 @@ function vbarUpdate() {
   }
   [rg, $('#vbVol')].forEach(r => { const a = +r.min || 0, b = +r.max || 1; r.style.setProperty('--p', Math.max(0, Math.min(100, ((+r.value - a) / (b - a || 1)) * 100)) + '%'); });
   $('#vbPlay').classList.toggle('on', !video.paused);
-  $('#vbMute').classList.toggle('off', video.muted || !video.volume);
+  muteMark();
   if (!$('#vbVol').matches(':active')) $('#vbVol').value = video.muted ? 0 : video.volume;
 }
 setInterval(vbarUpdate, 500);
@@ -7703,6 +7717,7 @@ const MPV_INFO = new Set(['w', 'h', 'vcodec', 'acodec', 'ach', 'fps', 'vbr', 'hw
 const mpvC = a => window.desktop.mpv.cmd(a);
 // décodage de l'image (mpv) choisi sur cet appareil : carte graphique (défaut), carte graphique en mode copie, processeur
 function hwMode() { const m = LS.get('dev.hwmode', ''); return ['auto-safe', 'auto-copy-safe', 'no'].includes(m) ? m : LS.get('dev.nohw', false) ? 'no' : 'auto-safe'; }   // (fonction : utilisable dès le démarrage)
+function muteMark() { const off = video.muted || !video.volume; $('#vbMute').classList.toggle('off', off); const m = $('#miniMute'); if (m) { m.classList.toggle('off', off); m.title = off ? 'Remettre le son' : 'Couper le son'; } }
 function mpvVol() { if (mpvOn()) { mpvC(['set_property', 'volume', Math.round((video.muted ? 0 : video.volume) * 100)]); } }
 $('#vbPlay').onclick = () => { if (mpvOn()) { mpvC(['cycle', 'pause']); return; } video.paused ? video.play() : video.pause(); vbarUpdate(); };
 $('#vbMute').onclick = () => { if (video.muted || !video.volume) { video.muted = false; if (!video.volume) video.volume = 0.5; } else video.muted = true; mpvVol(); vbarUpdate(); };
@@ -8546,6 +8561,7 @@ setInterval(() => {
 
 /* ---------- Mini lecteur : déplaçable (✥) et redimensionnable (coin haut gauche), retenus d'une fois sur l'autre ---------- */
 $('#miniOpen').onclick = () => setHomeView(false);
+$('#miniMute').onclick = e => { e.stopPropagation(); S.autoMuted = false; if (video.muted || !video.volume) { video.muted = false; if (!video.volume) video.volume = 0.5; } else video.muted = true; mpvVol(); vbarUpdate(); muteMark(); };
 (() => {
   const h = $('#miniSize'), apply = w => { if (w) document.body.style.setProperty('--miniw', w + 'px'); };
   apply(LS.get('dev.miniW', 0));
