@@ -2218,7 +2218,17 @@ async function prwIndexers() {
   const l = await fetch(c.url + '/api/v1/indexer', { headers: { 'X-Api-Key': c.key } }).then(r => r.ok ? r.json() : null).catch(() => null);
   return Array.isArray(l) ? l.filter(x => x.enable).map(x => x.name + (x.protocol && x.protocol !== 'torrent' ? ' (' + x.protocol + ')' : '')) : null;
 }
+/* recherche d'un film ou d'une saison : résultats gardés dans la base de l'appli (6 h, 30 min si rien trouvé), pour ne pas
+   relancer les indexeurs à chaque ouverture de l'appli ; la recherche libre (onglet Indexeurs) reste toujours fraîche */
 async function prwSearch(q, kind) {
+  if (!kind) return prwSearch0(q, kind);
+  const ck = 'prw:' + kind + ':' + String(q || '').toLowerCase().trim(), c = await DB.cacheGet(ck).catch(() => null);
+  if (c && Array.isArray(c.data) && Date.now() - c.at < (c.data.length ? 6 * 3600e3 : 1800e3)) return c.data.map(x => Object.assign({}, x, { _t: torTags(x.title) }));
+  const l = await prwSearch0(q, kind);
+  if (Array.isArray(l)) DB.cachePut({ id: ck, at: Date.now(), data: l.map(x => { const o = Object.assign({}, x); delete o._t; delete o._p; return o; }) }).catch(() => {});
+  return l;
+}
+async function prwSearch0(q, kind) {
   const c = prwConf(); if (!c) return null;
   if (!vpnOk()) throw new Error(VPN_MSG);
   const cats = kind === 'movie' ? '&categories=2000' : kind === 'series' ? '&categories=5000' : '';
