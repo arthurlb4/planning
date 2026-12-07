@@ -3562,6 +3562,7 @@ $('#qualBtn').onclick = e => {
   if (!m.hidden || v.length < 2) { m.hidden = true; return; }
   const P = vprefs(), vk = vkey(c), best = v.slice().sort((a, b) => chScoreBase(b) - chScoreBase(a))[0], lk = P.lock[vk] || '';
   m.innerHTML = v.map((x, i) => `<button data-qv="${i}"${chInfo(x).ko ? ' class="hs"' : ''}><span class="ck">${x === c ? '✓' : ''}</span><span class="q">${esc(qLabel(x))}${chInfo(x).ko ? '<i class="hst">HS</i>' : ''}${x === best && !P.fav[vk] ? '<i class="qbest" title="La meilleure version d\'après les mesures de l\'appli">Meilleure</i>' : ''}${vpIs(lk, x) ? '<i class="qlk" title="Verrouillée : l\'appli n\'en change pas d\'elle-même">🔒</i>' : ''}</span><span class="qfav${vpIs(P.fav[vk], x) ? ' on' : ''}" data-qfav="${i}" role="button" title="${vpIs(P.fav[vk], x) ? 'Retirer des favoris' : 'Version favorite : toujours essayée en premier'}"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg></span><span class="r"><b>${esc(x.group || 'Sans catégorie')}</b> · ${esc(qNote(x))}<br>${esc(x.name)}</span></button>`).join('');
+  m.innerHTML += `<button data-qepg><span class="ck">${epgOff(c) ? '↺' : '≠'}</span><span class="q" style="min-width:0">${epgOff(c) ? 'Réafficher le programme' : 'Programme faux sur cette version'}</span><span class="r">${epgOff(c) ? 'Le guide de la chaîne est de nouveau affiché pour cette version' : 'Cette version passe autre chose que le guide : plus de programme affiché pour elle'}</span></button>`;
   m.innerHTML += `<button data-qlock><span class="ck">${lk ? '🔓' : '🔒'}</span><span class="q" style="min-width:0">${lk ? 'Déverrouiller' : 'Rester sur cette version'}</span><span class="r">${lk ? 'l\'appli pourra de nouveau changer de version d\'elle-même' : 'plus de changement automatique de version pour cette chaîne'}</span></button>`;
   m.innerHTML += `<button data-qtest><span class="ck">⟳</span><span class="q" style="min-width:0">Tester les ${v.length} versions</span><span class="r">≈ ${v.length * 6} s, sans le son, puis la meilleure</span></button>`;
   m._v = v; m.hidden = false;
@@ -3583,6 +3584,7 @@ $('#qualMenu').addEventListener('click', e => {
   if (e.target.closest('[data-qtest]')) { qtChannel(); return; }
   const qf = e.target.closest('[data-qfav]');
   if (qf) { e.stopPropagation(); const m = $('#qualMenu'), x = m._v[+qf.dataset.qfav], k = vkey(x), on = vpIs(vprefs().fav[k], x); vpSet('fav', k, on ? '' : x.url); toast(on ? 'Plus de version favorite pour cette chaîne' : 'Version favorite : ' + qLabel(x) + (x.group ? ' (' + x.group + ')' : '')); m.hidden = true; $('#qualBtn').click(); return; }
+  if (e.target.closest('[data-qepg]')) { const c = S.current, on = epgOff(c); epgOffSet(c, !on); toast(on ? 'Programme réaffiché pour cette version' : 'Programme masqué pour cette version'); $('#qualMenu').hidden = true; nowEpg(c); renderGuideSide(false); return; }
   if (e.target.closest('[data-qlock]')) { const c = S.current, k = vkey(c), on = !!vLock(c); vpSet('lock', k, on ? '' : c.url); toast(on ? 'Chaîne déverrouillée : l\'appli peut de nouveau changer de version' : 'Verrouillée sur ' + qLabel(c) + ' : l\'appli n\'en changera pas d\'elle-même'); $('#qualMenu').hidden = true; return; }
   const b = e.target.closest('[data-qv]'), m = $('#qualMenu'); if (!b) return;
   const v = m._v, x = v[+b.dataset.qv]; m.hidden = true;
@@ -4004,13 +4006,20 @@ function guideId(c, G) {
   return (c._gid = id);
 }
 function guideList(c, G) {
+  if (epgOff(c) || EVENT_RE.test(c.name || '')) return null;   // version qui ne passe pas le programme de la chaîne
   const id = G && guideId(c, G), l = id && G.ch[id]; if (!l) return null;
   const now = Date.now();
   return l.filter(p => p[1] * 1000 > now).map(p => ({ title: p[2], sub: p[3] || '', desc: [p[3], p[4]].filter(Boolean).join(' — '), start: p[0] * 1000, end: p[1] * 1000, img: epgImg(p[5]), th: p[6] || '' }));
 }
 // image d'une émission : numéro d'image SFR (adresse recomposée : chiffres de la fin à l'envers) ou adresse complète
 const epgImg = v => typeof v === 'number' ? (d => 'https://static-cdn.tv.sfr.net/data/img/pl/' + d[d.length - 1] + '/' + d[d.length - 2] + '/' + d[d.length - 3] + '/' + d + '.jpg')(String(v)) : (v || '');
+/* Versions qui ne passent pas le programme de la chaîne (4K, événements…) : signalées depuis le menu des versions (rangées sous
+   l'empreinte de l'adresse, synchronisées) → aucun programme affiché ; versions « événement » repérées au nom → pas le guide
+   de la chaîne, seulement celui que le serveur de l'abonnement donne pour ce flux */
+const epgOff = c => !!c && !c.vod && !!(LS.get('pref.vnoepg', {}) || {})[urlH(c.url)];
+function epgOffSet(c, on) { const o = Object.assign({}, LS.get('pref.vnoepg', {}) || {}), k = urlH(c.url); if (on) o[k] = 1; else delete o[k]; LS.set('pref.vnoepg', o); }
 async function getEpg(c, limit) {
+  if (epgOff(c)) return null;
   const G = await loadGuide(), gl = guideList(c, G);
   if (gl && gl.length) return gl.slice(0, Math.max(limit || 4, 1));
   const x = epgCtx(), id = streamId(c); if (!x || !id) return null;
