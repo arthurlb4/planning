@@ -163,6 +163,7 @@ body.homelist #homeList{display:block}#homeList{scrollbar-width:none}#homeList{-
 #homeList .chs{padding:4px}
 #homeList .chr{padding:6px;gap:9px}
 #homeList .chr .lg{width:40px;height:30px}
+#homeList .hpb{display:none;height:2px;margin:5px 0 1px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;max-width:160px}#homeList .hpb.on{display:block}#homeList .hpb i{display:block;height:100%;background:rgba(255,255,255,.55);border-radius:2px}#homeList .chr.on .hpb i{background:var(--text)}
 /* panneau des chaînes : logos en noir et blanc, couleur au survol et sur la chaîne en cours ; logos très allongés (BFMTV,
    franceinfo…) un peu plus larges pour rester lisibles */
 #homeList .chr .lg img{filter:grayscale(1) brightness(1.08);opacity:.82;transition:filter .2s,opacity .2s}
@@ -2072,7 +2073,7 @@ function renderHomeList(resetScroll) {
     h += `<div class="brand"><div class="sqs">${imgOr(brandLogo(f.t) || logoUrl(f.subs[0].label), f.t, 'txt')}</div><div class="chs">${f.subs.map((x, j) => { const c = x.list[0], q = chInfo(c).q;
       if (famHidden(f, j)) return '';
       return `<button class="chr${koL(x.list)}" data-hp="${i}:${j}" title="Regarder ${esc(x.label)}"><span class="lg">${imgOrA(logoUrl(x.label), c.logo, initials(x.label), '')}</span>
-        <span class="m"><span class="l">${esc(x.label)} <span class="qb${q === 4 ? ' k4' : ''}">${QLBL[q]}</span></span><span class="e" data-hpe="${i}:${j}">${esc(HPE.get(x.label) || '')}</span></span></button>`; }).join('')}${famMore(f, i)}</div></div>`;
+        <span class="m"><span class="l">${esc(x.label)} <span class="qb${q === 4 ? ' k4' : ''}">${QLBL[q]}</span></span><span class="e" data-hpe="${i}:${j}">${esc(HPE.get(x.label) || '')}</span><span class="hpb" data-hpb="${i}:${j}"><i></i></span></span></button>`; }).join('')}${famMore(f, i)}</div></div>`;
   });
   // position gardée sur la première chaîne visible (pas en pixels) : le contenu au-dessus peut changer de hauteur en redessinant
   // (qualité détectée au lancement d'une chaîne…), sinon la colonne bougeait toute seule
@@ -2097,6 +2098,7 @@ function hlEpgFill(fams) {
     const p = list && list.find(q => q.start <= Date.now() + 60e3) || null;   // pas d'émission à venir affichée comme en cours
     if (p) HPE.set(x.label, p.title); else HPE.delete(x.label);
     if (el) { el.textContent = p ? p.title : ''; el.title = p ? p.title + ' · ' + hm(p.start) + '–' + hm(p.end) : ''; }
+    const pb = box.querySelector(`[data-hpb="${i}:${j}"]`); if (pb) { pb.classList.toggle('on', !!p); if (p) pb.firstChild.style.width = pct(p) + '%'; }   // avancée de l'émission
   }));
 }
 // Boutons Généralistes / Sport du panneau : défilement jusqu'à la section ; celui de la section visible est allumé
@@ -7338,6 +7340,20 @@ function vbarUpdate() {
   if (!$('#vbVol').matches(':active')) $('#vbVol').value = video.muted ? 0 : video.volume;
 }
 setInterval(vbarUpdate, 500);
+/* Barre du direct coupée aux changements d'émission : un petit vide à chaque début d'émission du guide compris dans la fenêtre
+   de la barre (le bord droit est le direct, le gauche autant de secondes avant que la barre en couvre) */
+function vbCuts() {
+  const rg = $('#vbRange'), c = S.current, live = c && (!c.vod || (c.rpLive && c.replayOf));   // direct, ou différé jusqu'au direct
+  let m = 'none';
+  if (live && rg) {
+    const span = (+rg.max || 0) - (+rg.min || 0), now = Date.now(), tL = now - span * 1000;
+    const G = GUIDE.data, id = G && guideId(c.replayOf || c, G), l = id && !epgOff(c) ? G.ch[id] || [] : [];
+    const xs = span > 120 ? l.map(p => p[0] * 1000).filter(t => t > tL + 30e3 && t < now - 30e3).map(t => (t - tL) / (span * 1000) * 100) : [];
+    if (xs.length) m = 'linear-gradient(90deg,' + xs.map(x => `#000 ${x.toFixed(2)}%,transparent ${x.toFixed(2)}%,transparent calc(${x.toFixed(2)}% + 3px),#000 calc(${x.toFixed(2)}% + 3px)`).join(',') + ')';
+  }
+  if (rg && rg.dataset.cuts !== m) { rg.dataset.cuts = m; rg.style.webkitMaskImage = rg.style.maskImage = m; }
+}
+setInterval(vbCuts, 2000);
 ['play', 'pause', 'volumechange', 'seeked', 'loadedmetadata'].forEach(ev => video.addEventListener(ev, vbarUpdate));
 function seekBy(d) {
   // seek exact : sans lui mpv saute à l'image clé la plus proche (souvent 15 s au lieu de 10)
