@@ -4792,7 +4792,7 @@ document.addEventListener('click', e => {
     // « Déjà vu » : retiré tout de suite de Ma liste (et des rangées de découverte), étiquette « Vu » ailleurs ; « Ma liste »
     // décoché depuis la rangée Ma liste : retiré aussi
     const row = p.closest('.vrow'), inML = row && /^Ma liste/.test((row.querySelector('h3') || {}).textContent || '');
-    if ((on && fb.dataset.fb === 'seen' && (inML || (row && row.dataset.dd !== 'keep'))) || (!on && fb.dataset.fb === 'list' && inML)) { hovClose(true); p.style.transition = 'opacity .3s'; p.style.opacity = '0'; setTimeout(() => { p.remove(); if (row && !row.querySelector('.poster')) row.remove(); }, 300); }
+    if ((on && fb.dataset.fb === 'seen' && (inML || (row && row.dataset.dd === 'dedupe'))) || (!on && fb.dataset.fb === 'list' && inML)) { hovClose(true); p.style.transition = 'opacity .3s'; p.style.opacity = '0'; setTimeout(() => { p.remove(); if (row && !row.querySelector('.poster')) row.remove(); }, 300); }
     else if (fb.dataset.fb === 'seen') { const im = p.querySelector('.im'), vb = p.querySelector('.vub'); if (on && im && !vb) im.insertAdjacentHTML('beforeend', '<span class="vub" title="Déjà vu">Vu</span>'); if (!on && vb) vb.remove(); }
     vodCacheClear();
     return;
@@ -4887,14 +4887,16 @@ function vodDedupe(box) {
   const seen = new Set();
   box.querySelectorAll('.vrow').forEach(row => {
     const ps = [...row.querySelectorAll('.poster[data-v]:not([data-jfv])')]; if (!ps.length) return;
-    const dd = row.dataset.dd === 'dedupe', key = p => { const it = V.shown[+p.dataset.v]; return it ? itemKey(it) : ''; };
+    // classements (rank) et listes choisies (list) : sans les titres déjà affichés plus haut eux aussi (le numéro du
+    // classement est gardé), mais les déjà vus y restent
+    const ty = row.dataset.dd, dd = ty === 'dedupe', uniq = dd || ty === 'rank' || ty === 'list', key = p => { const it = V.shown[+p.dataset.v]; return it ? itemKey(it) : ''; };
     const pers = /^(Reprendre|Ma liste)/.test((row.querySelector('h3') || {}).textContent || '');
     const left = ps.filter(p => {
       const it = V.shown[+p.dataset.v], f = it && !pers ? fbOf(it) : null, k = key(p);
-      if ((f && f.no) || (dd && f && f.seen) || (dd && k && seen.has(k))) { p.remove(); return false; }
+      if ((f && f.no) || (dd && f && f.seen) || (uniq && k && seen.has(k))) { p.remove(); return false; }
       return true;
     });
-    if (dd && left.length < 4) { row.remove(); return; }
+    if (dd ? left.length < 4 : uniq && left.length < 4 && left.length < ps.length) { row.remove(); return; }
     if (!left.length) { row.remove(); return; }
     left.forEach(p => { const k = key(p); if (k) seen.add(k); });
   });
@@ -4928,7 +4930,7 @@ async function seenState(it) {
 }
 async function vodSeenFilter(box) {
   // classements (tops, tendances…) et rangées personnelles : complets ; les déjà vus ne sont retirés que des listes de découverte
-  const rows = [...box.querySelectorAll('.vrow')].filter(r => r.dataset.dd !== 'keep');
+  const rows = [...box.querySelectorAll('.vrow')].filter(r => r.dataset.dd === 'dedupe');
   const memo = new Map();
   for (const row of rows) {
     // rangée sans affiche du catalogue (Ma médiathèque, boutons…) : pas concernée, jamais retirée
@@ -4994,7 +4996,7 @@ async function medRow(kinds) {
   if (!pend.length && !jfl.length) return '';
   return `<div class="vrow" data-dd="keep"><h3>Ma médiathèque<small>${pend.length ? pend.length + ' en cours sur ce PC' + (jfl.length ? ' · puis les derniers arrivés' : '') : 'derniers arrivés'}</small></h3><div class="vwrap"><div class="vscroll">${pendPosters(pend)}${jfPosters(jfl)}</div></div></div>`;
 }
-function vodRow(title, sub, list, ranked, keep) { if (!list.length) return ''; return `<div class="vrow" data-dd="${ranked || keep ? 'keep' : 'dedupe'}"><h3>${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ''}</h3><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${list.map((it, k) => posterHtml(it, V.shown.push(it) - 1, Array.isArray(ranked) ? ranked[k] : ranked && k < 20 ? k + 1 : 0)).join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>`; }
+function vodRow(title, sub, list, ranked, keep) { if (!list.length) return ''; return `<div class="vrow" data-dd="${ranked ? 'rank' : keep ? (title === 'Ma liste' ? 'keep' : 'list') : 'dedupe'}"><h3>${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ''}</h3><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${list.map((it, k) => posterHtml(it, V.shown.push(it) - 1, Array.isArray(ranked) ? ranked[k] : ranked && k < 20 ? k + 1 : 0)).join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>`; }
 
 /* ---------- Vraie popularité : TMDB (tendances de la semaine, et le plus regardé en France sur chaque service), croisée avec
    le catalogue de l'abonnement. Clé TMDB gratuite (themoviedb.org › Paramètres › API), partagée par la synchro. ---------- */
