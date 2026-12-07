@@ -5016,9 +5016,18 @@ async function tmdb(path, params) {
 // pour être croisés avec le catalogue ; résultat gardé pour la semaine
 async function nfxResolve() {
   const G = await loadGuide(), N = G && G.nfx; if (!N || !N.week || !LS.get('pref.tmdb', '')) return null;
-  const id = 'nfx1:' + N.week, c = await DB.cacheGet(id); if (c && c.data) return c.data;
+  const id = 'nfx2:' + N.week, c = await DB.cacheGet(id); if (c && c.data) return c.data;
+  /* Netflix donne le titre anglais : recherche en anglais, titre identique d'abord, puis le plus populaire (avant : premier
+     résultat de la recherche en français, d'où des erreurs, ex. « The Orphans » → un film de 1921, ou rien trouvé) ;
+     le nom affiché reste le titre français */
+  const nz = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const one = async (e, kind) => {
-    const r = await tmdb('/search/' + (kind === 's' ? 'tv' : 'movie'), { query: e.t }).catch(() => null), x = r && r.results && r.results[0]; if (!x) return null;
+    const path = '/search/' + (kind === 's' ? 'tv' : 'movie');
+    const [en, fr] = await Promise.all([tmdb(path, { query: e.t, language: 'en-US' }).catch(() => null), tmdb(path, { query: e.t }).catch(() => null)]);
+    const q = nz(e.t), same = x => nz(x.title || x.name) === q || nz(x.original_title || x.original_name) === q;
+    const L = (en && en.results || []).concat(fr && fr.results || []);
+    const pick = L.filter(same).sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0] || L[0]; if (!pick) return null;
+    const x = (fr && fr.results || []).find(y => y.id === pick.id) || pick;
     return { id: kind + x.id, r: e.r, m: { k: kind, t: x.title || x.name || '', o: x.original_title || x.original_name || '', y: +String(x.release_date || x.first_air_date || '').slice(0, 4) || 0, p: x.poster_path || '', l: x.original_language || '' } };
   };
   const list = (await Promise.all([...(N.films || []).map(e => one(e, 'm')), ...(N.tv || []).map(e => one(e, 's'))])).filter(Boolean);
