@@ -616,7 +616,8 @@ body.homeview #channels,body.homeview #player{display:none}
 .tvhero>.tvlast .tli::after{content:'';position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.92) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5.5v13l11-6.5z' fill='%23111'/%3E%3C/svg%3E") 55% 50%/24px no-repeat;box-shadow:0 6px 24px rgba(0,0,0,.5);transition:transform .2s}
 .tvhero>.tvlast:hover .tli::after{transform:scale(1.08)}
 .thag{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:.5px solid var(--border);min-width:0;max-height:100%;overflow:auto}
-.thh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 4px 6px}.thh b{font-size:14px}.thh .chip{font-size:11px;padding:4px 10px}
+.thgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 22px}.thsec{min-width:0;display:flex;flex-direction:column;gap:2px}.thlg{flex:none;width:34px;height:22px;display:flex;align-items:center;justify-content:center}.thlg img{max-width:34px;max-height:22px;object-fit:contain}
+.thh{display:flex;align-items:center;min-height:28px;justify-content:space-between;gap:8px;margin:0 4px 6px}.thh b{font-size:14px}.thh .chip{font-size:11px;padding:4px 10px}
 .thi{display:flex;align-items:center;gap:12px;padding:8px;border-radius:10px;text-align:left;color:var(--text);cursor:pointer}.thi:hover{background:rgba(255,255,255,.07)}
 .thi .tht{flex:none;width:44px;font-size:13px;font-weight:600;color:var(--text2);font-variant-numeric:tabular-nums}
 .thi .lv{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.04em;color:#fff;background:#e5322d;padding:3px 6px;border-radius:5px}
@@ -1993,7 +1994,11 @@ function tvLast(fams) {
 function tvHero(fams, tab) {
   const ag = mustToday(fams); S.must = ag;
   const B = document.body.classList, left = S.current && !S.current.vod && B.contains('playing') && B.contains('mini') ? '<div class="thslot" id="heroSlot"></div>' : tvLast(fams).replace('<div class="hsec tvlastw">', '').replace(/<\/div>$/, '');
-  const right = `<div class="thag"><div class="thh"><b>À ne pas manquer aujourd'hui</b><button class="chip" data-mustedit title="Émissions suivies (Quotidien…)">Émissions</button></div>${ag.length ? ag.map((e, k) => `<button class="thi${e.live ? ' live' : ''}" data-must="${k}" title="${esc(e.title + (e.desc ? ' — ' + e.desc : ''))}"><span class="tht">${e.live ? '<i class="lv">LIVE</i>' : esc(hm(e.start))}</span><span class="thm"><b>${esc(e.title)}</b><small>${esc(e.what)} · ${esc(e.ch)}</small></span></button>`).join('') : '<p class="hint">Rien de marquant repéré pour aujourd\'hui.</p>'}</div>`;
+  const lg = l => { const u = logoUrl(l); return `<span class="thlg">${u ? `<img src="${esc(u)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`; };
+  const item = (e, attr) => `<button class="thi${e.live ? ' live' : ''}" ${attr} title="${esc(e.title + (e.desc ? ' — ' + e.desc : ''))}"><span class="tht">${e.live ? '<i class="lv">LIVE</i>' : esc(hm(e.start))}</span>${lg(e.ch)}<span class="thm"><b>${esc(e.title)}</b><small>${esc(e.what ? e.what + ' · ' + e.ch : e.ch)}</small></span></button>`;
+  const prime = primeTonight(fams, ag); S.prime = prime;
+  const right = `<div class="thag"><div class="thgrid"><div class="thsec"><div class="thh"><b>À ne pas manquer aujourd'hui</b><button class="chip" data-mustedit title="Émissions suivies (Quotidien…)">Émissions</button></div>${ag.length ? ag.map((e, k) => item(e, `data-must="${k}"`)).join('') : '<p class="hint">Rien de marquant repéré pour aujourd\'hui.</p>'}</div>`
+    + (prime.length ? `<div class="thsec"><div class="thh"><b>Ce soir</b></div>${prime.map((e, k) => item(e, `data-prime="${k}"`)).join('')}</div>` : '') + `</div></div>`;
   if (!left && !ag.length) return '';
   const now = left.includes('heroSlot') ? heroNow(fams) : '';
   return `<div class="hsec tvhero${left ? '' : ' noplay'}${now ? ' wnow' : ''}">${left}${now}${right}</div>`;
@@ -2020,6 +2025,21 @@ setInterval(() => { const el = $('#heroNow'); if (!el || !S.current) return; con
 // Équipes françaises en coupe d'Europe, matchs de Victor Wembanyama (Spurs), équipes de France, vos équipes ; émissions suivies
 const FR_CLUBS = /\b(psg|paris(-| )?(sg|saint(-| )germain|fc|basketball)|marseille|lyon|monaco|lille|losc|lens|rennes|nice|strasbourg|nantes|brest|toulouse|stade toulousain|reims|montpellier|auxerre|angers|le havre|saint(-| )etienne|lorient|metz|la rochelle|bordeaux(-| )begles|ubb|racing 92|stade francais|clermont|toulon|castres|bayonne|pau|perpignan|vannes|asvel|villeurbanne)\b/;
 const EURO_CUP = /ligue des champions|champions league|ligue europa|europa league|conference|champions cup|challenge cup|euroligue|euroleague|eurocup|coupe d'europe/;
+/* « Ce soir » : le programme de la soirée (début entre 20 h 30 et 21 h 30, 40 min au moins) des grandes chaînes de vos listes */
+const PRIME_CH = ['TF1', 'France 2', 'France 3', 'Canal+', 'France 5', 'M6', 'Arte', 'TMC', 'W9', 'TFX', '6ter', 'France 4'];
+function primeTonight(fams, ag) {
+  const G = GUIDE.data; if (!G) return [];
+  const d = new Date(), a = new Date(d).setHours(20, 30, 0, 0), b = new Date(d).setHours(21, 30, 0, 0), now = Date.now(), out = [];
+  const subs = new Map(); fams.forEach(f => f.subs.forEach(x => { if (!subs.has(x.label)) subs.set(x.label, x); }));
+  for (const lab of PRIME_CH) {
+    const x = subs.get(lab); if (!x) continue;
+    const p = (guideList(x.list[0], G) || []).filter(q => q.start >= a && q.start <= b && q.end - q.start >= 40 * 60e3)[0];
+    if (!p || p.end <= now || (ag || []).some(e => e.ch === lab && Math.abs(e.start - p.start) < 30 * 60e3)) continue;
+    out.push({ start: p.start, end: p.end, live: p.start <= now, title: p.title, desc: p.desc || '', what: '', ch: lab, list: x.list });
+    if (out.length >= 8) break;
+  }
+  return out;
+}
 const mustShows = () => { const l = LS.get('pref.musts', null); return Array.isArray(l) ? l : ['Quotidien']; };
 function mustToday(fams) {
   const now = Date.now(), end = new Date(); end.setHours(27, 0, 0, 0);   // jusqu'à 3 h du matin
@@ -2142,6 +2162,8 @@ $('#homeInner').addEventListener('click', e => {
   if (e.target.closest('[data-last]') && S.lastList) { heroPlay(S.lastList); return; }
   if (e.target.closest('[data-herofull]') && S.current) { setHomeView(false); return; }
   if (e.target.closest('[data-mustedit]')) { mustEdit(); return; }
+  const pr = e.target.closest('[data-prime]');
+  if (pr) { const ev = (S.prime || [])[+pr.dataset.prime]; if (!ev) return; if (ev.start <= Date.now()) heroPlay(ev.list); else toast(ev.title + ' : à ' + hm(ev.start) + ' sur ' + ev.ch); return; }
   const mu = e.target.closest('[data-must]');
   if (mu) { const ev = (S.must || [])[+mu.dataset.must]; if (!ev) return; if (ev.start <= Date.now()) heroPlay(ev.list); else toast(ev.title + ' : à ' + hm(ev.start) + ' sur ' + ev.ch); return; }
   const tv = e.target.closest('[data-tev]'); if (tv) { const ev = S.teamEv[+tv.dataset.tev]; if (ev) play(ev.tv[0].list[0], ev.tv[0].list.slice(1)); return; }
