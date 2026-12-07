@@ -2081,7 +2081,7 @@ function tvHero(fams, tab) {
     return mustToday(fams, +t0, +t0 + 7 * 864e5, 500).filter(e => e.what !== 'Émission suivie')   // seulement les matchs
       .sort((a, b) => a.start - b.start).slice(0, 8).map(e => Object.assign({}, e, { live: false, day: 1 })); })(); S.prime = prime;
   const right = `<div class="thag"><div class="thgrid"><div class="thsec"><div class="thh"><b>À ne pas manquer aujourd'hui</b><button class="chip" data-mustedit title="Émissions suivies (Quotidien…)">Émissions</button></div>${ag.length ? ag.map((e, k) => item(e, `data-must="${k}"`)).join('') : '<p class="hint">Rien de marquant repéré pour aujourd\'hui.</p>'}</div>`
-    + (prime.length ? `<div class="thsec"><div class="thh"><b>Cette semaine</b></div>${prime.map((e, k) => { const d = new Date(e.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }), h = k && d === new Date(prime[k - 1].start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }) ? '' : `<div class="thday">${esc(d)}</div>`; return h + item(e, `data-prime="${k}"`); }).join('')}</div>` : '') + `</div></div>`;
+    + (prime.length ? `<div class="thsec"><div class="thh"><b>Cette semaine</b></div>${prime.map((e, k) => { const d = dayLabel(e.start), h = k && d === dayLabel(prime[k - 1].start) ? '' : `<div class="thday">${esc(d)}</div>`; return h + item(e, `data-prime="${k}"`); }).join('')}</div>` : '') + `</div></div>`;
   if (!left && !ag.length) return '';
   const now = left.includes('heroSlot') ? heroNow(fams) : '';
   return `<div class="hsec tvhero${left ? '' : ' noplay'}${now ? ' wnow' : ''}">${left}${now ? `<div class="thcol">${now}</div>` : ''}${right}</div>`;
@@ -2118,52 +2118,71 @@ setInterval(() => { const el = $('#heroNow'); if (!el || !S.current) return; con
 // Équipes françaises en coupe d'Europe, matchs de Victor Wembanyama (Spurs), équipes de France, vos équipes ; émissions suivies
 const FR_CLUBS = /\b(psg|paris(-| )?(sg|saint(-| )germain|fc|basketball)|marseille|lyon|monaco|lille|losc|lens|rennes|nice|strasbourg|nantes|brest|toulouse|stade toulousain|reims|montpellier|auxerre|angers|le havre|saint(-| )etienne|lorient|metz|la rochelle|bordeaux(-| )begles|ubb|racing 92|stade francais|clermont|toulon|castres|bayonne|pau|perpignan|vannes|asvel|villeurbanne)\b/;
 const EURO_CUP = /ligue des champions|champions league|ligue europa|europa league|conference|champions cup|challenge cup|euroligue|euroleague|eurocup|coupe d'europe/;
-/* Matchs de vos équipes vus dans l'abonnement seulement (chaînes « événement » ou NBA / League Pass, absentes du programme
-   des chaînes françaises) : chaîne dont le nom cite l'équipe (heure tirée de son programme, sinon de son nom), ou programme
-   d'une chaîne NBA / League Pass qui la cite. Cherché au plus toutes les 15 min. */
+/* Matchs de vos équipes absents du programme des chaînes françaises (NBA…) : le calendrier vient d'ESPN (vrais matchs, heure exacte,
+   matchs terminés écartés) ; l'abonnement sert seulement à trouver où le regarder. Un match qu'aucune chaîne ne diffuse n'est pas
+   montré. Cherché au plus toutes les 15 min ; tableaux ESPN gardés 1 h (10 min pour aujourd'hui). */
+async function espnDay(path, ymd, today) {
+  const u = ESPN + path + '/scoreboard?dates=' + ymd, hit = ESPN_SB.get(u);
+  if (hit && Date.now() - hit.at < (today ? 10 : 60) * 60e3) return hit.j;
+  const j = await fetch(u).then(r => r.ok ? r.json() : null).catch(() => null); if (j) ESPN_SB.set(u, { at: Date.now(), j }); return j;
+}
 async function subTeamEvents() {
-  const T = myTeams().filter(t => norm(t).trim()).map(t => [t, teamRe(t)]); if (!T.length) return [];
-  const hit = txt => { const n = norm(txt); return T.find(([, re]) => re.test(n)); };
-  const sportOf = txt => /nba|basket|league ?pass|wnba|euroleague/i.test(txt) ? 'Basket' : (SPORTS.find(([, re]) => re.test(txt)) || ['Football'])[0];
-  const out = [], now = Date.now(), named = [], nba = [];
-  // chaînes américaines de sport (ESPN, ABC, TNT, NBA TV, FanDuel Sports / Bally, NBC, Peacock, Prime…) : leur programme aussi
+  const teams = myTeams().filter(t => norm(t).trim()); if (!teams.length) return [];
+  const now = Date.now(), ymd = x => x.getFullYear() + String(x.getMonth() + 1).padStart(2, '0') + String(x.getDate()).padStart(2, '0');
+  // 1. vrais matchs de vos équipes dans les 8 prochains jours (et la nuit passée, pour un match en cours)
+  const evs = [];
+  for (const [path, sp] of [['basketball/nba', 'Basket'], ['soccer/all', 'Football']]) for (let k = -1; k <= 8; k++) {
+    const j = await espnDay(path, ymd(new Date(now + k * 864e5)), k <= 0);
+    for (const e of (j && j.events) || []) {
+      const co = e.competitions && e.competitions[0], cs = (co && co.competitors) || [], st = (e.status || (co && co.status) || {}).type || {};
+      if (cs.length !== 2 || st.completed || st.state === 'post' || /postponed|canceled|cancelled/i.test(st.name || '')) continue;
+      const mine = cs.find(c => teams.some(t => sameTeam(t, c))); if (!mine || evs.some(x => x.id === e.id)) continue;
+      const t0 = Date.parse(e.date); if (!t0) continue;
+      const home = cs.find(c => c.homeAway === 'home') || cs[0], away = cs.find(c => c !== home);
+      const nm = c => (c.team && (c.team.shortDisplayName || c.team.displayName)) || '';
+      const logo = c => (c.team && (c.team.logo || (c.team.logos && c.team.logos[0] && c.team.logos[0].href))) || '';
+      evs.push({ id: e.id, start: t0, end: t0 + (sp === 'Basket' ? 150 : 120) * 60e3, live: st.state === 'in', sp, title: nm(home) + ' / ' + nm(away), cs: [home, away], logos: [logo(home), logo(away)] });
+    }
+  }
+  if (!evs.length) return [];
+  // 2. où le regarder : chaîne événement qui cite les deux équipes (et, si elle en donne une, la bonne date), ou programme d'une
+  //    chaîne NBA / américaine de sport qui cite une des équipes au même moment
+  const terms = c => [c.team.displayName, c.team.shortDisplayName, c.team.name, c.team.location].filter(Boolean).map(nkey).filter(x => x.length >= 3);
+  const says = (txt, c) => { const n = ' ' + nkey(txt) + ' '; return terms(c).some(t => n.includes(' ' + t + ' ')); };
+  const nameDay = nm => { const iso = /(20\d\d)-(\d{1,2})-(\d{1,2})/.exec(nm), dm = iso ? [0, iso[3], iso[2]] : /(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{2,4}))?(?![:h\d])/.exec(nm); return dm ? [+dm[1], +dm[2]] : null; };
   const US = /(^|[^a-z])(us|usa|united states|états-unis|etats-unis)([^a-z]|$)/i, USSP = /\b(espn\d?|abc|tnt|tru ?tv|nba ?tv|fanduel|bally|nbc|peacock|prime video|amazon|fox sports|fs1|cbs sports|sportsnet)\b/i;
-  for (const c of S.channels) { const n = (c.name || '') + ' ' + (c.group || ''); if (hit(c.name || '')) named.push(c); else if (/\b(nba|league ?pass)\b/i.test(n) || (USSP.test(c.name || '') && US.test(n))) nba.push(c); }
-  /* heure tirée du nom de la chaîne : seulement avec une date (aujourd'hui ou demain) ; sans date, la chaîne peut être celle
-     d'un match passé restée dans l'abonnement */
-  const fromName = nm => { const m = /(\d{1,2})[:h](\d{2})/.exec(nm); if (!m) return 0; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0);
-    const iso = /(20\d\d)-(\d{1,2})-(\d{1,2})/.exec(nm), dm = iso ? [0, iso[3], iso[2]] : /(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{2,4}))?(?![:h\d])/.exec(nm);
-    if (!dm) return 0; d.setMonth(+dm[2] - 1, +dm[1]);
-    const t0 = new Date(); t0.setHours(0, 0, 0, 0); return d >= t0 && d < +t0 + 2 * 864e5 ? d.getTime() : 0; };
-  // nom de chaîne qui annonce un match (« A vs. B », « A v B », « A @ B », « A / B »), pas une chaîne locale (« CBS 5 San Antonio »)
-  const isMatch = nm => /\S\s+(vs\.?|v|@|at|x|\/|-)\s+\S/i.test(nm);
-  /* équipe NBA (Spurs…) : l'autre équipe doit aussi être de la NBA, ou le match annoncé comme NBA (« Spurs vs. Arsenal » :
-     Tottenham, au football) */
-  const NBA = /\b(nba|hawks|celtics|nets|hornets|bulls|cavaliers|cavs|mavericks|mavs|nuggets|pistons|warriors|rockets|pacers|clippers|lakers|grizzlies|heat|bucks|timberwolves|wolves|pelicans|knicks|thunder|magic|76ers|sixers|suns|trail ?blazers|blazers|kings|raptors|jazz|wizards|spurs)\b/gi;
-  const nbaOk = (t, txt) => { if (!/^(spurs|san antonio)/i.test(norm(t[0]))) return true; const l = (norm(txt).match(NBA) || []).filter(x => !/spurs/i.test(x)); return l.length > 0; };
-  for (const c of named.slice(0, 30)) {
-    if (!isMatch(c.name || '') || !nbaOk(hit(c.name), c.name + ' ' + (c.group || ''))) continue;
-    const l = await getEpg(c, 6).catch(() => null), p = (l || []).find(q => hit(q.title + ' ' + (q.desc || '')));
-    const st = p ? p.start : fromName(c.name); if (!st || (p ? p.end : st + 150 * 60e3) < now) continue;
-    out.push({ start: st, end: p ? p.end : st + 150 * 60e3, title: p && hit(p.title) ? p.title : niceName(c), desc: p ? p.desc || '' : '', sport: sportOf(c.name + ' ' + (c.group || '')), comp: '', tv: [{ label: niceName(c), list: [c] }] });
+  const one = new Map(); S.channels.forEach(c => { const n = (c.name || '') + ' ' + (c.group || ''); if (/\b(nba|league ?pass)\b/i.test(n) || (USSP.test(c.name || '') && US.test(n))) { const k = niceName(c); if (!one.has(k)) one.set(k, c); } });
+  const usCh = [...one.values()].slice(0, 40), epg = new Map();
+  // chaînes « événement » : celles dont le nom annonce un match (« A vs. B », « A v B », « A @ B »…)
+  const evCh = S.channels.filter(c => /\S\s+(vs\.?|v|@|at|x|\/|-)\s+\S/i.test(c.name || ''));
+  const out = [];
+  for (const ev of evs) {
+    const d = new Date(ev.start), dv = new Date(ev.start - 864e5), tv = [];
+    for (const c of evCh) {
+      const nm = c.name || ''; if (!says(nm, ev.cs[0]) || !says(nm, ev.cs[1])) continue;
+      // date du nom : celle du match, ou la veille (date américaine d'un match de nuit)
+      const nd = nameDay(nm); if (nd && !((nd[0] === d.getDate() && nd[1] === d.getMonth() + 1) || (nd[0] === dv.getDate() && nd[1] === dv.getMonth() + 1))) continue;
+      const k = niceName(c); if (!tv.some(v => v.label === k)) tv.push({ label: k, list: [c] });
+    }
+    if (ev.sp === 'Basket') for (const c of usCh) {
+      if (!epg.has(c)) epg.set(c, await getEpg(c, 30).catch(() => null));
+      const p = (epg.get(c) || []).find(q => q.start < ev.start + 45 * 60e3 && q.end > ev.start + 15 * 60e3 && (says(q.title + ' ' + (q.desc || ''), ev.cs[0]) || says(q.title + ' ' + (q.desc || ''), ev.cs[1])));
+      const k = niceName(c); if (p && !tv.some(v => v.label === k)) tv.push({ label: k, list: [c] });
+    }
+    if (!tv.length) continue;   // aucune chaîne ne le diffuse : pas montré
+    if (ev.logos.every(Boolean)) CREST.set(nkey(ev.title), ev.logos);
+    out.push({ start: ev.start, end: ev.end, title: ev.title, desc: '', sport: ev.sp, comp: ev.sp === 'Basket' ? 'NBA' : '', tv });
   }
-  // une seule version par chaîne (nom propre), 40 chaînes au plus
-  const one = new Map(); nba.forEach(c => { const k = niceName(c); if (!one.has(k)) one.set(k, c); });
-  for (const c of [...one.values()].slice(0, 40)) for (const p of (await getEpg(c, 30).catch(() => null)) || []) {
-    if (p.end <= now || !hit(p.title + ' ' + (p.desc || '')) || !nbaOk(hit(p.title + ' ' + (p.desc || '')), p.title + ' ' + (p.desc || '') + ' ' + c.name)) continue;
-    const sp = /nba|basket/i.test(p.title + ' ' + (p.desc || '') + ' ' + c.name) ? 'Basket' : sportOf(p.title + ' ' + (p.desc || ''));
-    // titre générique (« NBA Basketball ») : le match tiré du résumé (« San Antonio Spurs at Los Angeles Lakers »)
-    const ttl = hit(p.title) ? p.title : (String(p.desc || '').split(/[.\n]/).find(x => hit(x)) || p.title).trim().slice(0, 80);
-    out.push({ start: p.start, end: p.end, title: ttl, desc: p.desc || '', sport: sp, comp: sp === 'Basket' ? 'NBA' : '', tv: [{ label: niceName(c), list: [c] }] });
-  }
-  // même match sur plusieurs chaînes : un seul, avec toutes ses chaînes
-  const m = [];
-  out.sort((a, b) => a.start - b.start).forEach(e => { const t = hit(e.title + ' ' + e.desc), o = m.find(x => Math.abs(x.start - e.start) < 30 * 60e3 && hit(x.title + ' ' + x.desc) === t);
-    if (o) e.tv.forEach(v => { if (!o.tv.some(w => w.label === v.label)) o.tv.push(v); }); else m.push(e); });
-  return m;
+  return out;
 }
 // fin de « aujourd'hui » : 6 h du matin le lendemain (avant 6 h, la nuit compte encore pour la veille : 6 h ce matin)
 function dayEnd() { const d = new Date(); if (d.getHours() >= 6) d.setDate(d.getDate() + 1); d.setHours(6, 0, 0, 0); return d.getTime(); }
+/* jour d'un programme tel qu'on le vit : jusqu'à 6 h du matin, la nuit compte pour la veille (match NBA à 2 h = la soirée d'avant) ;
+   « Demain · mardi 8 » pour le lendemain */
+function dayLabel(t) {
+  const lg = x => { const d = new Date(x - 6 * 3600e3); d.setHours(0, 0, 0, 0); return d; }, d = lg(t), n = Math.round((d - lg(Date.now())) / 864e5);
+  const l = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }); return n === 1 ? 'Demain · ' + l : l;
+}
 const mustShows = () => { const l = LS.get('pref.musts', null); return Array.isArray(l) ? l : ['Quotidien']; };
 // from / to : par défaut aujourd'hui, jusqu'à 6 h du matin ; « Cette semaine » : les 7 jours suivants
 function mustToday(fams, from, to, max) {
