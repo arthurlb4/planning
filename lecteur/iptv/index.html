@@ -5507,8 +5507,8 @@ function dlMyList(it) {
 /* Films et séries téléchargés sans passer par l'appli (qBittorrent à la main, Radarr, Sonarr) : connus de Radarr et Sonarr,
    qui les rangent ; ceux des 30 derniers jours ajoutés à Ma liste s'ils n'ont pas été vus, une seule fois chacun. Demandé au plus toutes les 30 min. */
 async function arrMyList() {
-  const A = LS.get('vod.arrml', {}) || {}, now = Date.now(); if (now - (A._at || 0) < 30 * 60e3) return;
-  A._at = now; LS.set('vod.arrml', A);
+  const A = LS.get('vod.arrml', {}) || {}, now = Date.now(); if (now - (LS.get('dev.arrmlAt', 0) || 0) < 30 * 60e3) return;
+  LS.set('dev.arrmlAt', now);   // heure du passage : gardée sur l'appareil (pas synchronisée)
   const get = p => fetch(window.desktop.remux + p).then(r => r.ok ? r.json() : null).catch(() => null);
   const [lm, ls] = await Promise.all([get('/torrent/arrfilms'), get('/torrent/arrseries')]);
   let ch = false;
@@ -5525,7 +5525,7 @@ async function arrMyList() {
 /* Films et séries vus depuis plus de 2 semaines encore sur ce PC (téléchargés par l'appli, gardés par elle ou par qBittorrent) :
    suppression proposée, au plus une fois par jour ; refusée, la question ne revient pas pour ces titres avant un mois */
 async function cleanAsk(L, M) {
-  const A = LS.get('vod.cleanask', {}) || {}, now = Date.now(); if (now - (A._at || 0) < 864e5 || document.querySelector('.modal.open')) return;
+  const A = LS.get('vod.cleanask', {}) || {}, now = Date.now(); if (now - (LS.get('dev.cleanAt', 0) || 0) < 864e5 || document.querySelector('.modal.open')) return;
   const old = now - 14 * 864e5, pick = [];
   for (const x of L) {
     const m = M[x.id]; if (!m || (A[x.id] && now - A[x.id] < 30 * 864e5)) continue;
@@ -5534,7 +5534,7 @@ async function cleanAsk(L, M) {
     if (!(fb.seen || h.some(y => y.f)) || (last && last > old) || (!last && (fb.at || 0) > old) || (x.at || 0) > old) continue;
     pick.push({ id: x.id, name: it.name, size: x.size || 0 });
   }
-  A._at = now; LS.set('vod.cleanask', A); if (!pick.length) return;
+  LS.set('dev.cleanAt', now); if (!pick.length) return;
   const tot = pick.reduce((a, x) => a + x.size, 0), names = [...new Set(pick.map(x => x.name))];
   const ok = await askConfirm('Libérer de la place sur ce PC ?', ['Vus il y a plus de 2 semaines : ' + names.slice(0, 8).join(', ') + (names.length > 8 ? '… (' + names.length + ' titres)' : '') + '.',
     'Fichiers effacés du disque (téléchargements de l\'appli et qBittorrent)' + (tot ? ', ' + torMo(tot) + ' libérés' : '') + '. Ils restent dans l\'historique.'], 'Supprimer');
@@ -9734,6 +9734,8 @@ const SYNC_RE = /^(fav\.|recent\.|pos\.|pref\.|ag\.|season\.|vod\.|vres\.)/;
 const listKey = p => p.id === 'builtin' ? 'builtin' : (p.url || p.id);
 const SY = { busy: false, timer: 0, at: LS.get('sync.at', 0), err: '' };
 syncTouch.ready = true;
+// ménage : positions de replay gardées avant (une par lancement, inutiles ensuite)
+try { const st = LS.get('sync.stamps', {}); let n = 0; Object.keys(localStorage).forEach(f => { if (/^iptv\.pos\./.test(f) && /\/timeshift\//.test(f)) { localStorage.removeItem(f); delete st[f.slice(5)]; n++; } }); if (n) localStorage.setItem('iptv.sync.stamps', JSON.stringify(st)); } catch (e) {}
 function stamps() { return LS.get('sync.stamps', {}); }
 function setStamp(k, t) { const st = stamps(); st[k] = t; try { localStorage.setItem('iptv.sync.stamps', JSON.stringify(st)); } catch (e) {} }
 // clé locale → clé partagée (les favoris et récentes sont rangés par liste, repérée par son adresse, pas par son numéro local)
@@ -9751,10 +9753,16 @@ function syncTouch(k) {
   if (!LS.get('sync.code') || /^sync\./.test(k)) return;
   if (!syncTouch.ready) return;           // écriture faite avant que la synchro soit prête (démarrage) : ignorée, sans erreur
   if (!SYNC_RE.test(k) && !/^list@/.test(k)) return;
+  if (noSync(k)) return;
   const sk = /^list@/.test(k) ? k : toShared(k); if (!sk) return;
   setStamp(sk, Date.now());
-  clearTimeout(SY.timer); SY.timer = setTimeout(syncNow, 4000);
+  /* position de lecture (enregistrée toutes les 5 s pendant un film) : envoyée au plus toutes les 2 min, sans repousser
+     un envoi déjà prévu ; le reste : 4 s après la dernière modification */
+  if (/^pos\./.test(k)) { if (!SY.timer) SY.timer = setTimeout(() => { SY.timer = 0; syncNow(); }, 120e3); return; }
+  clearTimeout(SY.timer); SY.timer = setTimeout(() => { SY.timer = 0; syncNow(); }, 4000);
 }
+// jamais synchronisé : position dans un replay (adresse propre à chaque lancement, et qui contient les identifiants)
+function noSync(k) { return /^pos\./.test(k) && /\/timeshift\//.test(k); }
 function syncListRemoved(p) { const sk = 'list@' + listKey(p); setStamp(sk, Date.now()); const tb = LS.get('sync.tomb', {}); tb[sk] = 1; localStorage.setItem('iptv.sync.tomb', JSON.stringify(tb)); clearTimeout(SY.timer); SY.timer = setTimeout(syncNow, 1500); }
 async function syncHash(code) {
   const data = new TextEncoder().encode('iptv-sync:' + code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
@@ -9861,7 +9869,7 @@ function localItems() {
   const st = stamps(), tomb = LS.get('sync.tomb', {}), items = {};
   for (let i = 0; i < localStorage.length; i++) {
     const full = localStorage.key(i); if (!full || !full.startsWith('iptv.')) continue;
-    const k = full.slice(5); if (!SYNC_RE.test(k)) continue;
+    const k = full.slice(5); if (!SYNC_RE.test(k) || noSync(k)) continue;
     const sk = toShared(k); if (!sk) continue;
     try { items[sk] = [JSON.parse(localStorage.getItem(full)), st[sk] || 0]; } catch (e) {}
   }
@@ -9919,6 +9927,7 @@ async function builtinUnshare() {
 }
 async function syncNow() {
   const code = LS.get('sync.code'); if (!code || SY.busy) return;
+  clearTimeout(SY.timer); SY.timer = 0;
   SY.busy = true; renderSync();
   try {
     await builtinUnshare().catch(() => {});
@@ -9929,11 +9938,12 @@ async function syncNow() {
     // listes d'abord (les favoris et récentes en dépendent)
     const keys = Object.keys(R).sort((a, b) => (b.startsWith('list@') ? 1 : 0) - (a.startsWith('list@') ? 1 : 0));
     for (const sk of keys) {
-      const r = R[sk], l = L[sk];
+      const r = R[sk], l = L[sk]; if (noSync(sk)) continue;
       if (!l || r[1] > l[1]) { await applyRemote(sk, r[0], r[1]); changedLocal = true; }
     }
     L = localItems();
     const merged = Object.assign({}, R);
+    for (const sk in merged) if (noSync(sk)) { delete merged[sk]; needPush = true; }   // positions de replay déjà envoyées : retirées
     for (const sk in L) if (!merged[sk] || L[sk][1] > merged[sk][1]) { merged[sk] = L[sk]; needPush = true; }
     if (needPush || !remote.items) {
       await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ k, doc: { v: 1, items: merged } }) });
