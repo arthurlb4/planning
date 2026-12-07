@@ -6647,14 +6647,16 @@ function natHole(r) {
   /* trou aux coins arrondis comme le lecteur (mini lecteur) ; les pages (accueil, agenda, films) sont percées aussi, sinon
      leurs vignettes passent par-dessus la vidéo du mini lecteur. Hors du trou, la page recouvre les coins carrés de mpv. */
   const pages = ['home', 'agenda', 'vod'].map(id => document.getElementById(id)).filter(Boolean);
-  if (!on) { pages.forEach(p => p.style.clipPath = ''); return; }
+  // découpe réécrite seulement si elle change (réécrite à chaque image pendant un changement de page : flashs noirs dans l'appli)
+  const setClip = (el, v) => { if (el._clip !== v) { el._clip = v; el.style.clipPath = v; } };
+  if (!on) { pages.forEach(p => setClip(p, '')); return; }
   const rad = parseFloat(getComputedStyle($('#player')).borderTopLeftRadius) || 0;
   const hole = (ox, oy) => { const x1 = r.x - ox, y1 = r.y - oy, x2 = x1 + r.w, y2 = y1 + r.h, k = Math.min(rad, r.w / 2, r.h / 2), f = n => Math.round(n * 2) / 2;
     return `path(evenodd, 'M-9999 -9999 H99999 V99999 H-9999 Z M${f(x1 + k)} ${f(y1)} H${f(x2 - k)}` + (k ? ` A${k} ${k} 0 0 1 ${f(x2)} ${f(y1 + k)}` : '') + ` V${f(y2 - k)}` + (k ? ` A${k} ${k} 0 0 1 ${f(x2 - k)} ${f(y2)}` : '')
       + ` H${f(x1 + k)}` + (k ? ` A${k} ${k} 0 0 1 ${f(x1)} ${f(y2 - k)}` : '') + ` V${f(y1 + k)}` + (k ? ` A${k} ${k} 0 0 1 ${f(x1 + k)} ${f(y1)}` : '') + ` Z')`; };
-  document.body.style.setProperty('--hole', hole(0, 0));
+  { const h0 = hole(0, 0); if (document.body._hole !== h0) { document.body._hole = h0; document.body.style.setProperty('--hole', h0); } }
   const mini = document.body.classList.contains('mini');
-  pages.forEach(p => { if (!mini || getComputedStyle(p).display === 'none') { p.style.clipPath = ''; return; } const b = p.getBoundingClientRect(); p.style.clipPath = hole(b.left, b.top); });
+  pages.forEach(p => { if (!mini || getComputedStyle(p).display === 'none') { setClip(p, ''); return; } const b = p.getBoundingClientRect(); setClip(p, hole(b.left, b.top)); });
 }
 // apparence des sous-titres (Paramètres › Lecture) traduite en réglages de mpv
 function mpvSubArgs() {
@@ -6715,7 +6717,7 @@ function mpvRect() {
 let mpvRT = 0;
 // une seule mise à jour par image : une demande déjà prévue n'est plus annulée (les demandes répétées à chaque image pendant
 // un changement de mise en page l'annulaient sans cesse : la vidéo restait à son ancienne place près d'une seconde)
-function mpvSync() { if (S.engine !== 'mpv' || !window.desktop.mpv) { natHole(null); return; } if (mpvRT) return; mpvRT = requestAnimationFrame(() => { mpvRT = 0; const r = mpvRect(); natHole(r); window.desktop.mpv.rect(r); }); }
+function mpvSync() { if (S.engine !== 'mpv' || !window.desktop.mpv) { natHole(null); return; } if (mpvRT) return; mpvRT = requestAnimationFrame(() => { mpvRT = 0; const r = mpvRect(); natHole(r); const k = JSON.stringify(r); if (k !== mpvSync.last || Date.now() - (mpvSync.at || 0) > 1000) { mpvSync.last = k; mpvSync.at = Date.now(); window.desktop.mpv.rect(r); } }); }
 // animations (mini-lecteur, panneaux) : la vidéo suit la zone du lecteur à chaque image pendant 600 ms après un changement
 function mpvFollow() { if (!NAT || S.engine !== 'mpv') return; const t0 = performance.now(); const f = () => { mpvSync(); if (performance.now() - t0 < 600) requestAnimationFrame(f); }; requestAnimationFrame(f); }
 if (window.desktop && window.desktop.mpv) {
