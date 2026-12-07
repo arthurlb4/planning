@@ -4651,8 +4651,8 @@ function trKeep(el) {
   let h = $('#trKeep'); if (!h) { h = document.createElement('div'); h.id = 'trKeep'; h.style.cssText = 'position:fixed;left:-10000px;top:0;width:480px;height:270px;pointer-events:none'; document.body.appendChild(h); }
   try { h.moveBefore(f, null); TRK.f = f; TRK.at = Date.now(); setTimeout(() => { if (TRK.f === f && f.parentNode === h) { f.remove(); TRK.f = null; } }, 4000); } catch (e) {}
 }
-function hovClose(fast) {
-  clearTimeout(HOV.t); clearTimeout(HOV.close);
+function hovClose(fast, keepNext) {
+  if (!keepNext) clearTimeout(HOV.t); clearTimeout(HOV.close);
   if (HOV.keep) { HOV.keep = false; trKeep(HOV.el); }
   const el = HOV.el, src = HOV.src; HOV.el = HOV.it = HOV.src = null;
   document.querySelectorAll('.vwrap.hov').forEach(w => w.classList.remove('hov'));
@@ -4664,6 +4664,9 @@ function hovClose(fast) {
     // en se réduisant, l'affiche raccourcit la rangée : le navigateur la décale tout seul (fin de rangée) ; ce n'est pas un
     // défilement de l'utilisateur, l'aperçu suivant (voisine survolée) ne doit pas se fermer pour autant
     if (grown) { el.classList.add('xpc'); HOV.auto = Date.now(); }
+    // une fois réduite, l'affiche voisine a glissé sous la souris sans que le navigateur le signale : son aperçu est lancé
+    if (grown) setTimeout(() => { if (HOV.el || HOV.mx == null) return; const u = document.elementFromPoint(HOV.mx, HOV.my), q = u && u.closest && u.closest('#vod .poster[data-v]');
+      if (q && q !== el && canHover() && !$('#vodModal').classList.contains('open')) { clearTimeout(HOV.t); HOV.t = setTimeout(() => { if (!HOV.el) hovOpen(q); }, 120); } }, 360);
     el.classList.remove('xp'); el.style.width = ''; el.style.marginLeft = ''; el.style.marginRight = '';
     setTimeout(() => { if (!el.classList.contains('xp')) { el.classList.remove('xpc'); el.style.removeProperty('--ph'); } }, 340);
     const v = el.querySelector('.xpv'), b = el.querySelector('.xpb');
@@ -4813,11 +4816,12 @@ document.addEventListener('mouseover', e => {
   // court délai : la vidéo se charge en coulisse et l'affiche ne s'agrandit qu'une fois la lecture lancée
   clearTimeout(HOV.t); HOV.t = setTimeout(() => hovOpen(p), 220);
 });
+document.addEventListener('mousemove', e => { HOV.mx = e.clientX; HOV.my = e.clientY; }, { passive: true });
 document.addEventListener('mouseout', e => {
   const p = e.target.closest && e.target.closest('#vod .poster[data-v]'); if (!p) return;
   if (e.relatedTarget && p.contains(e.relatedTarget)) return;
   clearTimeout(HOV.t);
-  if (HOV.src === p) HOV.close = setTimeout(hovClose, 120);
+  if (HOV.src === p) HOV.close = setTimeout(() => hovClose(false, true), 120);   // (l'aperçu de la voisine déjà prévu est gardé)
 });
 document.addEventListener('scroll', e => {
   if (!HOV.el || (e.target.closest && e.target.closest('.hovc'))) return;
