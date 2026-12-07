@@ -1918,13 +1918,13 @@ function renderHome() {
     }
     $('#homeInner').innerHTML = h; tvFade($('#homeInner')); fillTileEpg(); return;
   }
+  h += tvHero(fams, tab);   // en premier : même place dans Généralistes et Sport
   // Mes équipes (onglet Sport) : leurs matchs des prochaines 24 h (agenda chargé en coulisse si besoin)
   if (tab === 'sport' && myTeams().length) {
     if (!AGENDA.events && !AGENDA._ld) { AGENDA._ld = 1; loadAgenda().then(() => { AGENDA._ld = 0; const b = document.body.classList; if (b.contains('homeview') && !b.contains('agenda') && !b.contains('vod')) renderHome(); }).catch(() => { AGENDA._ld = 0; }); }
     const te = teamEvents(24); S.teamEv = te;
     if (te.length) h += `<div class="hsec"><h2>Vos équipes</h2><div class="brand fy"><div class="chs">${te.map((e, k) => `<button class="chr" data-tev="${k}" title="${esc(e.title)}"><span class="lg">${imgOrA(logoUrl(e.tv[0].label), e.tv[0].list[0].logo, initials(e.tv[0].label), '')}</span><span class="m"><span class="l">${esc(e.title)}</span><span class="e">${evLine(e)}</span></span></button>`).join('')}</div></div></div>`;
   }
-  h += tvHero(fams, tab);
   h += tvRows(fams, tab === 'sport' ? 'Sport' : 'Généralistes');
   $('#homeInner').innerHTML = h; tvFade($('#homeInner'));
   fillTileEpg(); heroSync();
@@ -1983,7 +1983,7 @@ function tvHero(fams, tab) {
   const now = left.includes('heroSlot') ? heroNow(fams) : '';
   return `<div class="hsec tvhero${left ? '' : ' noplay'}${now ? ' wnow' : ''}">${left}${now}${right}</div>`;
 }
-// carte à droite du lecteur du haut : la chaîne en cours, son émission (barre d'avancement) et la suivante, comme les tuiles
+// carte à droite du lecteur du haut : logo de la chaîne en cours (pas d'image, la vidéo est à côté), son émission (barre d'avancement) et la suivante, comme les tuiles
 // du dessous ; un clic ouvre le grand lecteur
 function heroNow(fams) {
   const c = S.current; if (!c || c.vod) return '';
@@ -1991,7 +1991,7 @@ function heroNow(fams) {
   const logo = (sub && logoUrl(sub.label)) || chLogo(c) || '', G = GUIDE.data, now = Date.now(), l = (G && guideList(c, G)) || [];
   const p = l.find(q => q.start <= now && q.end > now), nx = l.find(q => q.start >= (p ? p.end : now));
   return `<button class="tvc thnow" id="heroNow" data-herofull data-pk="${p ? p.start + '|' + esc(p.title) : ''}" title="Agrandir le lecteur">
-    <span class="tvi${p && p.img ? '' : ' nol'}">${p && p.img ? `<img class="ti" src="${esc(p.img)}" alt="" referrerpolicy="no-referrer" onload="tviFit(this)" onerror="this.parentNode.classList.add('nol');this.remove()">` : ''}
+    <span class="tvi nol">
       <span class="tlg">${logo ? `<img src="${esc(logo)}" alt="" referrerpolicy="no-referrer" onerror="logoFail(this,'rm!')">` : `<b>${esc(initials(label))}</b>`}</span>
       <span class="tch">${logo ? `<img src="${esc(logo)}" alt="" referrerpolicy="no-referrer" data-n="${esc(label)}" onerror="logoFail(this,'nm!')">` : esc(label)}</span>
       ${p ? `<span class="bar"><i style="width:${pct(p)}%"></i></span>` : ''}</span>
@@ -2057,10 +2057,15 @@ function mustEdit() {
     if (q) {
       const a = idx.filter(o => !has(o.t) && o.k.includes(q)).sort((x, y) => (y.k.startsWith(q) - x.k.startsWith(q)) || (y.k.split(' ').some(w => w.startsWith(q)) - x.k.split(' ').some(w => w.startsWith(q))) || y.n - x.n || x.next.start - y.next.start);
       cur = a.slice(0, 8);
-      if (!cur.some(o => o.k === q) && !has(i.value.trim())) cur.push({ t: i.value.trim(), free: 1 });
+      // nom de chaîne tapé (TMC, France 5…) : ses émissions à venir, dans l'ordre de passage
+      const chs = q.length >= 2 ? [...new Set(idx.flatMap(o => [...o.ch]))].filter(l => norm(l).replace(/\s+/g, '').startsWith(q.replace(/\s+/g, '')) || norm(l) === q) : [];
+      if (chs.length) { const seen = new Set(cur.map(o => o.k));
+        const b = idx.filter(o => !has(o.t) && !seen.has(o.k) && chs.some(l => o.ch.has(l))).sort((x, y) => x.next.start - y.next.start).slice(0, 25);
+        if (b.length) cur = cur.concat([{ hd: 'Sur ' + chs.slice(0, 3).join(', ') }], b); }
+      if (!cur.some(o => o.k === q) && !chs.length && !has(i.value.trim())) cur.push({ t: i.value.trim(), free: 1 });
     } else cur = idx.filter(o => !has(o.t) && o.n >= 2 && /[EMI]/.test(o.th || 'E')).sort((x, y) => y.n - x.n || x.next.start - y.next.start).slice(0, 8);
-    sel = Math.min(sel, Math.max(0, cur.length - 1));
-    box.innerHTML = (q ? '' : cur.length ? '<div class="mut">Souvent au programme</div>' : '') + cur.map((o, k) => `<button class="thi mui${k === sel ? ' sel' : ''}" data-k="${k}"><span class="thm"><b>${o.free ? 'Ajouter « ' + esc(o.t) + ' »' : hlq(o.t, q)}</b><small>${o.free ? 'Pas dans le guide pour le moment : repérée dès qu\'elle y apparaît' : esc([...o.ch].slice(0, 3).join(', ') + ' · ' + when(o.next) + (o.n > 1 ? ' · ' + o.n + ' diffusions' : ''))}</small></span><span class="mua">+</span></button>`).join('');
+    sel = Math.min(sel, Math.max(0, cur.length - 1)); if (cur[sel] && cur[sel].hd) sel = cur.findIndex(o => !o.hd);
+    box.innerHTML = (q ? '' : cur.length ? '<div class="mut">Souvent au programme</div>' : '') + cur.map((o, k) => o.hd ? `<div class="mut">${esc(o.hd)}</div>` : `<button class="thi mui${k === sel ? ' sel' : ''}" data-k="${k}"><span class="thm"><b>${o.free ? 'Ajouter « ' + esc(o.t) + ' »' : hlq(o.t, q)}</b><small>${o.free ? 'Pas dans le guide pour le moment : repérée dès qu\'elle y apparaît' : esc([...o.ch].slice(0, 3).join(', ') + ' · ' + when(o.next) + (o.n > 1 ? ' · ' + o.n + ' diffusions' : ''))}</small></span><span class="mua">+</span></button>`).join('');
   };
   const hlq = (t, q) => { if (!q) return esc(t); const n = norm(t), j = n.indexOf(q); return j < 0 || n.length !== t.length ? esc(t) : esc(t.slice(0, j)) + '<mark>' + esc(t.slice(j, j + q.length)) + '</mark>' + esc(t.slice(j + q.length)); };
   const add = o => { if (!o || !o.t || has(o.t)) return; list = list.concat(o.t); save(); i.value = ''; sel = 0; drawChips(); draw(); i.focus(); };
@@ -2072,7 +2077,7 @@ function mustEdit() {
   });
   i.addEventListener('input', () => { sel = 0; draw(); });
   i.addEventListener('keydown', e => { e.stopPropagation();
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (cur.length) { sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + cur.length) % cur.length; draw(); } }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (cur.some(o => !o.hd)) { do sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + cur.length) % cur.length; while (cur[sel].hd); draw(); box.querySelector('.mui.sel')?.scrollIntoView({ block: 'nearest' }); } }
     else if (e.key === 'Enter') { e.preventDefault(); add(cur[sel]); }
     else if (e.key === 'Escape') close();
     else if (e.key === 'Backspace' && !i.value && list.length) { list = list.slice(0, -1); save(); drawChips(); draw(); } });
@@ -2149,7 +2154,7 @@ window.appClosing = () => {
   const prep = root => {
     if (!io || calm.matches || !root) return;
     root.querySelectorAll(ROWS).forEach(r => {
-      if (r.dataset.rv) return; r.dataset.rv = 1;
+      if (r.dataset.rv) return; r.dataset.rv = 1; if (r.classList.contains('tvhero')) return;   // cadre du haut : fixe d'un onglet à l'autre
       // déjà sous les yeux au moment de l'affichage : animé aussi (l'ensemble de la page arrive en cascade)
       r.querySelectorAll('.poster,.tvc,.chr,.tbt').forEach((p, i) => { if (i < 14) p.style.setProperty('--d', (i * 0.035).toFixed(3) + 's'); });
       // déjà à l'écran : en cascade seulement à l'arrivée sur la page ou sur un onglet de Films & séries (pas pendant une recherche)
