@@ -506,7 +506,7 @@ body.homeview:not(.agenda):not(.vod) #home,body.homeview.agenda #agenda,body.hom
 .vd .cv{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:var(--bg3)}
 #vodDetail .vd h3{font-size:22px;margin:0 0 4px;text-transform:none;letter-spacing:0;color:var(--text)}
 .vd .mt{color:var(--text3);font-size:13px;margin-bottom:10px}
-.vd .plot{line-height:1.5;color:var(--text2);font-size:14px}
+.vd .plot{line-height:1.5;color:var(--text2);font-size:14px}.vd .plot.tagl{font-style:italic;font-size:15px;color:var(--text)}
 /* résumés trop longs (épisodes, fiche) : 3 lignes puis « Voir + » */
 .mclamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.mclamp.open{display:block;-webkit-line-clamp:unset;overflow:visible}
 .vd .plot.mclamp{-webkit-line-clamp:5}.ep .ept .mclamp.open{display:block;-webkit-line-clamp:unset;overflow:visible}
@@ -6341,7 +6341,7 @@ async function openVod(it) {
   const mine = inMyList(it), hist = histOf(it);
   let h = `<div class="vd"><div>${cover ? `<img class="cv" src="${esc(cover)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : '<div class="cv"></div>'}</div><div>
     <h3>${esc(it.name)}</h3><div class="mt" id="vodMeta">${esc(meta)}</div>${it.kind === 'movie' ? `<div class="mt" id="vodHdr">${hdrLine(it)}</div>` : ''}
-    <div class="plot">${esc(info.plot || info.description || it.plot || '')}</div>
+    <div class="plot"></div>
     <div id="vodCrew">${info.director ? `<div class="cr">Réalisation : ${esc(info.director)}</div>` : ''}${info.cast || info.actors ? `<div class="cr">Avec : ${esc(info.cast || info.actors)}</div>` : ''}</div>`;
   const listBtn = '';
   const flat = it.kind === 'series' ? epFlat(eps) : []; let fbDone = false;   // boutons Ma liste, Vu… déjà placés (séries : au-dessus des saisons)
@@ -6379,8 +6379,12 @@ async function openVod(it) {
   h += `${fbDone ? '' : `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`}<div class="cr" id="vodLangs">${esc(langLine(it))}</div><div id="vodCast"></div><div id="vodSimilar"></div>`;
   $('#vodDetail').innerHTML = h + '</div></div>';
   showTrailer(it);
-  // résumé absent chez le serveur de l'abonnement (ou film des indexeurs) : celui de TMDB, en français
-  { const pl = $('#vodDetail .vd .plot'); if (pl && !pl.textContent.trim()) tmdbInfo(it).then(ti => { const o = ti && ti.d && ti.d.overview; if (o && pl.isConnected && !pl.textContent.trim()) { pl.textContent = o; moreClamp($('#vodDetail')); } }).catch(() => {}); }
+  // sous le titre : la phrase d'accroche de TMDB (très courte, rien du film dévoilé) ; à défaut, le résumé (serveur de
+  // l'abonnement, sinon TMDB)
+  { const pl = $('#vodDetail .vd .plot'), own = info.plot || info.description || it.plot || '';
+    const put = (t, tag) => { if (!pl || !pl.isConnected) return; pl.textContent = t; pl.classList.toggle('tagl', !!tag); if (!tag) moreClamp($('#vodDetail')); };
+    if (!LS.get('pref.tmdb', '')) put(own);
+    else tmdbInfo(it).then(ti => { const d = ti && ti.d; if (d && d.tagline) put(d.tagline, true); else put(own || (d && d.overview) || ''); }).catch(() => put(own)); }
   V.open = { it, eps, cover, flat };
   ficheLook(it);
   setTimeout(epImgCheck, 0);
