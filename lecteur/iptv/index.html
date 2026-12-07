@@ -2919,7 +2919,7 @@ function movDli() {
 async function movKeep(it) {
   const tm = (VT.it === it && VT.g && VT.g.tm) || {}, save = h => { const o = LS.get('vod.tordl', {}) || {}; if (h && !o[h]) { o[h] = { kind: 'movie', tmdb: it.tmdb || tm.id || 0, g: gKey(it), k: itemKey(it), n: it.name, y: it.year || 0, p: it.cover || '', at: Date.now() }; LS.set('vod.tordl', o); } };
   const send = async x => { const j = await fetch(window.desktop.remux + '/torrent/keep', { method: 'POST', body: JSON.stringify({ src: x.src || x.magnetUrl || x.downloadUrl || '', h: x.h || x.infoHash || '', ep: null, cat: 'films', tmdb: it.tmdb || tm.id || 0, title: it.name, orig: tm.orig || '', year: it.year || tm.year || 0 }) }).then(r => r.json()).catch(e => ({ error: e.message }));
-    if (j.error) throw new Error(j.error); save(j.h); };
+    if (j.error) throw new Error(j.error); save(j.h); dlMyList(it); };
   try {
     const v = await movHave(it);
     if (v.h) await send({ h: v.h });
@@ -5342,16 +5342,49 @@ async function vodSeenFilter(box) {
 async function dlItems(kinds) {
   if (!window.desktop || !window.desktop.remux || vodSrc() !== 'tor') return [];
   const L = await fetch(window.desktop.remux + '/torrent/list').then(r => r.ok ? r.json() : null).catch(() => null); if (!Array.isArray(L)) return [];
-  const M = LS.get('vod.tordl', {}) || {}, seen = new Set(), out = [];
+  const M = LS.get('vod.tordl', {}) || {}, seen = new Set(), out = []; let mlCh = false;
   L.forEach(x => {
     const m = M[x.id]; if (!m) return;
     let it = itemByKey(m.k) || (V.data && V.data._gmap && V.data._gmap.get(m.g)) || null;
     if (!it && m.tmdb) { it = virtItem((m.kind === 'series' ? 's' : 'm') + m.tmdb, { t: m.n, y: m.y }); if (!it.cover && m.p) it.cover = m.p; }
     if (!it || !kinds.includes(it.kind === 'series' ? 's' : 'm')) return;
     const g = gKey(it); if (seen.has(g)) return; seen.add(g);
+    if (!m.ml) { m.ml = 1; mlCh = true; if (it.kind === 'movie') dlMyList(it); }
     out.push({ it, pct: Math.round(x.pct * 100), size: x.size });
   });
+  if (mlCh) LS.set('vod.tordl', M);
+  cleanAsk(L, M).catch(() => {});
   return out;
+}
+// vu : « déjà vu » coché, ou regardé jusqu'au bout
+const seenIt = it => { try { return !!((fbOf(it) || {}).seen || seenAll().some(x => x.f && sameTitle(x, it))); } catch (e) { return false; } };
+// film téléchargé (Télécharger, ou passé à qBittorrent après une lecture) : ajouté à Ma liste s'il n'a pas été vu ; une seule fois
+// (retiré à la main de Ma liste, il n'y revient pas)
+function dlMyList(it) {
+  if (!it || inMyList(it) || seenIt(it)) return;
+  LS.set('vod.mylist2', [{ k: itemKey(it), g: gKey(it), n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0, p: it.cover || '', at: Date.now(), dl: 1 }].concat(myListRaw()));
+}
+/* Films et séries vus depuis plus de 2 semaines encore sur ce PC (téléchargés par l'appli, gardés par elle ou par qBittorrent) :
+   suppression proposée, au plus une fois par jour ; refusée, la question ne revient pas pour ces titres avant un mois */
+async function cleanAsk(L, M) {
+  const A = LS.get('vod.cleanask', {}) || {}, now = Date.now(); if (now - (A._at || 0) < 864e5 || document.querySelector('.modal.open')) return;
+  const old = now - 14 * 864e5, pick = [];
+  for (const x of L) {
+    const m = M[x.id]; if (!m || (A[x.id] && now - A[x.id] < 30 * 864e5)) continue;
+    const it = itemByKey(m.k) || (V.data && V.data._gmap && V.data._gmap.get(m.g)) || (m.tmdb ? virtItem((m.kind === 'series' ? 's' : 'm') + m.tmdb, { t: m.n, y: m.y }) : null); if (!it) continue;
+    const h = seenAll().filter(y => sameTitle(y, it)), last = Math.max(0, ...h.map(y => y.at || 0)), fb = fbOf(it) || {};
+    if (!(fb.seen || h.some(y => y.f)) || (last && last > old) || (!last && (fb.at || 0) > old) || (x.at || 0) > old) continue;
+    pick.push({ id: x.id, name: it.name, size: x.size || 0 });
+  }
+  A._at = now; LS.set('vod.cleanask', A); if (!pick.length) return;
+  const tot = pick.reduce((a, x) => a + x.size, 0), names = [...new Set(pick.map(x => x.name))];
+  const ok = await askConfirm('Libérer de la place sur ce PC ?', ['Vus il y a plus de 2 semaines : ' + names.slice(0, 8).join(', ') + (names.length > 8 ? '… (' + names.length + ' titres)' : '') + '.',
+    'Fichiers effacés du disque (téléchargements de l\'appli et qBittorrent)' + (tot ? ', ' + torMo(tot) + ' libérés' : '') + '. Ils restent dans l\'historique.'], 'Supprimer');
+  if (!ok) { pick.forEach(x => { A[x.id] = now; }); LS.set('vod.cleanask', A); return; }
+  let n = 0; const M2 = LS.get('vod.tordl', {}) || {};
+  for (const x of pick) { const r = await fetch(window.desktop.remux + '/torrent/delete?id=' + x.id, { method: 'POST' }).catch(() => null); if (r && r.ok) { delete M2[x.id]; n++; } }
+  LS.set('vod.tordl', M2); toast(n ? names.length + ' titre' + (names.length > 1 ? 's' : '') + ' supprimé' + (names.length > 1 ? 's' : '') + ' du PC' : 'Suppression impossible');
+  if (n && document.body.classList.contains('vod')) renderVod();
 }
 // identifiants TMDB de tout ce qui est dans Jellyfin (« m603 », « s1399 »), gardés 1 min
 async function jfTmdbAll() {

@@ -426,7 +426,6 @@ async function give(t) {
   await new Promise(r => { try { t.destroy({ destroyStore: false }, () => r()); } catch (e) { r(); } });
   await qbtGiveBuf(buf, h, dir, cat, watched);
 }
-// torrents laissés ouverts à la fermeture de l'appli (ou envoi raté) : confiés à qBittorrent maintenant
 /* Torrents déjà confiés à qBittorrent avec les trackers publics en trop : retirés (s'il reste le tracker du torrent), puis
    annonce immédiate au bon tracker. Une fois au lancement. */
 async function qbtFixTrackers() {
@@ -440,12 +439,21 @@ async function qbtFixTrackers() {
     await qbt('/api/v2/torrents/reannounce', { method: 'POST', body: form({ hashes: t.hash }) }).catch(() => {});
   }
 }
+// torrents laissés ouverts à la fermeture de l'appli (ou envoi raté) : confiés à qBittorrent maintenant
 async function giveLeft() {
   const o = idxRead();
   for (const [h, e] of Object.entries(o)) {
-    if (!e.give || e.qbt || (client && client.get(h))) continue;
+    if (e.qbt || (client && client.get(h))) continue;
     let buf = null; try { buf = cleanTorrent(fs.readFileSync(path.join(META, h + '.torrent'))); } catch (er) { continue; }
-    await qbtGiveBuf(buf, h, e.dir || DIR, e.cat || '', e.w).catch(() => {});
+    let w = e.w;
+    /* film ou série gardé par l'appli sans être passé à qBittorrent (anciennes versions, envoi raté) : confié aussi, avec son
+       tracker d'origine (fichier .torrent), pour les vidéos déjà commencées ; un simple aperçu (< 5 %) reste à l'appli */
+    if (!e.give) {
+      if (!e.name || !fs.existsSync(path.join(e.dir || DIR, e.name))) continue;
+      const k = keptFiles(h), v = (k || []).filter(f => VID(f.name) && f.p >= 0.05); if (!v.length) continue;
+      w = v.map(f => f.i);
+    }
+    await qbtGiveBuf(buf, h, e.dir || DIR, e.cat || '', w).catch(() => {});
   }
 }
 // épisode suivant d'une saison complète : son début (≈ 64 Mo) demandé d'avance, pendant la fin de l'épisode en cours
@@ -586,7 +594,9 @@ module.exports = function handleTorrent(req, res, u) {
         try { if (!buf) buf = cleanTorrent(fs.readFileSync(path.join(META, h + '.torrent'))); } catch (e) {}
         await qbtEnsure(QBT);
         const fd = new FormData();
-        if (buf) fd.append('torrents', new Blob([buf], { type: 'application/x-bittorrent' }), h + '.torrent'); else fd.append('urls', src);
+        // lien magnet sans tracker : trackers publics ajoutés (comme pour la lecture) ; sinon ceux du torrent, seuls
+        if (buf) fd.append('torrents', new Blob([buf], { type: 'application/x-bittorrent' }), h + '.torrent');
+        else fd.append('urls', /[?&]tr=/i.test(src) ? src : src + TRACKERS.map(x => '&tr=' + encodeURIComponent(x)).join(''));
         fd.append('savepath', await dlDir()); fd.append('category', o.cat || ''); fd.append('tags', 'lecteur');
         fd.append('autoTMM', 'false'); fd.append('contentLayout', 'Original'); fd.append('useDownloadPath', 'false');
   fd.append('sequentialDownload', 'true'); fd.append('firstLastPiecePrio', 'true');   // dans l'ordre de lecture, début et fin d'abord (index des MKV) : lisible pendant le téléchargement
