@@ -1,7 +1,9 @@
 # Guide des programmes du lecteur IPTV : à partir du guide TV libre XML TV Fr (https://xmltvfr.fr, ~400 chaînes accessibles
 # en France), garde pour chaque chaîne les programmes de 2 h avant à 30 h après maintenant, en JSON compact.
 # Plus complet que le guide du serveur de l'abonnement (souvent vide ou limité au titre).
-# Usage : python3 lecteur/scripts/build-epg.py fichier.xml.gz > epg.json
+# Usage : python3 lecteur/scripts/build-epg.py fichier.xml.gz [canal.json] > epg.json
+#   canal.json (facultatif, scripts/grab-canal.py) : grille publiée par Canal+ pour une centaine de grandes chaînes. Quand elle
+#   est là, elle fait foi pour les titres et les horaires de ces chaînes ; XML TV Fr y ajoute résumés, images et thèmes.
 #   {"at": ms, "src": "...", "ch": {"TF1.fr": [[début s, fin s, titre, sous-titre, résumé, image, thème], ...]}, "k": {"tf1": "TF1.fr", ...}}
 # image : numéro d'image SFR (le plus courant, adresse recomposée par la page) ou adresse complète, '' sinon ;
 # thème : F film, S série, J jeunesse, P sport, I info, D documentaire, E divertissement, M magazine, X adultes, '' autre
@@ -118,6 +120,26 @@ def main():
         n0 = len(ch[cid]); ch[cid] = [p for p in ch[cid] if (cid, day(p[0])) not in bad]; drop += n0 - len(ch[cid])
         if not ch[cid]: del ch[cid]
     print('jours recopiés écartés :', len(bad), '(' + str(drop) + ' émissions dans la fenêtre) —', ', '.join(sorted(c + ' ' + d for c, d in bad if not c.startswith('Eurosport360'))[:40]), file=sys.stderr)
+    # Deuxième source (Canal+) : fait foi pour les chaînes qu'elle couvre ; résumé, image et thème repris de XML TV Fr pour la même
+    # émission (même titre à 20 min près) ; au-delà de la fin de sa grille, la suite de XML TV Fr
+    if len(sys.argv) > 2:
+        try: cp = json.load(open(sys.argv[2])).get('ch', {})
+        except Exception as e: cp = {}; print('grille Canal+ illisible :', e, file=sys.stderr)
+        used, diff = 0, []
+        for cid, l2 in cp.items():
+            l2 = [p for p in l2 if p[1] >= lo and p[0] <= hi]
+            if len(l2) < 3: continue
+            old = ch.get(cid, [])
+            cur = lambda l: next((p[2] for p in l if p[0] <= now < p[1]), '')
+            if cur(old) and cur(l2) and tkey(cur(old)) != tkey(cur(l2)): diff.append(cid + ' : « ' + cur(old) + ' » → « ' + cur(l2) + ' »')
+            new = []
+            for a, b, t, st in l2:
+                m = next((p for p in old if abs(p[0] - a) <= 1200 and tkey(p[2]) == tkey(t)), None)
+                new.append([a, b, t, st or (m[3] if m else ''), m[4] if m else '', m[5] if m else '', m[6] if m else ''])
+            end = new[-1][1]
+            ch[cid] = new + [p for p in old if p[0] >= end]; used += 1
+        print('grille Canal+ retenue pour', used, 'chaînes ; émission en cours différente de XML TV Fr pour', len(diff), file=sys.stderr)
+        for x in diff[:40]: print('  ' + x, file=sys.stderr)
     swapped = 0
     for cid, l in ch.items():
         l.sort(key=lambda p: p[0])
