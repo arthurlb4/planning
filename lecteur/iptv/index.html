@@ -3326,7 +3326,7 @@ const PM = { el: null, sub: false };
 function pmClose() { if (PM.el) PM.el.remove(); PM.el = null; PM.sub = false; }
 function pmHtml() {
   const it = V.open && V.open.it; if (!it) return '';
-  const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get('pos.' + url, 0) : 0;
+  const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get(posK(url), 0) : 0;
   const torOn = vodSrc() === 'tor', g = VT.g, tl = VT.it === it ? VT.list : [], bx = tl.length ? torBest(tl, g) : null, jf = JF.for === it && JF.link;
   if (PM.sub) {
     /* flèche du bouton Lecture : toutes les versions (le téléchargement a son propre bouton à côté) — reprise en cours, IPTV,
@@ -3465,7 +3465,10 @@ prwSettings();
    partagée avec ses autres applications). Page web en https : seul « localhost » (le PC du serveur) est joignable. */
 const JF = { shown: [], cur: null, t: 0 };
 // position de lecture retenue sous l'adresse sans la clé d'accès (les positions sont synchronisées entre appareils)
-const posK = u => 'pos.' + String(u || '').replace(/[?&]api_?key=[^&]*/i, '');
+// clé d'une position de lecture : empreinte de l'adresse (synchronisée, l'adresse contient les identifiants de l'abonnement)
+// replay : position gardée sur l'appareil seulement (adresse propre à chaque lancement), effacée au démarrage suivant
+const posK = u => (/\/timeshift\//.test(u || '') ? 'dev.rpos.' : 'pos.') + urlH(String(u || '').replace(/[?&]api_?key=[^&]*/i, ''));
+try { Object.keys(localStorage).forEach(f => { if (/^iptv\.dev\.rpos\./.test(f)) localStorage.removeItem(f); }); } catch (e) {}
 const jfConf = () => { const c = LS.get('dev.jf', null); return c && c.url && c.token ? c : null; };
 const jfDev = () => { let d = LS.get('dev.jfdev', ''); if (!d) { d = 'iptv-' + Math.random().toString(36).slice(2, 12); LS.set('dev.jfdev', d); } return d; };
 // En-tête « Authorization » (Jellyfin 10.11 refuse par défaut les anciens en-têtes X-Emby-… : erreur 400), jeton compris une fois connecté
@@ -3962,7 +3965,7 @@ $('#qualMenu').addEventListener('click', e => {
     const m = $('#qualMenu'), x = m._fv[+fb.dataset.fv], c = S.current; m.hidden = true;
     if (!x || !c || !c.it || c.url.includes('/' + x.id + '.')) return;
     LS.set('vver.' + c.it.id, x.id);
-    const url = vodUrl('movie', x.id, x.ext), pos = curPos(); if (pos > 10) LS.set('pos.' + url, Math.floor(pos));
+    const url = vodUrl('movie', x.id, x.ext), pos = curPos(); if (pos > 10) LS.set(posK(url), Math.floor(pos));
     play(Object.assign({}, c, { url }));
     return;
   }
@@ -6642,7 +6645,7 @@ function remapList(l, hist) {
     const it = D._gmap.get(e.g), nk = it ? itemKey(it) : VK.test(e.g) ? e.g : 'x' + e.g;   // hors abonnement : fiche TMDB
     if (nk !== e.k) { e.k = nk; ch = true; }
     if (it && hist && e.url && !loc(e.url) && hostOf(e.url) !== srvKey()) {   // titre retrouvé sur un autre serveur : nouvelle adresse
-      if (it.kind === 'movie') { const pk = vodPick(it), nu = vodUrl('movie', pk.id, pk.ext); if (e.pos) LS.set('pos.' + nu, e.pos); e.url = nu; }
+      if (it.kind === 'movie') { const pk = vodPick(it), nu = vodUrl('movie', pk.id, pk.ext); if (e.pos) LS.set(posK(nu), e.pos); e.url = nu; }
       else e.url = '';
       e.nx = null; ch = true;
     }
@@ -7056,7 +7059,7 @@ async function openVod(it) {
   const listBtn = '';
   const flat = it.kind === 'series' ? epFlat(eps) : []; let fbDone = false;   // boutons Ma liste, Vu… déjà placés (séries : au-dessus des saisons)
   if (it.kind === 'movie') {
-    const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get('pos.' + url, 0) : 0;
+    const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get(posK(url), 0) : 0;
     if (it.jfx) { JF.link = it.jfx; JF.for = it; const ud = it.jfx.UserData || {}, jp = ud.PlaybackPositionTicks ? ud.PlaybackPositionTicks / 1e7 : 0;
       h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-jfplay><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${jp > 60 ? 'Reprendre à ' + fmtDur(jp) : 'Lecture'}</button><span class="hint" style="align-self:center">Dans Ma médiathèque</span></div>`; }
     else if (it.tor) h += `<div class="row" style="margin-top:14px"><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Toutes les versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC, sans le regarder (qBittorrent, meilleure version de moins de 20 Go)') : ''}</div>`;
@@ -7069,7 +7072,7 @@ async function openVod(it) {
   else {
     // Reprendre l'épisode en cours (ou le suivant à voir), sinon le premier
     let k0 = resumeIdx(it, flat, hist); const started = k0 >= 0; if (k0 < 0) k0 = 0;
-    const x0 = flat[k0], u0 = epUrl(x0), p0 = LS.get('pos.' + u0, 0) || (hist && hist.url === u0 ? hist.pos : 0);
+    const x0 = flat[k0], u0 = epUrl(x0), p0 = LS.get(posK(u0), 0) || (hist && hist.url === u0 ? hist.pos : 0);
     h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-epk="${k0}"><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${started ? (p0 > 60 ? 'Reprendre ' : 'Regarder ') + 'S' + x0.s + 'E' + x0.n : 'Regarder S' + x0.s + 'E' + x0.n}</button>${listBtn}</div>`;
     const seasons = [...new Set(flat.map(x => x.s))];
     const cur = LS.get('season.' + it.id, x0.s), sel = seasons.includes(+cur) ? +cur : seasons[0];
@@ -7080,7 +7083,7 @@ async function openVod(it) {
     h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true;   // Ma liste, Vu… au-dessus des saisons
     h += `<div class="row" style="margin-top:14px;align-items:center;gap:12px"><select class="field" id="seasonSel" style="width:auto;margin:0">${seasons.map(n => { const [a, b] = sst(n); return `<option value="${n}"${n === sel ? ' selected' : ''}>Saison ${n} · ${a} / ${b} vus</option>`; }).join('')}</select>
       <span class="ssp" title="${sv} épisode${sv > 1 ? 's' : ''} vu${sv > 1 ? 's' : ''} sur ${st}"><i style="width:${st ? Math.round(sv / st * 100) : 0}%"></i></span><span class="hint" style="margin:0">${sv} / ${st}</span></div><div class="eps">`;
-    h += flat.map((x, k) => [x, k]).filter(([x]) => x.s === sel).map(([x, k]) => { const url = epUrl(x), pos = LS.get('pos.' + url, 0), d = x.e.info || {}, dur = +d.duration_secs || 0;
+    h += flat.map((x, k) => [x, k]).filter(([x]) => x.s === sel).map(([x, k]) => { const url = epUrl(x), pos = LS.get(posK(url), 0), d = x.e.info || {}, dur = +d.duration_secs || 0;
       const img = d.movie_image || d.cover_big || '', vu = isEp(x, k), pct = vu ? 100 : dur && pos ? Math.min(100, pos / dur * 100) : 0;
       return `<button class="ep${vu ? ' vu' : ''}" data-epk="${k}" data-epn="${x.n}"><span class="epi" ${img ? `data-img="${esc(img)}" style="background-image:url('${esc(img)}')"` : ''}><span class="n">${esc(x.n)}</span>${pct ? `<i style="width:${pct}%"></i>` : ''}</span><span class="ept"><b>${esc(cleanTitle(x.e.title || 'Épisode ' + x.n).replace(/^.*?S\d+\s*E\d+\s*[-:·]?\s*/i, '') || 'Épisode ' + x.n)}</b><span class="d">${esc([fmtDur(d.duration_secs) || d.duration, pos > 60 ? 'vu jusqu\'à ' + fmtDur(pos) : ''].filter(Boolean).join(' · '))}</span><span class="eppl">${esc(d.plot || '')}</span></span></button>`; }).join('');
     h += '</div>';
@@ -7328,7 +7331,7 @@ $('#vodDetail').addEventListener('click', e => {
   if (v) return openVlc({ name: V.open.it.name, url: v.dataset.vlc });
   if (!b) return;
   const it = V.open.it, url = b.dataset.pm;
-  if (b.hasAttribute('data-zero')) LS.set('pos.' + url, 0);
+  if (b.hasAttribute('data-zero')) LS.set(posK(url), 0);
   closeModals();
   playVod(it, url, null, null);
 });
@@ -8518,7 +8521,7 @@ video.addEventListener('waiting', () => {
   const [go, x] = box.querySelectorAll('button');
   x.onclick = () => box.remove();
   go.onclick = () => { box.remove(); LS.set('vver.' + c.it.id, lighter.id); const url = vodUrl('movie', lighter.id, lighter.ext), pos = curPos();
-    if (pos > 10) LS.set('pos.' + url, pos); play(Object.assign({}, c, { url })); };
+    if (pos > 10) LS.set(posK(url), pos); play(Object.assign({}, c, { url })); };
 });
 // Épisode suivant : bouton pendant le générique de fin (40 dernières secondes), puis lancement automatique après 8 s
 const NXT = { t: 0, url: '' };
@@ -9735,7 +9738,13 @@ const listKey = p => p.id === 'builtin' ? 'builtin' : (p.url || p.id);
 const SY = { busy: false, timer: 0, at: LS.get('sync.at', 0), err: '' };
 syncTouch.ready = true;
 // ménage : positions de replay gardées avant (une par lancement, inutiles ensuite)
-try { const st = LS.get('sync.stamps', {}); let n = 0; Object.keys(localStorage).forEach(f => { if (/^iptv\.pos\./.test(f) && /\/timeshift\//.test(f)) { localStorage.removeItem(f); delete st[f.slice(5)]; n++; } }); if (n) localStorage.setItem('iptv.sync.stamps', JSON.stringify(st)); } catch (e) {}
+// positions rangées sous leur adresse (anciennes versions) : passées sous l'empreinte de l'adresse
+try { const st = LS.get('sync.stamps', {}); let n = 0; Object.keys(localStorage).forEach(f => {
+  if (!/^iptv\.pos\./.test(f) || !/:\/\//.test(f)) return;
+  const k = f.slice(5), u = k.slice(4);
+  if (!/\/timeshift\//.test(u)) { const nk = posK(u); if (localStorage.getItem('iptv.' + nk) == null) { localStorage.setItem('iptv.' + nk, localStorage.getItem(f)); st[nk] = st[k] || Date.now(); } }
+  localStorage.removeItem(f); delete st[k]; n++;
+}); if (n) localStorage.setItem('iptv.sync.stamps', JSON.stringify(st)); } catch (e) {}
 function stamps() { return LS.get('sync.stamps', {}); }
 function setStamp(k, t) { const st = stamps(); st[k] = t; try { localStorage.setItem('iptv.sync.stamps', JSON.stringify(st)); } catch (e) {} }
 // clé locale → clé partagée (les favoris et récentes sont rangés par liste, repérée par son adresse, pas par son numéro local)
@@ -9761,8 +9770,8 @@ function syncTouch(k) {
   if (/^pos\./.test(k)) { if (!SY.timer) SY.timer = setTimeout(() => { SY.timer = 0; syncNow(); }, 120e3); return; }
   clearTimeout(SY.timer); SY.timer = setTimeout(() => { SY.timer = 0; syncNow(); }, 4000);
 }
-// jamais synchronisé : position dans un replay (adresse propre à chaque lancement, et qui contient les identifiants)
-function noSync(k) { return /^pos\./.test(k) && /\/timeshift\//.test(k); }
+// jamais synchronisé : position rangée sous son adresse (anciennes versions, replay compris : l'adresse contient les identifiants)
+function noSync(k) { return /^pos\./.test(k) && /:\/\//.test(k); }
 function syncListRemoved(p) { const sk = 'list@' + listKey(p); setStamp(sk, Date.now()); const tb = LS.get('sync.tomb', {}); tb[sk] = 1; localStorage.setItem('iptv.sync.tomb', JSON.stringify(tb)); clearTimeout(SY.timer); SY.timer = setTimeout(syncNow, 1500); }
 async function syncHash(code) {
   const data = new TextEncoder().encode('iptv-sync:' + code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
@@ -9943,7 +9952,7 @@ async function syncNow() {
     }
     L = localItems();
     const merged = Object.assign({}, R);
-    for (const sk in merged) if (noSync(sk)) { delete merged[sk]; needPush = true; }   // positions de replay déjà envoyées : retirées
+    for (const sk in merged) if (noSync(sk)) { delete merged[sk]; needPush = true; }   // positions envoyées sous leur adresse (anciennes versions) : retirées
     for (const sk in L) if (!merged[sk] || L[sk][1] > merged[sk][1]) { merged[sk] = L[sk]; needPush = true; }
     if (needPush || !remote.items) {
       await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ k, doc: { v: 1, items: merged } }) });
