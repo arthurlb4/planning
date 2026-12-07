@@ -608,6 +608,19 @@ body.homeview #channels,body.homeview #player{display:none}
 .tvc .tvn{display:block;max-width:100%;min-width:0;font-size:14px;font-weight:500;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tvc .tvs{display:block;max-width:100%;min-width:0;font-size:12px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* TV : programme et horaire dans une case légère glissée sous l'image, comme sous les affiches des films */
+.tvlastw{margin-bottom:6px}
+.tvlast{display:flex;align-items:center;gap:16px;width:min(620px,100%);padding:10px 14px 10px 10px;border-radius:16px;background:rgba(255,255,255,.05);border:.5px solid var(--border);color:var(--text);text-align:left;cursor:pointer;transition:background-color .2s}
+.tvlast:hover{background:rgba(255,255,255,.09)}
+.tvlast .tli{position:relative;flex:none;width:176px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#141413;display:flex;align-items:center;justify-content:center}
+.tvlast .tli .ti{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tvlast .tlg{position:relative;max-width:60%;max-height:44%;display:flex}.tvlast .tli:has(.ti) .tlg{position:absolute;left:8px;bottom:7px;max-width:42%;max-height:26%}
+.tvlast .tlg img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.tvlast .tlm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tvlast small{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}.tvlast b{font-size:17px}
+.tvlast .tlm>span:not(.bar){font-size:14px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tvlast em{font-style:normal;font-size:12px;color:var(--text3)}
+.tvlast .bar{display:block;height:3px;margin-top:6px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden;max-width:240px}.tvlast .bar i{display:block;height:100%;background:var(--text)}
+.tvlast .tlp{flex:none;width:44px;height:44px;border-radius:50%;background:var(--text);display:flex;align-items:center;justify-content:center}.tvlast .tlp svg{width:20px;height:20px;fill:#111;stroke:none;margin-left:2px}
+@media (max-width:600px){.tvlast .tli{width:120px}.tvlast .tlp{display:none}}
 .tvc{gap:0}.tvc .tvi{z-index:1}.tvc .tvn{margin-top:-22px;padding:30px 12px 2px;background:rgba(255,255,255,.045);border-radius:0 0 0 0}.tvc .tvs{padding:0 12px 9px;min-height:1.3em;background:rgba(255,255,255,.045);border-radius:0 0 12px 12px}
 /* tuile de marque en tête de rangée TV : capsule verticale à la hauteur des images, halo à la couleur de la marque derrière
    le logo ; reste collée à gauche quand on fait défiler la rangée (les vignettes glissent dessous) */
@@ -1890,6 +1903,7 @@ function renderHome() {
     const te = teamEvents(24); S.teamEv = te;
     if (te.length) h += `<div class="hsec"><h2>Vos équipes</h2><div class="brand fy"><div class="chs">${te.map((e, k) => `<button class="chr" data-tev="${k}" title="${esc(e.title)}"><span class="lg">${imgOrA(logoUrl(e.tv[0].label), e.tv[0].list[0].logo, initials(e.tv[0].label), '')}</span><span class="m"><span class="l">${esc(e.title)}</span><span class="e">${evLine(e)}</span></span></button>`).join('')}</div></div></div>`;
   }
+  h += tvLast(fams);
   h += tvRows(fams, tab === 'sport' ? 'Sport' : 'Généralistes');
   $('#homeInner').innerHTML = h; tvFade($('#homeInner'));
   fillTileEpg();
@@ -1923,7 +1937,22 @@ function setHomeView(on, mini, page) {
   else if (on && page === 'vod') { if (S.arrive && Date.now() - S.arrive < 50) { $('#vodInner').querySelectorAll(':scope > :not(.vtop)').forEach(el => el.remove()); } if (S.arrive && Date.now() - S.arrive < 50) requestAnimationFrame(() => setTimeout(() => { if (document.body.classList.contains('vod')) renderVod(); }, 0)); else renderVod(); }
   else if (on) renderHome();
 }
+/* En haut de l'accueil TV, quand rien n'est en lecture : la dernière chaîne regardée, avec son émission en cours, à relancer d'un clic */
+function tvLast(fams) {
+  S.lastList = null;
+  if (S.current || !S.pl) return '';
+  const u = LS.get('last.' + S.pl.id), c = u && S.channels.find(x => x.url === u); if (!c || c.vod) return '';
+  const sub = fams.reduce((a, f) => a || f.subs.find(x => x.list.includes(c)), null);
+  const list = sub ? sub.list.slice() : [c].concat(variantsOf(c).filter(x => x !== c)); S.lastList = list;
+  const label = sub ? sub.label : niceName(c), logo = (sub && logoUrl(sub.label)) || chLogo(c) || '';
+  const G = GUIDE.data, now = Date.now(), p = G && (guideList(list[0], G) || []).find(q => q.start <= now && q.end > now);
+  return `<div class="hsec tvlastw"><button class="tvlast" data-last title="Regarder ${esc(label)}">
+    <span class="tli">${p && p.img ? `<img class="ti" src="${esc(p.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span class="tlg">${logo ? `<img src="${esc(logo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<b>${esc(initials(label))}</b>`}</span></span>
+    <span class="tlm"><small>Reprendre</small><b>${esc(label)}</b><span>${esc(p ? p.title : 'Dernière chaîne regardée')}</span>${p ? `<em>${hm(p.start)}–${hm(p.end)}</em><span class="bar"><i style="width:${pct(p)}%"></i></span>` : ''}</span>
+    <span class="tlp"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span></button></div>`;
+}
 $('#homeInner').addEventListener('click', e => {
+  if (e.target.closest('[data-last]') && S.lastList) { play(S.lastList[0], S.lastList.slice(1)); return; }
   const tv = e.target.closest('[data-tev]'); if (tv) { const ev = S.teamEv[+tv.dataset.tev]; if (ev) play(ev.tv[0].list[0], ev.tv[0].list.slice(1)); return; }
   const b = e.target.closest('[data-play]'); if (!b) return;
   const [i, j] = b.dataset.play.split(':').map(Number), s = S.tiles[i].subs[j];
