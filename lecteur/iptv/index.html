@@ -611,9 +611,10 @@ body.homeview #channels,body.homeview #player{display:none}
 /* TV : programme et horaire dans une case légère glissée sous l'image, comme sous les affiches des films */
 .tvlastw{margin-bottom:6px}
 .tvhero{display:grid;grid-template-columns:minmax(0,640px) minmax(280px,680px);gap:18px;align-items:stretch;margin:26px 0 10px}
-/* bandeau clair sur toute la largeur derrière le haut de l'accueil TV */
-.tvhero{position:relative;isolation:isolate;margin:34px 0 34px}.tvhero::before{content:'';position:absolute;z-index:-1;inset:-20px -24px;background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.035));border-top:.5px solid rgba(255,255,255,.1);border-bottom:.5px solid rgba(255,255,255,.06)}
-@media (max-width:700px){.tvhero::before{inset:-14px -14px}}
+/* bandeau clair sur toute la largeur derrière le haut de l'accueil TV : fond de la page qui défile (passe aussi sous la barre
+   de défilement), de la barre d'onglets à 22 px sous le haut ; position mise à jour par heroBand */
+.tvhero{margin:34px 0 34px}
+#home.band{background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.035)) 0 var(--by)/100% var(--bh) no-repeat local,linear-gradient(rgba(255,255,255,.07),rgba(255,255,255,.07)) 0 calc(var(--by) + var(--bh))/100% 1px no-repeat local}
 .thlg.crs{width:46px;justify-content:center;gap:0}.thlg.crs img{width:22px;height:22px;max-width:22px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}.thlg.crs img+img{margin-left:2px}
 .tvhero.noplay{grid-template-columns:minmax(0,1fr)}
 .tvhero .thslot{aspect-ratio:16/9;border-radius:14px;background:#000;align-self:start}
@@ -1937,8 +1938,15 @@ async function heroCrests() {
     const l = b.querySelector('.thlg'); l.classList.add('crs'); l.innerHTML = v.map(u => `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('');
   }
 }
+function heroBand() {
+  const home = $('#home'), h = home && home.querySelector('#homeInner .tvhero'); if (!home) return;
+  if (!h) { home.classList.remove('band'); return; }
+  const set = () => { if (!h.isConnected) return; const r = h.getBoundingClientRect(), y = r.top - home.getBoundingClientRect().top + home.scrollTop, mt = parseFloat(getComputedStyle(h).marginTop) || 0;
+    home.style.setProperty('--by', Math.max(0, y - mt - 4) + 'px'); home.style.setProperty('--bh', (r.height + mt + 4 + 22) + 'px'); home.classList.add('band'); };
+  set(); if (heroBand.ro) heroBand.ro.disconnect(); heroBand.ro = new ResizeObserver(set); heroBand.ro.observe(h);
+}
 async function tvCrests() {
-  tvNolFill(); heroImgFill(); heroCrests().catch(() => {});
+  tvNolFill(); heroImgFill(); heroBand(); heroCrests().catch(() => {});
   for (const b of [...document.querySelectorAll('#homeInner .tvc[data-crest]:not([data-cr])')]) {
     b.dataset.cr = '1';
     const v = await crestOf(b.dataset.crest, b.title);
@@ -2099,17 +2107,28 @@ async function subTeamEvents() {
   // chaînes américaines de sport (ESPN, ABC, TNT, NBA TV, FanDuel Sports / Bally, NBC, Peacock, Prime…) : leur programme aussi
   const US = /(^|[^a-z])(us|usa|united states|états-unis|etats-unis)([^a-z]|$)/i, USSP = /\b(espn\d?|abc|tnt|tru ?tv|nba ?tv|fanduel|bally|nbc|peacock|prime video|amazon|fox sports|fs1|cbs sports|sportsnet)\b/i;
   for (const c of S.channels) { const n = (c.name || '') + ' ' + (c.group || ''); if (hit(c.name || '')) named.push(c); else if (/\b(nba|league ?pass)\b/i.test(n) || (USSP.test(c.name || '') && US.test(n))) nba.push(c); }
+  /* heure tirée du nom de la chaîne : seulement avec une date (aujourd'hui ou demain) ; sans date, la chaîne peut être celle
+     d'un match passé restée dans l'abonnement */
   const fromName = nm => { const m = /(\d{1,2})[:h](\d{2})/.exec(nm); if (!m) return 0; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0);
-    const dm = /(\d{1,2})[/.](\d{1,2})(?![:h\d])/.exec(nm); if (dm) d.setMonth(+dm[2] - 1, +dm[1]); else if (d.getTime() < now - 4 * 3600e3) d.setDate(d.getDate() + 1); return d.getTime(); };
+    const iso = /(20\d\d)-(\d{1,2})-(\d{1,2})/.exec(nm), dm = iso ? [0, iso[3], iso[2]] : /(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{2,4}))?(?![:h\d])/.exec(nm);
+    if (!dm) return 0; d.setMonth(+dm[2] - 1, +dm[1]);
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0); return d >= t0 && d < +t0 + 2 * 864e5 ? d.getTime() : 0; };
+  // nom de chaîne qui annonce un match (« A vs. B », « A v B », « A @ B », « A / B »), pas une chaîne locale (« CBS 5 San Antonio »)
+  const isMatch = nm => /\S\s+(vs\.?|v|@|at|x|\/|-)\s+\S/i.test(nm);
+  /* équipe NBA (Spurs…) : l'autre équipe doit aussi être de la NBA, ou le match annoncé comme NBA (« Spurs vs. Arsenal » :
+     Tottenham, au football) */
+  const NBA = /\b(nba|hawks|celtics|nets|hornets|bulls|cavaliers|cavs|mavericks|mavs|nuggets|pistons|warriors|rockets|pacers|clippers|lakers|grizzlies|heat|bucks|timberwolves|wolves|pelicans|knicks|thunder|magic|76ers|sixers|suns|trail ?blazers|blazers|kings|raptors|jazz|wizards|spurs)\b/gi;
+  const nbaOk = (t, txt) => { if (!/^(spurs|san antonio)/i.test(norm(t[0]))) return true; const l = (norm(txt).match(NBA) || []).filter(x => !/spurs/i.test(x)); return l.length > 0; };
   for (const c of named.slice(0, 30)) {
+    if (!isMatch(c.name || '') || !nbaOk(hit(c.name), c.name + ' ' + (c.group || ''))) continue;
     const l = await getEpg(c, 6).catch(() => null), p = (l || []).find(q => hit(q.title + ' ' + (q.desc || '')));
-    const st = p ? p.start : fromName(c.name); if (!st) continue;
+    const st = p ? p.start : fromName(c.name); if (!st || (p ? p.end : st + 150 * 60e3) < now) continue;
     out.push({ start: st, end: p ? p.end : st + 150 * 60e3, title: p && hit(p.title) ? p.title : niceName(c), desc: p ? p.desc || '' : '', sport: sportOf(c.name + ' ' + (c.group || '')), comp: '', tv: [{ label: niceName(c), list: [c] }] });
   }
   // une seule version par chaîne (nom propre), 40 chaînes au plus
   const one = new Map(); nba.forEach(c => { const k = niceName(c); if (!one.has(k)) one.set(k, c); });
   for (const c of [...one.values()].slice(0, 40)) for (const p of (await getEpg(c, 30).catch(() => null)) || []) {
-    if (p.end <= now || !hit(p.title + ' ' + (p.desc || ''))) continue;
+    if (p.end <= now || !hit(p.title + ' ' + (p.desc || '')) || !nbaOk(hit(p.title + ' ' + (p.desc || '')), p.title + ' ' + (p.desc || '') + ' ' + c.name)) continue;
     const sp = /nba|basket/i.test(p.title + ' ' + (p.desc || '') + ' ' + c.name) ? 'Basket' : sportOf(p.title + ' ' + (p.desc || ''));
     // titre générique (« NBA Basketball ») : le match tiré du résumé (« San Antonio Spurs at Los Angeles Lakers »)
     const ttl = hit(p.title) ? p.title : (String(p.desc || '').split(/[.\n]/).find(x => hit(x)) || p.title).trim().slice(0, 80);
@@ -2131,9 +2150,9 @@ function mustToday(fams, from, to, max) {
   if (teams.length && S.pl && (!S.subEv || Date.now() - S.subEv.at > 15 * 60e3) && !S.subEvLd) { S.subEvLd = 1;
     subTeamEvents().then(l => { S.subEv = { at: Date.now(), l }; S.subEvLd = 0; const b = document.body.classList; if (l.length && b.contains('homeview') && !b.contains('vod') && !b.contains('agenda')) renderHome(); }).catch(() => { S.subEvLd = 0; }); }
   /* match trouvé dans l'abonnement (heure souvent tirée du nom de la chaîne, parfois dans un autre fuseau) : écarté si le
-     programme TV a déjà un match de la même équipe à moins de 14 h ; celui du programme est gardé */
+     programme TV a déjà un match de la même équipe à moins de 20 h ; celui du programme est gardé */
   const AG = AGENDA.events || [], dupAg = e => { const t = norm(e.title + ' ' + (e.desc || '')), res = teams.filter(re => re.test(t));
-    return res.length && AG.some(a => Math.abs(a.start - e.start) < 14 * 3600e3 && res.some(re => re.test(norm(a.title + ' ' + (a.comp || ''))))); };
+    return res.length && AG.some(a => Math.abs(a.start - e.start) < 20 * 3600e3 && res.some(re => re.test(norm(a.title + ' ' + (a.comp || ''))))); };
   AG.concat(S.subEv ? S.subEv.l.filter(e => !dupAg(e)) : []).forEach(e => {
     if (e.end <= from || (from !== now && e.start < from) || e.start >= end.getTime() || !e.tv || !e.tv.length) return;
     const t = norm(e.title + ' ' + (e.comp || '')), sp = e.sport || '';
