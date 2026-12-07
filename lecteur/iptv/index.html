@@ -4359,11 +4359,21 @@ async function nowEpg(c) {
   // vidéo avec sa barre « baissait et remontait » — toutes les minutes et à chaque changement de chaîne) ; vidée seulement
   // si la chaîne a changé
   const el = $('#nowEpg'); if (el.dataset.c !== c.url) { el.dataset.c = c.url; el.innerHTML = '&nbsp;'; }
+  // replay, différé : l'émission à l'endroit lu (d'après le guide ; sinon celle choisie), avec son jour et ses horaires
+  if (c.replayOf && c.rp) {
+    const at = (c.rpSeg || c.rp.start) + (curPos() || 0) * 1000, G = GUIDE.data, l = G && !epgOff(c.replayOf) ? guideList(c.replayOf, G) || [] : [];
+    const p = l.find(q => q.start <= at && q.end > at) || (!c.rp.at && at < c.rp.end ? c.rp : null);
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const day = t => t >= +d0 ? '' : t >= +d0 - 864e5 ? 'hier ' : new Date(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }) + ' ';
+    el.innerHTML = p ? `<b>${esc(p.title)}</b> · ${esc(day(p.start))}${hm(p.start)}–${hm(p.end)}` : '&nbsp;';
+    return;
+  }
   const list = await getEpg(c, 2); if (S.current !== c) return;
   if (!list || !list.length) { el.innerHTML = '&nbsp;'; return; }
   el.innerHTML = `<b>${esc(list[0].title)}</b> · ${hm(list[0].start)}–${hm(list[0].end)}<span id="nowScore"></span>${list[1] ? ' · ensuite ' + esc(list[1].title) + ' (' + hm(list[1].start) + ')' : ''}`;
   findMatch(c);
 }
+setInterval(() => { if (S.current && S.current.replayOf) nowEpg(S.current); }, 10000);   // replay : l'émission suit la lecture
 setInterval(() => { if (S.current) { nowEpg(S.current); renderGuideSide(false); } const b = document.body.classList; if (b.contains('homeview') && !b.contains('agenda') && !b.contains('vod')) fillTileEpg(); if (b.contains('homelist') && !S.query.trim()) hlEpgFill(); }, 60000);
 /* ---------- Replay (abonnement Xtream) : chaînes dont le serveur garde les programmes passés (tv_archive, N jours).
    Liste demandée une fois par jour en coulisse (seules les chaînes avec replay sont gardées). Programme passé lu par
@@ -4448,7 +4458,7 @@ function playReplay(c, p) {
   const url = replayUrl(archCh(c) || c, p.start, end); if (!url) { toast('Replay impossible pour cette chaîne'); return; }
   const ofs = p.at ? Math.round((p.start - Math.floor(p.start / 60000) * 60000) / 1000) : rpOfs(c);   // différé (barre) : à la seconde ; programme : pub sautée (appris)
   if (ofs > 0 && LS.get(posK(url), 0) < ofs) LS.set(posK(url), ofs);
-  play({ name: p.at ? niceName(c) : niceName(c) + ' · ' + p.title, url,   // différé : seulement le nom de la chaîne, comme en direct
+  play({ name: niceName(c), url,   // seulement le nom de la chaîne, comme en direct ; l'émission en dessous (nowEpg)
     group: 'Replay · ' + new Date(p.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' ' + hm(p.start), logo: c.logo, n: 0, chno: '', vod: true, key: '', replayOf: c, rp: p, rpSeg: Math.floor(p.start / 60000) * 60000, rpLive: end > Date.now() - 10 * 60e3 });
 }
 // programmes passés de la chaîne (serveur : tout ce qu'il garde, sinon le guide XML TV Fr)
