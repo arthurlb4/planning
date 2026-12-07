@@ -390,7 +390,7 @@ body.homeview:not(.agenda):not(.vod) #home,body.homeview.agenda #agenda,body.hom
 #vbThumb[hidden]{display:none}
 #vbThumb .im{display:none;width:228px;aspect-ratio:16/9;border-radius:8px;background:#000 center/cover no-repeat;border:1px solid rgba(255,255,255,.5);box-shadow:0 6px 20px rgba(0,0,0,.6)}
 #vbThumb.img .im{display:block}
-#vbThumb span{font-size:13px;font-variant-numeric:tabular-nums;color:#fff;background:rgba(0,0,0,.7);padding:2px 8px;border-radius:6px}
+#vbThumb span{font-size:13px;font-variant-numeric:tabular-nums;color:#fff;background:rgba(0,0,0,.7);padding:2px 8px;border-radius:6px;display:flex;flex-direction:column;align-items:center;text-align:center}#vbThumb span b{font-weight:600;font-size:13px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:normal}#vbThumb span:has(b){padding:5px 10px 4px;border-radius:8px;color:rgba(255,255,255,.75);font-size:12px}#vbThumb span b{color:#fff}
 #skipIntro{position:absolute;right:16px;bottom:78px;z-index:8;height:40px;padding:0 18px;background:rgba(20,20,19,.92);border:.5px solid var(--border);font-size:14px}
 #nextBox{position:absolute;right:16px;bottom:78px;z-index:8;display:flex;align-items:center}
 #nextBox .btn{box-shadow:0 8px 24px rgba(0,0,0,.55)}#nextBox .btn small{font-size:12px;font-weight:500;opacity:.75;margin-left:2px}
@@ -7598,23 +7598,28 @@ $('#vbRange').addEventListener('change', e => { if (S.engine === 'remux') remuxS
    est déjà téléchargé. Pas d'image pour l'abonnement IPTV : il faudrait une seconde connexion au serveur, que la plupart
    des abonnements refusent (le film en cours serait coupé). */
 const VTH = { t: 0, key: '', imgs: new Map() };
+// émission diffusée à ce moment-là sur la chaîne (guide des programmes), au-dessus de l'heure visée
+function vthProg(ch, at) {
+  const G = GUIDE.data, l = G && !epgOff(ch) ? guideList(ch, G) || [] : [], p = l.find(q => q.start <= at && q.end > at);
+  return p ? `<b>${esc(p.title)}</b>` : '';
+}
 function vthHide() { const b = $('#vbThumb'); if (b) b.hidden = true; clearTimeout(VTH.t); }
 $('#vbRange').addEventListener('pointermove', e => {
   const rg = e.currentTarget, c = S.current; if (!c) return vthHide();
   if (!c.vod || (c.rpLive && c.replayOf)) { const sp = S.engine === 'mpv' ? (c.replayOf ? rpSpan(c.replayOf) || RP_SPAN : rpSpan(c)) : 0, w = sp ? [0, sp] : S.engine === 'mpv' ? mpvLiveWin() : liveWin(); if (!w) return vthHide();
     const r = rg.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), sc = $('#screen').getBoundingClientRect(), back = (1 - f) * (w[1] - w[0]);
     let b = $('#vbThumb'); if (!b) { b = document.createElement('div'); b.id = 'vbThumb'; b.innerHTML = '<div class="im"></div><span></span>'; $('#screen').appendChild(b); }
-    b.hidden = false; b.classList.remove('img'); b.querySelector('span').textContent = back < 12 ? 'Direct' : '−' + fmtT(back);
-    b.style.left = Math.max(8, Math.min(sc.width - 78, e.clientX - sc.left - 35)) + 'px'; return; }
+    b.hidden = false; b.classList.remove('img'); b.querySelector('span').innerHTML = vthProg(c.replayOf || c, Date.now() - back * 1000) + esc(back < 12 ? 'Direct' : '−' + fmtT(back));
+    const bw = b.offsetWidth || 70; b.style.left = Math.max(8, Math.min(sc.width - bw - 8, e.clientX - sc.left - bw / 2)) + 'px'; return; }
   const r = rg.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
   const dur = S.engine === 'mpv' ? S.mpvSt.dur || 0 : S.engine === 'remux' && S.remux && S.remux.info ? S.remux.info.duration || 0 : isFinite(video.duration) ? video.duration : 0; if (!dur) return vthHide();
   const t = f * dur, sc = $('#screen').getBoundingClientRect();
   let b = $('#vbThumb'); if (!b) { b = document.createElement('div'); b.id = 'vbThumb'; b.innerHTML = '<div class="im"></div><span></span>'; $('#screen').appendChild(b); }
-  b.hidden = false; b.querySelector('span').textContent = fmtT(t);
+  b.hidden = false; b.querySelector('span').innerHTML = (c.replayOf && c.rp ? vthProg(c.replayOf, (c.rpSeg || c.rp.start) + t * 1000) : '') + esc(fmtT(t));   // replay : émission à cet endroit
   const tor = window.desktop && (S.engine === 'remux' || S.engine === 'mpv') && /\/torrent\/file\//.test(c.url || ''), map = TMAP.info && TMAP.info.map;
   const got = tor && map && +map[Math.min(map.length - 1, Math.floor(f * map.length))] >= 8;
   b.classList.toggle('img', !!got);
-  const w = got ? 228 : 70; b.style.left = Math.max(8, Math.min(sc.width - w - 8, e.clientX - sc.left - w / 2)) + 'px';
+  const w = got ? 228 : (b.offsetWidth || 70); b.style.left = Math.max(8, Math.min(sc.width - w - 8, e.clientX - sc.left - w / 2)) + 'px';
   if (!got) return;
   const tk = Math.round(t / 5) * 5, key = c.url + '|' + tk, im = b.querySelector('.im');
   VTH.hover = Date.now();
