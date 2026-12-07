@@ -1,12 +1,14 @@
 # Deuxième source du guide des programmes : la grille publiée par Canal+ (celle du guide TV de canalplus.com), pour une centaine
 # de grandes chaînes (TNT, Canal+, beIN, RMC Sport, Eurosport…). Sert à corriger XML TV Fr, qui recopie parfois la grille d'un
 # autre jour (scripts/build-epg.py). Une seule demande par chaîne et par jour (titres et horaires seulement : les résumés et les
-# images viennent de XML TV Fr), avec une identification honnête. En cas d'échec : fichier vide, le guide se fait sans.
+# images viennent de XML TV Fr). Canal+ refuse (403) les clients qui ne se présentent pas comme un navigateur :
+# ce script seul, exécuté sur GitHub Actions, emploie donc un User-Agent de navigateur, comme iptv-org/epg (autorisé par
+# le propriétaire du dépôt). L'appli, elle, s'identifie toujours en « LecteurIPTV/<version> (Windows) ». En cas d'échec : fichier vide, le guide se fait sans.
 # Repris de la méthode du projet libre iptv-org/epg (sites/canalplus.com).
 # Usage : python3 lecteur/scripts/grab-canal.py > canal.json   →   {"at": ms, "ch": {"TF1.fr": [[début s, fin s, titre, sous-titre], ...]}}
 import json, sys, time, urllib.request
 
-UA = 'lecteur-iptv-epg (+https://github.com/arthurlb4/planning)'
+UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 API = 'https://hodor.canalplus.pro/api/v2/mycanal'
 # identifiant du guide XML TV Fr → numéro de la chaîne chez Canal+ (liste canalplus.com_fr d'iptv-org/epg)
 CH = {"6ter.fr": "521", "AB1.fr": "611", "Action.fr": "504", "Animaux.fr": "503", "Arte.fr": "154", "BFMBusiness.fr": "645",
