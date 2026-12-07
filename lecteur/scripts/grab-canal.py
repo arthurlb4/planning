@@ -2,13 +2,13 @@
 # de grandes chaînes (TNT, Canal+, beIN, RMC Sport, Eurosport…). Sert à corriger XML TV Fr, qui recopie parfois la grille d'un
 # autre jour (scripts/build-epg.py). Une seule demande par chaîne et par jour (titres et horaires seulement : les résumés et les
 # images viennent de XML TV Fr). Canal+ refuse (403) les clients qui ne se présentent pas comme un navigateur :
-# ce script seul, exécuté sur GitHub Actions, emploie donc un User-Agent de navigateur, comme iptv-org/epg (autorisé par
+# ce script seul, exécuté sur GitHub Actions, emploie donc les en-têtes d'un navigateur, comme iptv-org/epg (autorisé par
 # le propriétaire du dépôt). L'appli, elle, s'identifie toujours en « LecteurIPTV/<version> (Windows) ». En cas d'échec : fichier vide, le guide se fait sans.
 # Repris de la méthode du projet libre iptv-org/epg (sites/canalplus.com).
 # Usage : python3 lecteur/scripts/grab-canal.py > canal.json   →   {"at": ms, "ch": {"TF1.fr": [[début s, fin s, titre, sous-titre], ...]}}
-import json, sys, time, urllib.request
+import gzip, json, sys, time, urllib.request, zlib
 
-UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36'
 API = 'https://hodor.canalplus.pro/api/v2/mycanal'
 # identifiant du guide XML TV Fr → numéro de la chaîne chez Canal+ (liste canalplus.com_fr d'iptv-org/epg)
 CH = {"6ter.fr": "521", "AB1.fr": "611", "Action.fr": "504", "Animaux.fr": "503", "Arte.fr": "154", "BFMBusiness.fr": "645",
@@ -30,10 +30,20 @@ CH = {"6ter.fr": "521", "AB1.fr": "611", "Action.fr": "504", "Animaux.fr": "503"
       "NT1.fr": "570", "LaChaineParlementaire.fr": "554", "Cherie25.fr": "440", "T18.fr": "1167", "LEquipe21.fr": "451",
       "DAZN.fr": "1077", "Ligue1Plus3.fr": "1174", "Ligue1Plus4.fr": "1179", "Ligue1Plus5.fr": "1180"}
 
+# en-têtes complets d'un navigateur, repris tels quels d'iptv-org/epg (sites/canalplus.com) : l'User-Agent seul est refusé
+HEAD = {'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+        'Accept-Language': 'fr-FR,fr;q=0.6', 'Accept-Encoding': 'gzip, deflate', 'Pragma': 'no-cache', 'Priority': 'u=0, i',
+        'Sec-CH-UA': '"Not:A-Brand";v="99", "Brave";v="145", "Chromium";v="145"', 'Sec-CH-UA-Mobile': '?0',
+        'Sec-CH-UA-Platform': '"Windows"', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Site': 'none',
+        'Sec-Fetch-User': '?1', 'Sec-GPC': '1', 'Upgrade-Insecure-Requests': '1'}
+
 def get(url):
-    req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'application/json'})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r)
+    with urllib.request.urlopen(urllib.request.Request(url, headers=HEAD), timeout=20) as r:
+        b = r.read()
+        enc = r.headers.get('Content-Encoding', '')
+    if enc == 'gzip': b = gzip.decompress(b)
+    elif enc == 'deflate': b = zlib.decompress(b)
+    return json.loads(b)
 
 def main():
     out, ok, ko = {}, 0, 0
