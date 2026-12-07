@@ -5003,8 +5003,7 @@ async function toWatchRow(kinds) {
     const k = itemKey(virtItem((x.Type === 'Series' ? 's' : 'm') + tm, { t: x.Name, y: x.ProductionYear || 0 }));
     return !seen.has(k) && !hist.has(k);
   }).slice(0, 20);
-  if (!l.length) return '';
-  return `<div class="vrow" data-dd="keep"><h3>À voir dans Ma médiathèque<small>${l.length} titre${l.length > 1 ? 's' : ''} jamais regardé${l.length > 1 ? 's' : ''}</small></h3><div class="vwrap"><div class="vscroll">${jfPosters(l)}</div></div></div>`;
+  return l.length ? jfPosters(l) : '';   // affiches ajoutées au bout de Ma liste
 }
 async function medRow(kinds) {
   const to = (p, ms, d) => Promise.race([Promise.resolve(p).catch(() => d), new Promise(r => setTimeout(() => r(d), ms))]), jc = jfConf();
@@ -5568,7 +5567,7 @@ async function renderVod() {
       .filter(({ e, it }) => it.kind !== 'movie' || movResumable(it, e));   // film fini (générique atteint, ou vu depuis) : plus à reprendre
     if (hist.length) h += `<div class="vrow" data-dd="keep"><h3>Reprendre</h3><div class="vwrap"><div class="vscroll">${hist.slice(0, 20).map(({ e, it }) => posterHtml(it, V.shown.push(it) - 1, 0, { pct: e.dur ? e.pos / e.dur * 100 : 0, lab: !e.lab ? '' : e.pos > 0 ? e.lab : 'À suivre · ' + e.lab }).replace(/<span class="vub"[^>]*>Vu<\/span>/, '').replace('<button class="poster"', `<button class="poster" data-hist="${esc(e.k)}"`).replace('<div class="im">', `<div class="im"><span class="hxb"><span class="hpl" data-hplay="${esc(e.k)}" title="${it.kind === 'series' ? 'Reprendre l\'épisode' : 'Reprendre la lecture'}"><svg viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg></span><span data-trash="h:${esc(e.k)}" title="Supprimer (de l'appli et du disque)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></span></span>`)).join('')}</div></div></div>`;
     const ml = myListItems(kinds);
-    if (ml.length) h += vodRow('Ma liste', '', ml, false, true);
+    h += '<!--ML-->';                                    // Ma liste, puis ce qui n'a jamais été regardé dans Ma médiathèque
     // À voir dans Ma médiathèque : seulement ce qui n'a jamais été regardé (le reste est dans son onglet)
     /* toutes les sources en ligne demandées EN MÊME TEMPS (avant : l'une après l'autre, jusqu'à une trentaine de secondes
        d'attente quand plusieurs étaient lentes ; maintenant, au plus le délai de la plus lente) */
@@ -5577,7 +5576,10 @@ async function renderVod() {
     if (POP) Object.assign(PRE, { fy: lim(forYou(kinds), 6000), nf: nfxResolve().catch(() => null), bsp: lim(bsPopular(), 5000),
       sc: Promise.all([kinds.includes('m') ? scTop('movie').catch(() => null) : null, kinds.includes('s') ? scTop('tvshow').catch(() => null) : null, frRecent().catch(() => null)].map(x => lim(x, 6000))),
       np: kinds.includes('m') ? lim(nowPlaying(), 5000) : null, g: loadGuide().catch(() => null), tk: lim(traktLists(), 5000) });
-    JF.shown = []; h += await PRE.tw;
+    JF.shown = []; { const tw = await PRE.tw;
+      const mlh = ml.length ? vodRow('Ma liste', '', ml, false, true).replace('</div><button class="varr r"', tw + '</div><button class="varr r"')
+        : tw ? `<div class="vrow" data-dd="keep"><h3>Ma liste</h3><div class="vwrap"><div class="vscroll">${tw}</div></div></div>` : '';
+      h = h.replace('<!--ML-->', () => mlh); }
     let bc = '';
     if (POP) {
       const FY = await PRE.fy;
