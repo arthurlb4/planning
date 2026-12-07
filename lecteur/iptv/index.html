@@ -791,7 +791,9 @@ body.solo #side .sdh{background:transparent}
 .sbrow .searchbar{margin:0;flex:1;min-width:0}
 /* panneau de l'accueil : boutons qui font défiler jusqu'à la section (toujours visibles sous la recherche) */
 button.agl{display:block;margin:12px 4px 4px;height:32px;font-size:13px}
-body.homeview.vod #groupsBtn{visibility:hidden;pointer-events:none}   /* Films & séries : pas de panneau ☰ */
+body.homeview #groupsBtn{visibility:hidden;pointer-events:none}   /* accueil TV, agenda, Films & séries : pas de panneau ☰ (seulement avec le lecteur) */
+.tvsearch{margin-left:auto!important;flex:0 1 280px!important;min-width:160px!important}
+#homeInner.tvq>:not(.tvtabs):not(#tvRes){display:none!important}
 body.vod #hlJump{display:none!important}
 #hlJump{display:none;gap:8px;margin:0 10px 14px}body.homelist #hlJump{display:flex}#hlJump[hidden]{display:none!important}#hlJump .chip{flex:1;height:32px;font-size:13px}
 #sidesBtn{flex:none;height:38px;width:30px;border-radius:10px}
@@ -1956,9 +1958,29 @@ async function tvCrests() {
   }
 }
 // Onglet TV : Chaînes | Agenda (l'agenda sport n'a plus de bouton dans la barre du haut)
-const TV_TABS = [['gen', 'Généralistes'], ['sport', 'Sport'], ['fav', 'Favoris'], ['agenda', 'Agenda']];
-const tvTab = () => { const t = LS.get('dev.tvtab', 'gen'); return ['gen', 'sport', 'fav'].includes(t) ? t : 'gen'; };
-const tvTabs = on => `<div class="vtop tvtabs">${TV_TABS.map(([k, l]) => `<button class="chip${on === k ? ' on' : ''}" data-tvt="${k}">${l}</button>`).join('')}</div>`;
+const TV_TABS = [['sport', 'Sport'], ['gen', 'Généralistes'], ['fav', 'Favoris'], ['agenda', 'Agenda']];
+const tvTab = () => { const t = LS.get('dev.tvtab', 'sport'); return ['gen', 'sport', 'fav'].includes(t) ? t : 'sport'; };
+const tvTabs = on => `<div class="vtop tvtabs">${TV_TABS.map(([k, l]) => `<button class="chip${on === k ? ' on' : ''}" data-tvt="${k}">${l}</button>`).join('')}${on === 'agenda' ? '' : `<label class="searchbar tvsearch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="tvSearch" type="search" placeholder="Rechercher une chaîne" autocomplete="off" spellcheck="false" value="${esc(S.tvq || '')}"></label>`}</div>${on === 'agenda' ? '' : '<div id="tvRes"></div>'}`;
+/* Recherche de chaînes (accueil TV) : toutes les chaînes de la liste, en tuiles à la place des rangées ; Entrée lance la première,
+   Échap efface */
+function tvSearchFill() {
+  const box = $('#tvRes'), q = norm(S.tvq || '').trim(); if (!box) return;
+  $('#homeInner').classList.toggle('tvq', !!q); if (!q) { box.innerHTML = ''; return; }
+  const seen = new Set(), l = [];
+  S.channels.forEach(c => { const n = niceName(c), k = norm(n); if (seen.has(k) || !(k.includes(q) || norm(c.name || '').includes(q))) return; seen.add(k); l.push({ c, n, k }); });
+  l.sort((a, b) => (b.k.startsWith(q) - a.k.startsWith(q)) || a.n.localeCompare(b.n, 'fr'));
+  const F = { t: 'Recherche', sec: 'q', subs: l.slice(0, 60).map(x => ({ label: x.n, list: [x.c] })) };
+  let i = S.tiles.findIndex(f => f.sec === 'q'); if (i < 0) { i = S.tiles.length; S.tiles = S.tiles.concat([F]); } else S.tiles[i] = F;
+  const G = GUIDE.data, now = Date.now(), prog = c => { const g = G && guideList(c, G) || []; return g.find(p => p.start <= now && p.end > now); };
+  box.innerHTML = F.subs.length ? `<div class="hsec tvrow"><h2>Chaînes <small>${l.length > 60 ? '60 sur ' + l.length : l.length}</small></h2><div class="tvgrid">${F.subs.map((x, j) => tvCard(F, i, j, prog(x.list[0]))).join('')}</div></div>` : '<div class="empty">Aucune chaîne trouvée.</div>';
+  fillTileEpg(); setTimeout(tvCrests, 0);
+}
+document.addEventListener('input', e => { if (e.target.id !== 'tvSearch') return; clearTimeout(S.tvqT); S.tvqT = setTimeout(() => { S.tvq = e.target.value; tvSearchFill(); }, 120); });
+document.addEventListener('keydown', e => { if (e.target.id !== 'tvSearch') return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.target.value = ''; S.tvq = ''; tvSearchFill(); }
+  else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); clearTimeout(S.tvqT); S.tvq = e.target.value; tvSearchFill(); const b = $('#tvRes [data-play]'); if (b) b.click(); } }, true);
+// après un nouvel affichage de l'accueil : recherche en cours gardée (résultats, curseur dans le champ)
+function tvSearchKeep(foc) { if (S.tvq) tvSearchFill(); if (foc) { const i = $('#tvSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }
 document.addEventListener('click', e => { const b = e.target.closest('[data-tvt]'); if (!b || b.classList.contains('on')) return;
   if (b.dataset.tvt !== 'agenda') LS.set('dev.tvtab', b.dataset.tvt);
   // d'un onglet TV à l'autre : la page ne glisse pas (passage direct, comme entre Généralistes et Sport)
@@ -1971,8 +1993,8 @@ function renderHome() {
   const fams = homeIndex();
   S.tiles = fams;
   if (!S.pl) { $('#homeInner').innerHTML = '<div class="empty">Ajoutez ou déverrouillez une liste pour voir l\'accueil.<br><br><button class="btn primary" onclick="openModal(\'plModal\')">Listes</button></div>'; return; }
-  if (!fams.length) { $('#homeInner').innerHTML = '<div class="empty">Aucune des principales chaînes françaises n\'a été trouvée dans cette liste.<br>Toutes ses chaînes restent dans le menu ☰.</div>'; return; }
-  const tab = tvTab();
+  if (!fams.length) { $('#homeInner').innerHTML = '<div class="empty">Aucune des principales chaînes françaises n\'a été trouvée dans cette liste.<br>Toutes ses chaînes restent accessibles depuis le lecteur (menu ☰).</div>'; return; }
+  const tab = tvTab(), foc = document.activeElement && document.activeElement.id === 'tvSearch';
   let h = tvTabs(tab), sec = '';
   // Favoris (⭐ du lecteur) : en grille, n'importe quelle chaîne de la liste
   if (tab === 'fav') {
@@ -1983,7 +2005,7 @@ function renderHome() {
       const G = GUIDE.data, now = Date.now(), prog = c => { const l = G && guideList(c, G) || []; return l.find(q => q.start <= now && q.end > now); };
       h += `<div class="hsec tvrow"><h2>Favoris <small>${favs.length}</small></h2><div class="tvgrid">${F.subs.map((x, j) => tvCard(F, i, j, prog(x.list[0]))).join('')}</div></div>`;
     }
-    $('#homeInner').innerHTML = h; tvFade($('#homeInner')); fillTileEpg(); return;
+    $('#homeInner').innerHTML = h; tvFade($('#homeInner')); fillTileEpg(); tvSearchKeep(foc); return;
   }
   h += tvHero(fams, tab);   // en premier : même place dans Généralistes et Sport
   // Mes équipes (onglet Sport) : leurs matchs des prochaines 24 h (agenda chargé en coulisse si besoin)
@@ -1994,7 +2016,7 @@ function renderHome() {
   }
   h += tvRows(fams, tab === 'sport' ? 'Sport' : 'Généralistes');
   $('#homeInner').innerHTML = h; tvFade($('#homeInner'));
-  fillTileEpg(); heroSync();
+  fillTileEpg(); heroSync(); tvSearchKeep(foc);
 }
 // Pages (accueil, agenda) ; mini = la chaîne en cours continue dans un coin
 function setHomeView(on, mini, page) {
