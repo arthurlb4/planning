@@ -1622,7 +1622,7 @@ function chInfo(c) {
   // programmes → pas mélangée avec la chaîne de métropole (accueil, qualités de rechange, guide)
   const reg = REGIONAL.test(c.group || '') || REGIONAL.test(c.name || '');
   // Qualité : celle mesurée à la lecture si on la connaît (la 4K annoncée n'en est pas toujours), sinon celle du nom
-  const ql = q || groupQ(c.group || '') || 2, m = vrOf(c.url), hm = m.h || 0;
+  const ql = q || groupQ(c.group || '') || 2, m = vrOf(c.url), hm = m.l || m.h || 0;   // l : la dernière résolution vue en lecture (prime sur la plus haute jamais vue)
   return (c._ci = { canon: keep.join(' '), q: hm ? qOfHeight(hm) : ql, ql, hm, fps: m.f || 0, ach: m.c || 0, acod: m.a || '', st: m.st || 0, pt: m.pt || 0, ko: !!(m.ko && Date.now() - m.ko < 3 * 864e5), hevc, fr: (!cc || cc === 'FR' || cc === 'FRA') && !reg });
 }
 // Pour chaque bouquet : ses chaînes trouvées, chacune avec toutes ses versions, de la meilleure qualité à la moins bonne
@@ -3742,7 +3742,7 @@ async function play(c, alts) {
 }
 video.addEventListener('playing', () => attempt && attempt.ok());
 // Mesure de la vraie résolution : la plus haute vue sur la chaîne (et, en HLS, la meilleure version proposée par le flux)
-['resize', 'playing'].forEach(ev => video.addEventListener(ev, () => { const c = S.current; if (c && !c.vod && video.videoHeight) setTimeout(() => { if (S.current === c && video.videoHeight) vresNote(c, video.videoHeight); }, 4000); }));
+['resize', 'playing'].forEach(ev => video.addEventListener(ev, () => { const c = S.current; if (c && !c.vod && video.videoHeight) setTimeout(() => { if (S.current === c && video.videoHeight) vresNote(c, video.videoHeight, { l: video.videoHeight }); }, 4000); }));
 // Films : vraie résolution de la version lue, retenue (écarte ensuite les films sous 1080p)
 ['resize', 'playing'].forEach(ev => video.addEventListener(ev, () => { const c = S.current; if (c && c.vod && c.it && c.it.kind === 'movie' && video.videoHeight) setTimeout(() => { const fc = S.current === c && video.videoHeight && filmCur(c); if (fc) vodResSet(fc.id, video.videoHeight); }, 4000); }));
 // Images par seconde (images affichées sur 4 s) et son (canaux, format) relevés une fois la lecture installée
@@ -3758,7 +3758,7 @@ video.addEventListener('playing', () => {
       let ch = 0, ac = '';
       if (S.found) { ch = +S.found.ch || 0; ac = String(S.found.a || ''); }
       if (mts && mts.mediaInfo) { ch = ch || +mts.mediaInfo.audioChannelCount || 0; ac = ac || String(mts.mediaInfo.audioCodec || ''); }
-      const x = {}; if (fps) x.f = fps; if (ch) x.c = ch; if (ac) x.a = ac.split(',')[0];
+      const x = { l: video.videoHeight }; if (fps) x.f = fps; if (ch) x.c = ch; if (ac) x.a = ac.split(',')[0];
       vresNote(c, video.videoHeight, x);
     }, 4000);
   }, 3000);
@@ -6931,10 +6931,12 @@ if (window.desktop && window.desktop.mpv) {
   new MutationObserver(() => { mpvSync(); mpvFollow(); }).observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: false });
   document.querySelectorAll('.modal').forEach(m => new MutationObserver(mpvSync).observe(m, { attributes: true, attributeFilter: ['class'] }));
   if (window.ResizeObserver && $('#screen')) new ResizeObserver(mpvSync).observe($('#screen'));
+  let mpvResT = 0;
   window.desktop.mpv.on(st => {
     if (S.engine !== 'mpv') return;
-    Object.assign(S.mpvSt, st);
+    const h0 = S.mpvSt.h; Object.assign(S.mpvSt, st);
     const c = S.current; if (!c) return;
+    if (!c.vod && st.h >= 200 && (st.h !== h0 || !mpvResT)) { clearTimeout(mpvResT); mpvResT = setTimeout(() => { if (S.current === c && S.engine === 'mpv' && S.mpvSt.h >= 200) vresNote(c, S.mpvSt.h, { l: S.mpvSt.h }); }, 4000); }   // vraie résolution lue par mpv
     if (st.back) { mpvBack(); return; }
     if (st.reveal) { clearTimeout(natVeil.t); document.body.classList.remove('veil'); return; }
     if (st.moving != null) { if (st.moving) natMove(); else { clearTimeout(natMove.t); requestAnimationFrame(() => document.body.classList.remove('natmove')); } return; }
