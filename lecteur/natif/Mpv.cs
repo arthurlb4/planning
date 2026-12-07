@@ -39,7 +39,9 @@ public class Mpv
         {
             args.Add("--user-agent=LecteurIPTV/" + Application.ProductVersion.Split('+')[0] + " (Windows)");
             // direct : reconnexion aussi quand le serveur ferme le flux ou renvoie une erreur ; replay : sans (fin réelle)
-            args.Add("--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=10" + ((bool?)o["live"] == true ? ",reconnect_at_eof=1,reconnect_on_http_error=5xx" : ""));
+            /* replay : pas de reconnexion « streamed » (flux sans reprise à l'octet près : le serveur repartait du début de
+               l'émission, la lecture revenait en arrière) ; une coupure finit le flux et la page relance à la bonne minute */
+            args.Add("--stream-lavf-o=reconnect=1," + ((bool?)o["replay"] == true ? "" : "reconnect_streamed=1,") + "reconnect_on_network_error=1,reconnect_delay_max=10" + ((bool?)o["live"] == true ? ",reconnect_at_eof=1,reconnect_on_http_error=5xx" : ""));
             args.Add("--network-timeout=15");
         }
         if ((bool?)o["live"] == true)
@@ -53,6 +55,15 @@ public class Mpv
             var cdir = Path.Combine(Path.GetTempPath(), "lecteur-mpv-cache"); try { Directory.CreateDirectory(cdir); } catch { }
             args.Add("--cache-on-disk=yes"); args.Add("--demuxer-cache-dir=" + cdir);
             args.Add("--demuxer-max-back-bytes=4GiB"); args.Add("--demuxer-seekable-cache=yes"); args.Add("--force-seekable=yes");
+        }
+        if ((bool?)o["replay"] == true)
+        {
+            /* replay : le serveur envoie l'émission plus vite que la lecture ; tout ce qui arrive est gardé sur le disque (jusqu'à
+               10 min d'avance, 4 Go derrière), et les sauts dans ce qui est déjà reçu sont immédiats, sans redemander au serveur */
+            var rdir = Path.Combine(Path.GetTempPath(), "lecteur-mpv-cache"); try { Directory.CreateDirectory(rdir); } catch { }
+            args.Add("--demuxer-lavf-analyzeduration=1.5"); args.Add("--demuxer-lavf-probesize=2000000");   // démarrage plus rapide (analyse du flux : 5 s par défaut)
+            args.Add("--cache=yes"); args.Add("--cache-on-disk=yes"); args.Add("--demuxer-cache-dir=" + rdir);
+            args.Add("--demuxer-readahead-secs=600"); args.Add("--demuxer-max-bytes=2GiB"); args.Add("--demuxer-max-back-bytes=4GiB"); args.Add("--demuxer-seekable-cache=yes");
         }
         if (o["subArgs"] is JsonArray sa) foreach (var x in sa) { var v = (string)x; if (v != null && v.StartsWith("--sub-") && v.Length < 100 && !v.Contains('\n')) args.Add(v); }
         foreach (var x in args) psi.ArgumentList.Add(x);

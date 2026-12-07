@@ -178,7 +178,18 @@ async function recentMovies() {
   (Array.isArray(l) ? l : []).forEach(m => { const at = Date.parse((m.movieFile && m.movieFile.dateAdded) || ''); if (m.tmdbId && at > since && !out.has(m.tmdbId)) out.set(m.tmdbId, { tmdb: m.tmdbId, t: m.title || '', y: m.year || 0, at }); });
   return [...out.values()];
 }
-module.exports = { hintSave, rangeAll, autorunSetup, log, recentMovies };
+// même chose pour les séries d'après Sonarr : file de téléchargement et épisodes importés ces 30 derniers jours
+async function recentSeries() {
+  const c = arrConf('Sonarr', 8989); if (!c) return null;
+  const out = new Map(), put = (sr, at, dl) => { if (!sr || out.has(sr.id)) return; out.set(sr.id, { tmdb: sr.tmdbId || 0, tvdb: sr.tvdbId || 0, t: sr.title || '', y: sr.year || 0, at, dl: dl ? 1 : 0 }); };
+  const q = await arr(c, '/queue?pageSize=200&includeSeries=true').catch(() => null);
+  ((q && q.records) || []).forEach(r => put(r.series, Date.now(), true));
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const h = await arr(c, '/history/since?date=' + encodeURIComponent(since) + '&eventType=downloadFolderImported&includeSeries=true').catch(() => null);
+  (Array.isArray(h) ? h : []).forEach(r => put(r.series, Date.parse(r.date) || Date.now()));
+  return [...out.values()];
+}
+module.exports = { hintSave, rangeAll, autorunSetup, log, recentMovies, recentSeries };
 
 // appel par qBittorrent : node ranger.js <empreinte>
 if (require.main === module) {

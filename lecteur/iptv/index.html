@@ -503,7 +503,7 @@ html.verre .split>.btn.primary{box-shadow:inset 0 .5px 0 #fff,inset 0 -2px 4px r
 .poster .rk{position:absolute;left:6px;bottom:2px;z-index:1;font-size:46px;font-weight:900;line-height:1;color:#111;-webkit-text-stroke:2px #f3f2ef;letter-spacing:-.04em;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 .poster .vfo{position:absolute;right:7px;bottom:7px;font-size:10px;font-weight:600;padding:2px 6px;border-radius:6px;background:#b8860b;color:#fff;z-index:1;letter-spacing:.02em}
 .tmdbbox{margin-top:16px;padding:14px;border-radius:14px;background:var(--bg2);border:.5px solid var(--border)}
-.poster .pt{font-size:13px;font-weight:500;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.poster .pt{display:flex;align-items:baseline;gap:8px}.poster .ptn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.poster .pnt{flex:none;font-size:12px;font-weight:500;color:var(--text3)}.pvd{flex:none;width:16px;height:16px}.pvd.lg{fill:var(--text2);color:var(--text2);stroke:none}   /* (sans ça, le trait de toutes les icônes de l'appli épaississait les logos pleins) */.pvd.tx{width:auto;height:auto;font-size:10px;font-weight:700;letter-spacing:.02em;color:var(--text2);white-space:nowrap;max-width:70px;overflow:hidden;text-overflow:ellipsis}.pvd.cin{display:inline-flex;align-items:center;gap:3px;width:auto;color:var(--text2)}.pvd.cin b{font-size:10px;font-weight:500;letter-spacing:.02em}/* logos des chaînes (TF1, France TV, M6, Arte) : ceux de l'appli, passés en une couleur */
+.poster .pt{font-size:13px;font-weight:500;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.poster .pt{display:flex;align-items:baseline;gap:8px}.poster .ptn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.poster .pnt{flex:none;font-size:12px;font-weight:500;color:var(--text3)}.pvd{flex:none;width:16px;height:16px}.pvd.lg{fill:var(--text2);color:var(--text2);stroke:none}   /* (sans ça, le trait de toutes les icônes de l'appli épaississait les logos pleins) */.pvd.tx{width:auto;height:auto;font-size:10px;font-weight:700;letter-spacing:.02em;color:var(--text2);white-space:nowrap;max-width:70px;overflow:hidden;text-overflow:ellipsis}.pvd.ot{width:16px;height:16px;border-radius:4px;object-fit:cover}.pvd.cin{display:inline-flex;align-items:center;gap:3px;width:auto;color:var(--text2)}.pvd.cin b{font-size:10px;font-weight:500;letter-spacing:.02em}/* logos des chaînes (TF1, France TV, M6, Arte) : ceux de l'appli, passés en une couleur */
 .pvd.ch{width:auto;height:13px;max-width:44px;object-fit:contain;filter:brightness(0) invert(.82)}#vodMeta img.pvd.ch{height:15px;width:auto}.pvd.k-prime,.pvd.k-disney{width:21px;height:21px;margin:-3px -1px}.pvd.cin svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}#vodMeta .pvd{display:inline-flex;vertical-align:-3px;margin:0 6px 0 0}#vodMeta .pvd:not(.tx){width:18px;height:18px}#vodMeta .pvd.tx{display:none}.poster .pvu{flex:none;align-self:center;width:18px;height:18px;margin:-2px 0;border-radius:50%;background:linear-gradient(180deg,#f4f3f0,#d2d0cb);color:#000;display:flex;align-items:center;justify-content:center}.poster .pvu svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .poster .py{font-size:12px;color:var(--text3)}
 /* nom, note et année dans une case légère glissée sous l'affiche (elle part de derrière le bas de l'image) */
@@ -4304,6 +4304,16 @@ function guideList(c, G) {
   const now = Date.now();
   return l.filter(p => p[1] * 1000 > now).map(p => ({ title: p[2], sub: p[3] || '', desc: [p[3], p[4]].filter(Boolean).join(' — '), start: p[0] * 1000, end: p[1] * 1000, img: epgImg(p[5]), th: p[6] || '' }));
 }
+/* émissions de la chaîne, passées comprises (barre de lecture, replay) : guide, complété par les programmes passés gardés par
+   le serveur (demandés une fois par chaîne et par quart d'heure, en coulisse) */
+const PASTC = new Map();
+function guideAll(c) {
+  const G = GUIDE.data, id = G && !epgOff(c) && !EVENT_RE.test(c.name || '') && guideId(c, G), l = id && G.ch[id] ? G.ch[id].map(p => ({ title: p[2], start: p[0] * 1000, end: p[1] * 1000 })) : [];
+  const k = liveKey(c), pc = PASTC.get(k);
+  if (!pc || Date.now() - pc.at > 15 * 60e3) { PASTC.set(k, { at: Date.now(), l: pc ? pc.l : [] }); pastEpg(c).then(x => PASTC.set(k, { at: Date.now(), l: x || [] })).catch(() => {}); }
+  const t0 = l.length ? l[0].start : Infinity;
+  return ((pc && pc.l) || []).filter(p => p.end <= t0).concat(l);
+}
 // image d'une émission : numéro d'image SFR (adresse recomposée : chiffres de la fin à l'envers) ou adresse complète
 const epgImg = v => typeof v === 'number' ? (d => 'https://static-cdn.tv.sfr.net/data/img/pl/' + d[d.length - 1] + '/' + d[d.length - 2] + '/' + d[d.length - 3] + '/' + d + '.jpg')(String(v)) : (v || '');
 /* Versions qui ne passent pas le programme de la chaîne (4K, événements…) : signalées depuis le menu des versions (rangées sous
@@ -4361,7 +4371,7 @@ async function nowEpg(c) {
   const el = $('#nowEpg'); if (el.dataset.c !== c.url) { el.dataset.c = c.url; el.innerHTML = '&nbsp;'; }
   // replay, différé : l'émission à l'endroit lu (d'après le guide ; sinon celle choisie), avec son jour et ses horaires
   if (c.replayOf && c.rp) {
-    const at = (c.rpSeg || c.rp.start) + (curPos() || 0) * 1000, G = GUIDE.data, l = G && !epgOff(c.replayOf) ? guideList(c.replayOf, G) || [] : [];
+    const at = (c.rpSeg || c.rp.start) + (curPos() || 0) * 1000, l = guideAll(c.replayOf);
     const p = l.find(q => q.start <= at && q.end > at) || (!c.rp.at && at < c.rp.end ? c.rp : null);
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
     const day = t => t >= +d0 ? '' : t >= +d0 - 864e5 ? 'hier ' : new Date(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }) + ' ';
@@ -4373,7 +4383,7 @@ async function nowEpg(c) {
   el.innerHTML = `<b>${esc(list[0].title)}</b> · ${hm(list[0].start)}–${hm(list[0].end)}<span id="nowScore"></span>${list[1] ? ' · ensuite ' + esc(list[1].title) + ' (' + hm(list[1].start) + ')' : ''}`;
   findMatch(c);
 }
-setInterval(() => { if (S.current && S.current.replayOf) nowEpg(S.current); }, 10000);   // replay : l'émission suit la lecture
+setInterval(() => { if (S.current && S.current.replayOf) { nowEpg(S.current); renderGuideSide(false); } }, 10000);   // replay : l'émission suit la lecture
 setInterval(() => { if (S.current) { nowEpg(S.current); renderGuideSide(false); } const b = document.body.classList; if (b.contains('homeview') && !b.contains('agenda') && !b.contains('vod')) fillTileEpg(); if (b.contains('homelist') && !S.query.trim()) hlEpgFill(); }, 60000);
 /* ---------- Replay (abonnement Xtream) : chaînes dont le serveur garde les programmes passés (tv_archive, N jours).
    Liste demandée une fois par jour en coulisse (seules les chaînes avec replay sont gardées). Programme passé lu par
@@ -4449,17 +4459,33 @@ function liveAt(c, behind) {
 const rpOfs = c => ((LS.get('dev.rpofs', {}) || {})[liveKey(c)] || 0);
 function rpLearn(to) {
   const c = S.current; if (!c || !c.replayOf || c.rpLearned) return;
-  const from = curPos(); if (from > 600 || to <= from + 5 || to > 900) return;
+  const from = curPos() + rpOff(c); if (from > 600 || to <= from + 5 || to > 900) return;
   c.rpLearned = true; const o = LS.get('dev.rpofs', {}) || {}; o[liveKey(c.replayOf)] = Math.round(Math.max(0, Math.min(900, to))); LS.set('dev.rpofs', o);
 }
-function playReplay(c, p) {
+function playReplay(c, p, T) {
   // émission en cours : seulement jusqu'à maintenant (le serveur refuse ce qui n'est pas encore enregistré) ; à la fin, le direct
-  const live = p.end > Date.now(), end = live ? Date.now() - 30e3 : p.end;
-  const url = replayUrl(archCh(c) || c, p.start, end); if (!url) { toast('Replay impossible pour cette chaîne'); return; }
-  const ofs = p.at ? Math.round((p.start - Math.floor(p.start / 60000) * 60000) / 1000) : rpOfs(c);   // différé (barre) : à la seconde ; programme : pub sautée (appris)
-  if (ofs > 0 && LS.get(posK(url), 0) < ofs) LS.set(posK(url), ofs);
+  const live = p.end > Date.now(), end = live ? Date.now() - 30e3 : p.end, ch = archCh(c) || c;
+  // moment visé (secondes depuis le début de l'émission) : différé à la seconde, sinon pub sautée (apprise), ou T donné (saut)
+  if (T == null) T = p.at ? 0 : rpOfs(c);
+  /* le serveur démarre le replay à la minute demandée : on part de la minute qui contient le moment visé (quelques secondes
+     à sauter au plus) plutôt que du début de l'émission avec un saut dans le flux, bien plus long à servir */
+  const at = p.start + T * 1000, seg = Math.floor(at / 60000) * 60000, url = replayUrl(ch, seg, end); if (!url) { toast('Replay impossible pour cette chaîne'); return; }
+  const loc = Math.round((at - seg) / 1000); LS.set(posK(url), loc > 5 ? loc : 0);
   play({ name: niceName(c), url,   // seulement le nom de la chaîne, comme en direct ; l'émission en dessous (nowEpg)
-    group: 'Replay · ' + new Date(p.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' ' + hm(p.start), logo: c.logo, n: 0, chno: '', vod: true, key: '', replayOf: c, rp: p, rpSeg: Math.floor(p.start / 60000) * 60000, rpLive: end > Date.now() - 10 * 60e3 });
+    group: 'Replay · ' + new Date(p.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' ' + hm(p.start), logo: c.logo, n: 0, chno: '', vod: true, key: '', replayOf: c, rp: p,
+    rpSeg: seg, rpBase: p.at ? seg : p.start, rpLo: loc > 5 ? loc : 0, rpLearned: T > 0, rpLive: end > Date.now() - 10 * 60e3 });
+}
+// replay : décalage de la partie lue (minute de départ) dans l'émission, et durée de l'émission
+const rpOff = c => c && c.replayOf && c.rpBase ? (c.rpSeg - c.rpBase) / 1000 : 0;
+const rpDur = c => c && c.rp && c.rpBase && c.rp.end ? Math.max(0, (Math.min(c.rp.end, Date.now()) - c.rpBase) / 1000) : 0;
+/* saut dans un replay (T : secondes depuis le début de l'émission) : dans ce que mpv a déjà reçu (gardé sur le disque),
+   tout de suite ; plus loin, replay relancé à la bonne minute (rapide) plutôt qu'un saut dans le flux du serveur (très lent) */
+function rpSeek(C, T) {
+  T = Math.max(0, rpDur(C) ? Math.min(T, rpDur(C) - 2) : T); rpLearn(T);
+  const loc = T - rpOff(C), M = S.mpvSt, ahead = Math.max(M.cache || 0, M.pos || 0);
+  if (loc >= (C.rpLo || 0) - 1 && loc <= ahead + 2) { mpvC(['seek', Math.max(0, loc), 'absolute+exact']); return; }
+  if (curPos() > 30) LS.set(posK(C.url), Math.floor(curPos()));
+  playReplay(C.replayOf, C.rp, T);
 }
 // programmes passés de la chaîne (serveur : tout ce qu'il garde, sinon le guide XML TV Fr)
 async function pastEpg(c) {
@@ -4483,14 +4509,16 @@ async function renderGuideSide(scroll) {
   const ad = archDays(c), [list, past] = await Promise.all([getEpg(c, 40), pastEpg(c).catch(() => [])]);
   if (S.current !== c0 || SIDE.mode !== 'guide') return;
   const now = Date.now(); let day = '', h = '';
+  // replay ou différé : l'émission surlignée est celle qu'on regarde (à l'endroit lu), pas celle en cours sur la chaîne
+  const at = c0.replayOf && c0.rpSeg ? c0.rpSeg + (S.playUrl === c0.url && curPos() > 0 ? curPos() : c0.rpLo || 0) * 1000 : now;
   const all = past.concat((list || []).filter(p => !past.length || p.start >= past[past.length - 1].end - 60e3)); SIDE.rp = all;
   if (ad) h += `<p class="hint" style="margin:0 0 6px">Replay : les ${ad} derniers jours, touchez un programme passé pour le revoir.</p>`;
   all.forEach((p, k) => {
     const d = new Date(p.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     if (d !== day) { day = d; h += `<div class="dy">${esc(d)}</div>`; }
-    const on = p.start <= now && p.end > now;
+    const on = p.start <= at && p.end > at;
     const rp = ad && p.start <= now && p.start >= now - ad * 864e5;
-    h += `<div class="pg${on ? ' on' : p.end <= now ? ' past' : ''}${rp ? ' rp' : ''}"${rp ? ` data-rp="${k}" title="Revoir depuis le début"` : ''}><div class="tm">${rp ? '<svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>' : ''}${hm(p.start)} – ${hm(p.end)}</div><div class="ti">${esc(p.title)}</div>${p.desc ? `<div class="ds">${esc(p.desc)}</div>` : ''}${on ? `<div class="bar"><i style="width:${pct(p)}%"></i></div>` : ''}</div>`;
+    h += `<div class="pg${on ? ' on' : p.end <= now ? ' past' : ''}${rp ? ' rp' : ''}"${rp ? ` data-rp="${k}" title="Revoir depuis le début"` : ''}><div class="tm">${rp ? '<svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>' : ''}${hm(p.start)} – ${hm(p.end)}</div><div class="ti">${esc(p.title)}</div>${p.desc ? `<div class="ds">${esc(p.desc)}</div>` : ''}${on ? `<div class="bar"><i style="width:${at === now ? pct(p) : Math.max(0, Math.min(100, (at - p.start) / (p.end - p.start) * 100))}%"></i></div>` : ''}</div>`;
   });
   box.innerHTML = h || '<p class="hint">Pas de programme trouvé pour cette chaîne.</p>';
   box.onclick = e => { const b = e.target.closest('[data-rp]'); if (b && SIDE.rp[+b.dataset.rp]) playReplay(c, SIDE.rp[+b.dataset.rp]); };
@@ -5373,16 +5401,24 @@ const seenIt = it => { try { return !!((fbOf(it) || {}).seen || seenAll().some(x
 // (retiré à la main de Ma liste, il n'y revient pas)
 function dlMyList(it) {
   if (!it || inMyList(it) || seenIt(it)) return;
+  if (it.kind === 'series') { try { if (seenAll().some(x => sameTitle(x, it))) return; } catch (e) {} }   // série déjà commencée : dans Reprendre
   LS.set('vod.mylist2', [{ k: itemKey(it), g: gKey(it), n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0, p: it.cover || '', at: Date.now(), dl: 1 }].concat(myListRaw()));
 }
-/* Films téléchargés sans passer par l'appli (qBittorrent à la main, Radarr) : connus par Radarr, qui les range ; ceux des
-   30 derniers jours ajoutés à Ma liste s'ils n'ont pas été vus, une seule fois chacun. Demandé au plus toutes les 30 min. */
+/* Films et séries téléchargés sans passer par l'appli (qBittorrent à la main, Radarr, Sonarr) : connus de Radarr et Sonarr,
+   qui les rangent ; ceux des 30 derniers jours ajoutés à Ma liste s'ils n'ont pas été vus, une seule fois chacun. Demandé au plus toutes les 30 min. */
 async function arrMyList() {
   const A = LS.get('vod.arrml', {}) || {}, now = Date.now(); if (now - (A._at || 0) < 30 * 60e3) return;
   A._at = now; LS.set('vod.arrml', A);
-  const l = await fetch(window.desktop.remux + '/torrent/arrfilms').then(r => r.ok ? r.json() : null).catch(() => null); if (!Array.isArray(l)) return;
+  const get = p => fetch(window.desktop.remux + p).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [lm, ls] = await Promise.all([get('/torrent/arrfilms'), get('/torrent/arrseries')]);
   let ch = false;
-  for (const x of l) { if (!x.tmdb || A[x.tmdb]) continue; A[x.tmdb] = now; ch = true; dlMyList(virtItem('m' + x.tmdb, { t: x.t, y: x.y })); }
+  for (const x of Array.isArray(lm) ? lm : []) { if (!x.tmdb || A[x.tmdb]) continue; A[x.tmdb] = now; ch = true; dlMyList(virtItem('m' + x.tmdb, { t: x.t, y: x.y })); }
+  // séries (Sonarr) : fiche TMDB, retrouvée par l'identifiant TVDB pour les versions de Sonarr qui ne donnent pas le TMDB
+  for (const x of Array.isArray(ls) ? ls : []) {
+    const k = 's' + (x.tmdb || 'tvdb' + x.tvdb); if (A[k]) continue; A[k] = now; ch = true;
+    let id = x.tmdb; if (!id && x.tvdb) { const f = await tmdb('/find/' + x.tvdb, { external_source: 'tvdb_id' }).catch(() => null); id = f && f.tv_results && f.tv_results[0] && f.tv_results[0].id; }
+    if (id) dlMyList(virtItem('s' + id, { t: x.t, y: x.y }));
+  }
   const ks = Object.keys(A).filter(k => k !== '_at'); if (ks.length > 400) ks.sort((a, b) => A[a] - A[b]).slice(0, ks.length - 400).forEach(k => delete A[k]);
   if (ch) LS.set('vod.arrml', A);
 }
@@ -5793,6 +5829,8 @@ const provHtml = p => !p ? '' : p.c ? `<span class="pvd cin" title="${p.r ? 'Au 
     // chaînes françaises : leur logo ; autres plateformes : leur nom en petit
     : (u => u ? `<img class="pvd ch" src="${esc(u)}" alt="" title="${esc(p.n)}" referrerpolicy="no-referrer" loading="lazy">` : '')(
       /tf1/i.test(p.n) ? logoUrl('TF1') : /france/i.test(p.n) ? brandLogo('France Télévisions') : /m6|6play/i.test(p.n) ? logoUrl('M6') : /arte/i.test(p.n) ? logoUrl('Arte') : '')
+    // autres plateformes (MUBI, Crunchyroll…) : leur logo d'après TMDB, sinon leur nom
+    || (p.l ? `<img class="pvd ot" src="https://image.tmdb.org/t/p/w92${esc(p.l)}" alt="" title="${esc(p.n)}" referrerpolicy="no-referrer" loading="lazy">` : '')
     || `<span class="pvd tx" title="${esc(p.n)}">${esc(String(p.n || '').replace(/\s*(amazon channel|apple tv channel)$/i, '').replace(/^amazon\s+/i, '').replace(/\s+plus$/i, '+'))}</span>`)((PV_RE.find(([re]) => re.test(p.n || '')) || [])[1]);
 const noteTxt = it => { try { return noteOf(NOTES.get(itemKey(it))); } catch (e) { return ''; } };
 const noteBadge = it => { const t = noteTxt(it); return t ? `<span class="rt">${esc(t)}</span>` : ''; };
@@ -7325,7 +7363,7 @@ async function playMpv(c, t) {
   document.body.classList.toggle('mpvlive', !c.vod); S.mpvLive = c.vod ? null : { c, t0: 0 };
   setStatus('load');
   await dnsCheck(c.url); if (t !== token) return;
-  const r = await M.play({ wait: c.vod ? 4 : liveWait(c), url: pxUrl(c.url), title: c.vod ? c.name : niceName(c), live: !c.vod, iptv: !c.vod || !!c.replayOf || /\/(movie|series)\//.test(c.url), start, vol: video.muted ? 0 : video.volume, alang: LS.get('pref.audio', 'fr'), slang: LS.get('pref.sub', 'off'), rect: mpvRect(), under: NAT, subArgs: NAT ? mpvSubArgs() : [] }).catch(e => ({ error: e.message }));
+  const r = await M.play({ wait: c.vod ? 4 : liveWait(c), url: pxUrl(c.url), title: c.vod ? c.name : niceName(c), live: !c.vod, replay: !!c.replayOf, iptv: !c.vod || !!c.replayOf || /\/(movie|series)\//.test(c.url), start, vol: video.muted ? 0 : video.volume, alang: LS.get('pref.audio', 'fr'), slang: LS.get('pref.sub', 'off'), rect: mpvRect(), under: NAT, subArgs: NAT ? mpvSubArgs() : [] }).catch(e => ({ error: e.message }));
   if (t !== token) return;
   if (!r || r.error) { incident(c, 'mpv ne démarre pas : ' + ((r && r.error) || '?') + ' → lecteur de la page', 'mpv'); document.body.classList.remove('mpv', 'nat'); S.engine = ''; S.noMpv = c.url; S.noMpvAt = Date.now(); toast('Lecteur intégré indisponible (' + ((r && r.error) || '?') + ') : ancien lecteur'); return play(c); }
   if (hwMode() !== 'auto-safe') mpvC(['set_property', 'hwdec', hwMode()]);
@@ -7387,10 +7425,15 @@ if (window.desktop && window.desktop.mpv) {
       /* film / épisode coupé avant la fin (serveur qui ferme la connexion, réseau) : reprise toute seule à l'endroit atteint,
          3 fois au plus d'affilée ; avant, retour à la fiche (et coupure vue comme la fin : film marqué vu) */
       const dur = +S.mpvSt.dur || 0, pos = +S.mpvSt.pos || 0;
-      if (c.vod && pos > 0 && dur > 300 && pos < dur - 120) {
+      if (c.vod && !c.replayOf && pos > 0 && dur > 300 && pos < dur - 120) {
         S.vodCut = S.vodCut && S.vodCut.url === c.url ? S.vodCut : { url: c.url, n: 0 };
         if (S.vodCut.n++ < 3) { incident(c, 'coupure à ' + fmtDur(pos) + ' sur ' + fmtDur(dur) + ' → reprise (' + S.vodCut.n + '/3)', 'mpv'); LS.set(posK(c.url), Math.floor(pos)); toast('Coupure : reprise à ' + fmtDur(pos) + '…'); setTimeout(() => { if (S.current === c) play(c); }, 1500); return; }
       }
+      /* replay coupé avant la fin de l'émission (le serveur ferme le flux) : relancé à la minute où il s'est arrêté, sans retour
+         en arrière (3 fois de suite au plus) */
+      if (c.replayOf && c.rp && !c.rp.at && !c.rpLive && (st.eof || st.exit) && S.mpvSt.pos > 10) { const T = rpOff(c) + S.mpvSt.pos, D = rpDur(c);
+        if (D && T < D - 60) { const k = S.rpCut && S.rpCut.p === c.rp && Date.now() - S.rpCut.at < 120e3 ? S.rpCut.n + 1 : 1; S.rpCut = { p: c.rp, n: k, at: Date.now() };
+          if (k <= 3) { incident(c, 'replay coupé à ' + fmtDur(T) + ' → relancé au même endroit', 'mpv'); playReplay(c.replayOf, c.rp, T); return; } } }
       if (st.eof && c.next && c.it) { nextEpGo(); return; }                        // épisode suivant
       if (!c.vod && st.eof && liveResume(c, 'flux terminé par le serveur')) return;
       if (!c.vod && st.eof) { incident(c, 'flux terminé par le serveur → reconnexion', 'mpv'); toast('Flux coupé : reconnexion…'); play(c, S.alts); return; }   // chaîne : on la relance
@@ -7398,6 +7441,9 @@ if (window.desktop && window.desktop.mpv) {
       if (!c.vod && st.exit) { mpvFail(c, 'mpv s\'est arrêté' + (S.mpvSt.pos > 0 ? ' en pleine lecture' : ' avant la première image')); return; }
       // film qui ne démarre pas du tout avec mpv : lecteur de la page en relais (plutôt que retour à la fiche sans rien)
       if (c.vod && st.exit && !(S.mpvSt.pos > 0)) { incident(c, 'mpv n\'ouvre pas ce fichier → lecteur de la page', 'mpv'); S.noMpv = c.url; S.noMpvAt = Date.now(); S.engine = ''; document.body.classList.remove('mpv'); toast('mpv n\'a pas pu ouvrir ce fichier : lecteur de la page'); play(c); return; }
+      // replay fini : émission suivante de la chaîne (celle en cours : en différé, jusqu'au direct)
+      if (st.eof && c.replayOf && c.rp && !c.rp.at && S.mpvSt.pos > 10) { const nx = guideAll(c.replayOf).find(q => q.start >= c.rp.end - 90e3 && q.start < Date.now() - 60e3);
+        if (nx) { toast('À suivre : ' + nx.title); playReplay(c.replayOf, nx, 0); return; } }
       if (st.eof || st.exit) mpvBack();
     }
   });
@@ -7644,6 +7690,11 @@ function vbarUpdate() {
       $('#vbCur').textContent = '−' + fmtT(behind); $('#vbDur').textContent = ''; $('#vbLive').classList.remove('edge');
       rg.style.setProperty('--p', (+rg.value / span * 100) + '%'); $('#vbPlay').classList.toggle('on', !M.paused); muteMark(); return;
     }
+    { const off = rpOff(C), rd = rpDur(C); if (C.replayOf && C.rpBase) { const T = off + cur, D = Math.max(rd, dur ? off + dur : 0);
+      $('#vbCur').textContent = fmtT(T); $('#vbDur').textContent = D ? fmtT(D) : '--:--';
+      rg.min = 0; rg.max = Math.max(1, Math.floor(D || T + 3600)); if (!rg.matches(':active')) rg.value = Math.floor(T);
+      [rg, $('#vbVol')].forEach(r => { const a = +r.min || 0, b = +r.max || 1; r.style.setProperty('--p', Math.max(0, Math.min(100, ((+r.value - a) / (b - a || 1)) * 100)) + '%'); });
+      $('#vbPlay').classList.toggle('on', !M.paused); muteMark(); return; } }
     $('#vbCur').textContent = fmtT(cur); $('#vbDur').textContent = dur ? fmtT(dur) : '--:--';
     rg.min = 0; rg.max = Math.max(1, Math.floor(dur || cur + 3600)); if (!rg.matches(':active')) rg.value = Math.floor(cur);
     [rg, $('#vbVol')].forEach(r => { const a = +r.min || 0, b = +r.max || 1; r.style.setProperty('--p', Math.max(0, Math.min(100, ((+r.value - a) / (b - a || 1)) * 100)) + '%'); });
@@ -7696,6 +7747,7 @@ function seekBy(d) {
       if (d > 0 && mpvAtLive(w)) { toast('Vous êtes au direct'); return; }
       if (d > 0 && w[1] - (cur + d) <= mpvGap() + 3) { mpvBehind(false); mpvC(['seek', w[1] - mpvGap(), 'absolute']); return; }   // revenu jusqu'au direct
       mpvBehind(true); mpvC(['seek', Math.min(t, w[1] - mpvGap()), 'absolute+exact']); return; }
+    { const C = S.current; if (C && C.replayOf && C.rpBase && !C.rpLive) { rpSeek(C, rpOff(C) + curPos() + d); return; } }
     if (d > 0) rpLearn(curPos() + d);
     mpvC(['seek', d, 'relative+exact']); return;
   }
@@ -7715,8 +7767,10 @@ $('#vbRange').addEventListener('input', e => { if (S.engine !== 'remux' && !mpvO
 $('#vbRange').addEventListener('change', e => { if (S.engine === 'remux') remuxStart(+e.target.value); else if (mpvOn()) { const C = S.current;
     if (C && C.rpLive && C.replayOf) { const span = rpSpan(C.replayOf) || RP_SPAN, behind = Math.max(0, span - +e.target.value), t = Date.now() - behind * 1000, dur = S.mpvSt.dur || 0;
       if (behind < 20) { play(C.replayOf); return; }                                            // tout au bout : le direct
-      if (t >= C.rpSeg && t <= C.rpSeg + dur * 1000) { mpvC(['seek', (t - C.rpSeg) / 1000, 'absolute']); return; }   // dans le différé en cours
+      { const loc = (t - C.rpSeg) / 1000, ahead = Math.max(S.mpvSt.cache || 0, S.mpvSt.pos || 0); void dur;
+        if (loc >= (C.rpLo || 0) - 1 && loc <= ahead + 2) { mpvC(['seek', loc, 'absolute']); return; } }   // déjà reçu : tout de suite
       playReplay(C.replayOf, { title: 'Différé', start: t, end: Date.now(), at: true }); return; }
+    if (C && C.replayOf && C.rpBase && !C.rpLive) { rpSeek(C, +e.target.value); return; }
     if (S.current && !S.current.vod && rpSpan(S.current)) { liveAt(S.current, Math.max(0, rpSpan(S.current) - +e.target.value)); return; } rpLearn(+e.target.value); const w = S.current && !S.current.vod && mpvLiveWin(); if (w) mpvBehind(w[1] - +e.target.value > mpvGap() + 3); mpvC(['seek', w ? Math.min(+e.target.value, w[1] - mpvGap()) : +e.target.value, 'absolute']); } });
 /* Survol de la barre de lecture : moment visé, et pour un torrent (appli Windows) l'image à cet endroit quand ce passage
    est déjà téléchargé. Pas d'image pour l'abonnement IPTV : il faudrait une seconde connexion au serveur, que la plupart
@@ -7724,7 +7778,7 @@ $('#vbRange').addEventListener('change', e => { if (S.engine === 'remux') remuxS
 const VTH = { t: 0, key: '', imgs: new Map() };
 // émission diffusée à ce moment-là sur la chaîne (guide des programmes), au-dessus de l'heure visée
 function vthProg(ch, at) {
-  const G = GUIDE.data, l = G && !epgOff(ch) ? guideList(ch, G) || [] : [], p = l.find(q => q.start <= at && q.end > at);
+  const p = guideAll(ch).find(q => q.start <= at && q.end > at);
   return p ? `<b>${esc(p.title)}</b>` : '';
 }
 function vthHide() { const b = $('#vbThumb'); if (b) b.hidden = true; clearTimeout(VTH.t); }
@@ -7736,10 +7790,10 @@ $('#vbRange').addEventListener('pointermove', e => {
     b.hidden = false; b.classList.remove('img'); b.querySelector('span').innerHTML = vthProg(c.replayOf || c, Date.now() - back * 1000) + esc(back < 12 ? 'Direct' : '−' + fmtT(back));
     const bw = b.offsetWidth || 70; b.style.left = Math.max(8, Math.min(sc.width - bw - 8, e.clientX - sc.left - bw / 2)) + 'px'; return; }
   const r = rg.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-  const dur = S.engine === 'mpv' ? S.mpvSt.dur || 0 : S.engine === 'remux' && S.remux && S.remux.info ? S.remux.info.duration || 0 : isFinite(video.duration) ? video.duration : 0; if (!dur) return vthHide();
+  const dur = c.replayOf && c.rpBase && S.engine === 'mpv' ? +$('#vbRange').max || 0 : S.engine === 'mpv' ? S.mpvSt.dur || 0 : S.engine === 'remux' && S.remux && S.remux.info ? S.remux.info.duration || 0 : isFinite(video.duration) ? video.duration : 0; if (!dur) return vthHide();
   const t = f * dur, sc = $('#screen').getBoundingClientRect();
   let b = $('#vbThumb'); if (!b) { b = document.createElement('div'); b.id = 'vbThumb'; b.innerHTML = '<div class="im"></div><span></span>'; $('#screen').appendChild(b); }
-  b.hidden = false; b.querySelector('span').innerHTML = (c.replayOf && c.rp ? vthProg(c.replayOf, (c.rpSeg || c.rp.start) + t * 1000) : '') + esc(fmtT(t));   // replay : émission à cet endroit
+  b.hidden = false; b.querySelector('span').innerHTML = (c.replayOf && c.rp ? vthProg(c.replayOf, (c.rpBase || c.rpSeg || c.rp.start) + t * 1000) : '') + esc(fmtT(t));   // replay : émission à cet endroit
   const tor = window.desktop && (S.engine === 'remux' || S.engine === 'mpv') && /\/torrent\/file\//.test(c.url || ''), map = TMAP.info && TMAP.info.map;
   const got = tor && map && +map[Math.min(map.length - 1, Math.floor(f * map.length))] >= 8;
   b.classList.toggle('img', !!got);
