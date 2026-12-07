@@ -611,6 +611,10 @@ body.homeview #channels,body.homeview #player{display:none}
 /* TV : programme et horaire dans une case légère glissée sous l'image, comme sous les affiches des films */
 .tvlastw{margin-bottom:6px}
 .tvhero{display:grid;grid-template-columns:minmax(0,640px) minmax(280px,680px);gap:18px;align-items:stretch;margin:26px 0 10px}
+/* bandeau clair sur toute la largeur derrière le haut de l'accueil TV */
+.tvhero{position:relative;isolation:isolate;margin:34px 0 34px}.tvhero::before{content:'';position:absolute;z-index:-1;inset:-20px -24px;background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.035));border-top:.5px solid rgba(255,255,255,.1);border-bottom:.5px solid rgba(255,255,255,.06)}
+@media (max-width:700px){.tvhero::before{inset:-14px -14px}}
+.thlg.crs{width:46px;justify-content:center;gap:0}.thlg.crs img{width:22px;height:22px;max-width:22px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}.thlg.crs img+img{margin-left:2px}
 .tvhero.noplay{grid-template-columns:minmax(0,1fr)}
 .tvhero .thslot{aspect-ratio:16/9;border-radius:14px;background:#000;align-self:start}
 /* hauteur de la rangée : celle du lecteur, au moins 330 px (place pour les favoris et l'agenda) ; les colonnes d'à côté ne
@@ -1908,23 +1912,36 @@ function heroImgFill() {
   const t = document.querySelector('#heroNow .thim[data-t]:not([data-bd])'); if (!t || t.querySelector('img')) return; t.dataset.bd = '1';
   tvBackdrop(t.dataset.t).then(u => { if (!u || !t.isConnected || t.querySelector('img')) return; const im = document.createElement('img'); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.onerror = () => im.remove(); im.src = u; t.append(im); });
 }
+// blasons des deux équipes d'un match (« A / B », « A vs. B », « A at B ») : [logo1, logo2] ou null
+async function crestOf(title, hint) {
+  const txt = String(title).replace(/\s(-|vs\.?|v|at|@)\s/i, ' / '), k = nkey(txt);
+  let v = CREST.get(k);
+  if (v === undefined) {
+    const ck = 'crest1:' + k, c = await DB.cacheGet(ck).catch(() => null);
+    if (c && Date.now() - c.at < 12 * 3600e3) v = c.data;
+    else {
+      const sp = /rugby|top 14|xv/i.test(hint) ? 'Rugby' : /basket|nba|euroli/i.test(hint) ? 'Basket' : 'Football';
+      const ev = await espnFind(txt, sp).catch(() => null);
+      v = ev && ev.logos && ev.logos.length === 2 ? ev.logos : null;
+      DB.cachePut({ id: ck, at: Date.now(), data: v });
+    }
+    CREST.set(k, v);
+  }
+  return v;
+}
+// À ne pas manquer / Cette semaine : blasons à la place du logo de la chaîne (gardé dans la ligne du dessous)
+async function heroCrests() {
+  for (const b of [...document.querySelectorAll('#homeInner .thi[data-crest]:not([data-cr])')]) {
+    b.dataset.cr = '1'; const v = await crestOf(b.dataset.crest, b.dataset.sp || '').catch(() => null);
+    if (!v || !b.isConnected) continue;
+    const l = b.querySelector('.thlg'); l.classList.add('crs'); l.innerHTML = v.map(u => `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('');
+  }
+}
 async function tvCrests() {
-  tvNolFill(); heroImgFill();
+  tvNolFill(); heroImgFill(); heroCrests().catch(() => {});
   for (const b of [...document.querySelectorAll('#homeInner .tvc[data-crest]:not([data-cr])')]) {
     b.dataset.cr = '1';
-    const txt = b.dataset.crest.replace(/\s(-|vs\.?)\s/, ' / '), k = nkey(txt);
-    let v = CREST.get(k);
-    if (v === undefined) {
-      const ck = 'crest1:' + k, c = await DB.cacheGet(ck).catch(() => null);
-      if (c && Date.now() - c.at < 12 * 3600e3) v = c.data;
-      else {
-        const sp = /rugby|top 14|xv/i.test(b.title) ? 'Rugby' : /basket|nba/i.test(b.title) ? 'Basket' : 'Football';
-        const ev = await espnFind(txt, sp).catch(() => null);
-        v = ev && ev.logos && ev.logos.length === 2 ? ev.logos : null;
-        DB.cachePut({ id: ck, at: Date.now(), data: v });
-      }
-      CREST.set(k, v);
-    }
+    const v = await crestOf(b.dataset.crest, b.title);
     if (!v || !b.isConnected) continue;
     const tvi = b.querySelector('.tvi'); tvi.classList.add('crs');
     tvi.insertAdjacentHTML('beforeend', `<span class="crest">${v.map(u => `<img src="${esc(u)}" alt="" loading="lazy">`).join('<i>–</i>')}</span>`);
@@ -2027,7 +2044,7 @@ function tvHero(fams, tab) {
   const ag = mustToday(fams); S.must = ag;
   const B = document.body.classList, left = S.current && !S.current.vod && B.contains('playing') && B.contains('mini') ? '<div class="thslot" id="heroSlot"></div>' : tvLast(fams).replace('<div class="hsec tvlastw">', '').replace(/<\/div>$/, '');
   const lg = l => { const u = logoUrl(l); return `<span class="thlg">${u ? `<img src="${esc(u)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`; };
-  const item = (e, attr) => `<button class="thi${e.live ? ' live' : ''}${/^Votre équipe|^Wembanyama/.test(e.what || '') ? ' mine' : ''}" ${attr} title="${esc(e.title + (e.desc ? ' — ' + e.desc : ''))}"><span class="tht">${e.live ? '<i class="lv">LIVE</i>' : esc(hm(e.start))}</span>${lg(e.ch)}<span class="thm"><b>${esc(e.title)}</b><small>${esc(e.what ? e.what + ' · ' + e.ch : e.ch)}</small></span></button>`;
+  const item = (e, attr) => `<button class="thi${e.live ? ' live' : ''}${/^Votre équipe|^Wembanyama/.test(e.what || '') ? ' mine' : ''}" ${attr}${e.what !== 'Émission suivie' && /\s(\/|-|vs\.?|v|at|@)\s/i.test(e.title) ? ` data-crest="${esc(e.title)}" data-sp="${esc((e.what || '') + ' ' + (e.desc || ''))}"` : ''} title="${esc(e.title + (e.desc ? ' — ' + e.desc : ''))}"><span class="tht">${e.live ? '<i class="lv">LIVE</i>' : esc(hm(e.start))}</span>${lg(e.ch)}<span class="thm"><b>${esc(e.title)}</b><small>${esc(e.what ? e.what + ' · ' + e.ch : e.ch)}</small></span></button>`;
   // cette semaine : les matchs des 7 jours suivants (pas les émissions suivies)
   const t0 = new Date(); t0.setHours(27, 0, 0, 0);
   const prime = (() => {
@@ -2037,7 +2054,7 @@ function tvHero(fams, tab) {
     + (prime.length ? `<div class="thsec"><div class="thh"><b>Cette semaine</b></div>${prime.map((e, k) => { const d = new Date(e.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }), h = k && d === new Date(prime[k - 1].start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }) ? '' : `<div class="thday">${esc(d)}</div>`; return h + item(e, `data-prime="${k}"`); }).join('')}</div>` : '') + `</div></div>`;
   if (!left && !ag.length) return '';
   const now = left.includes('heroSlot') ? heroNow(fams) : '';
-  return `<div class="hsec tvhero${left ? '' : ' noplay'}${now ? ' wnow' : ''}">${left}${now ? `<div class="thcol">${now}${heroFavs()}</div>` : ''}${right}</div>`;
+  return `<div class="hsec tvhero${left ? '' : ' noplay'}${now ? ' wnow' : ''}">${left}${now ? `<div class="thcol">${now}</div>` : ''}${right}</div>`;
 }
 // carte à droite du lecteur du haut : logo de la chaîne en cours (pas d'image, la vidéo est à côté), son émission (barre d'avancement) et la suivante, comme les tuiles
 // du dessous ; un clic ouvre le grand lecteur
