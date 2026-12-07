@@ -619,6 +619,14 @@ body.homeview #channels,body.homeview #player{display:none}
 .thi .tht{flex:none;width:44px;font-size:13px;font-weight:600;color:var(--text2);font-variant-numeric:tabular-nums}
 .thi .lv{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.04em;color:#fff;background:#e5322d;padding:3px 6px;border-radius:5px}
 .thi .thm{min-width:0;display:flex;flex-direction:column}.thi .thm b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.thi .thm small{font-size:11.5px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvhero.wnow{grid-template-columns:minmax(0,560px) 272px minmax(220px,1fr)}
+.tvhero .thnow{width:auto;min-width:0;align-self:start}
+.mused .muc{display:flex;flex-wrap:wrap;gap:6px}.mused .muk{display:inline-flex;align-items:center;gap:4px;padding-right:4px}.mused .muk button{width:20px;height:20px;border-radius:50%;line-height:1;font-size:15px;color:inherit;opacity:.7}.mused .muk button:hover{opacity:1;background:rgba(0,0,0,.15)}
+.mused .mus{display:flex;flex-direction:column;gap:1px;max-height:50vh;overflow:auto}.mused .mut{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin:6px 8px 4px}
+.mused .mui{width:100%;justify-content:space-between}.mused .mui.sel{background:rgba(255,255,255,.08)}.mused .mui mark{background:none;color:#fff;text-decoration:underline;text-underline-offset:2px}.mused .mua{flex:none;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);font-size:16px}
+.thnow .thd{font-size:12px;line-height:1.45;color:var(--text3);margin:4px 2px 0;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.thnow .thx{font-size:12px;color:var(--text2);margin:6px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.thnow .thx i{font-style:normal;color:var(--text3)}
+@media (max-width:1180px){.tvhero.wnow{grid-template-columns:minmax(0,560px) minmax(220px,1fr)}.tvhero .thnow{display:none}}
 @media (max-width:820px){.tvhero{grid-template-columns:minmax(0,1fr)}}
 /* mini lecteur logé dans le cadre du haut de l'accueil TV */
 body.homeview.mini.herodock #player{left:var(--hx);top:var(--hy);width:var(--hw);right:auto;bottom:auto;animation:none;box-shadow:none}
@@ -1972,8 +1980,29 @@ function tvHero(fams, tab) {
   const B = document.body.classList, left = S.current && !S.current.vod && B.contains('playing') && B.contains('mini') ? '<div class="thslot" id="heroSlot"></div>' : tvLast(fams).replace('<div class="hsec tvlastw">', '').replace(/<\/div>$/, '');
   const right = `<div class="thag"><div class="thh"><b>À ne pas manquer aujourd'hui</b><button class="chip" data-mustedit title="Émissions suivies (Quotidien…)">Émissions</button></div>${ag.length ? ag.map((e, k) => `<button class="thi${e.live ? ' live' : ''}" data-must="${k}" title="${esc(e.title + (e.desc ? ' — ' + e.desc : ''))}"><span class="tht">${e.live ? '<i class="lv">LIVE</i>' : esc(hm(e.start))}</span><span class="thm"><b>${esc(e.title)}</b><small>${esc(e.what)} · ${esc(e.ch)}</small></span></button>`).join('') : '<p class="hint">Rien de marquant repéré pour aujourd\'hui.</p>'}</div>`;
   if (!left && !ag.length) return '';
-  return `<div class="hsec tvhero${left ? '' : ' noplay'}">${left}${right}</div>`;
+  const now = left.includes('heroSlot') ? heroNow(fams) : '';
+  return `<div class="hsec tvhero${left ? '' : ' noplay'}${now ? ' wnow' : ''}">${left}${now}${right}</div>`;
 }
+// carte à droite du lecteur du haut : la chaîne en cours, son émission (barre d'avancement) et la suivante, comme les tuiles
+// du dessous ; un clic ouvre le grand lecteur
+function heroNow(fams) {
+  const c = S.current; if (!c || c.vod) return '';
+  const sub = (fams || homeIndex()).reduce((a, f) => a || f.subs.find(x => x.list.includes(c)), null), label = sub ? sub.label : niceName(c);
+  const logo = (sub && logoUrl(sub.label)) || chLogo(c) || '', G = GUIDE.data, now = Date.now(), l = (G && guideList(c, G)) || [];
+  const p = l.find(q => q.start <= now && q.end > now), nx = l.find(q => q.start >= (p ? p.end : now));
+  return `<button class="tvc thnow" id="heroNow" data-herofull data-pk="${p ? p.start + '|' + esc(p.title) : ''}" title="Agrandir le lecteur">
+    <span class="tvi${p && p.img ? '' : ' nol'}">${p && p.img ? `<img class="ti" src="${esc(p.img)}" alt="" referrerpolicy="no-referrer" onload="tviFit(this)" onerror="this.parentNode.classList.add('nol');this.remove()">` : ''}
+      <span class="tlg">${logo ? `<img src="${esc(logo)}" alt="" referrerpolicy="no-referrer" onerror="logoFail(this,'rm!')">` : `<b>${esc(initials(label))}</b>`}</span>
+      <span class="tch">${logo ? `<img src="${esc(logo)}" alt="" referrerpolicy="no-referrer" data-n="${esc(label)}" onerror="logoFail(this,'nm!')">` : esc(label)}</span>
+      ${p ? `<span class="bar"><i style="width:${pct(p)}%"></i></span>` : ''}</span>
+    <span class="tvn">${esc(p ? p.title : label)}</span>
+    <span class="tvs">${esc(p ? label + ' · ' + hm(p.start) + '–' + hm(p.end) : 'Programme inconnu')}</span>
+    ${p && p.desc ? `<span class="thd">${esc(p.desc)}</span>` : ''}
+    ${nx ? `<span class="thx"><i>Ensuite</i> ${esc(hm(nx.start))} · ${esc(nx.title)}</span>` : ''}</button>`;
+}
+// émission en cours qui change : carte remise à jour (vérifié toutes les 30 s)
+setInterval(() => { const el = $('#heroNow'); if (!el || !S.current) return; const h = heroNow(); if (!h) return;
+  const k = (h.match(/data-pk="([^"]*)"/) || [])[1]; if (k !== el.dataset.pk) el.outerHTML = h; else { const b = el.querySelector('.bar i'), p = ((GUIDE.data && guideList(S.current, GUIDE.data)) || []).find(q => q.start <= Date.now() && q.end > Date.now()); if (b && p) b.style.width = pct(p) + '%'; } }, 30000);
 // Équipes françaises en coupe d'Europe, matchs de Victor Wembanyama (Spurs), équipes de France, vos équipes ; émissions suivies
 const FR_CLUBS = /\b(psg|paris(-| )?(sg|saint(-| )germain|fc|basketball)|marseille|lyon|monaco|lille|losc|lens|rennes|nice|strasbourg|nantes|brest|toulouse|stade toulousain|reims|montpellier|auxerre|angers|le havre|saint(-| )etienne|lorient|metz|la rochelle|bordeaux(-| )begles|ubb|racing 92|stade francais|clermont|toulon|castres|bayonne|pau|perpignan|vannes|asvel|villeurbanne)\b/;
 const EURO_CUP = /ligue des champions|champions league|ligue europa|europa league|conference|champions cup|challenge cup|euroligue|euroleague|eurocup|coupe d'europe/;
@@ -2000,6 +2029,55 @@ function mustToday(fams) {
   })));
   return out.sort((a, b) => b.live - a.live || a.start - b.start).slice(0, 8);
 }
+/* Émissions suivies (« À ne pas manquer ») : recherche dans le guide des programmes des chaînes de vos listes, propositions pendant
+   la frappe (titre, chaîne, prochaine diffusion), ↑ ↓ et Entrée ; sans rien taper, les émissions qui reviennent souvent
+   (quotidiennes, magazines, divertissements). Un nom absent du guide peut être ajouté tel quel (repéré dès qu'il y passe). */
+function mustIndex() {
+  const G = GUIDE.data, map = new Map(), now = Date.now(); if (!G) return [];
+  homeIndex().forEach(f => f.subs.forEach(x => (guideList(x.list[0], G) || []).forEach(p => {
+    if (p.end <= now || !p.title) return; const k = norm(p.title); if (!k) return;
+    let o = map.get(k); if (!o) map.set(k, o = { t: p.title, k, n: 0, ch: new Set(), next: p, th: p.th || '' });
+    o.n++; o.ch.add(x.label); if (p.start < o.next.start) o.next = p;
+  })));
+  return [...map.values()];
+}
+function mustEdit() {
+  const m = document.createElement('div'); m.className = 'modal open'; m.style.zIndex = 90;
+  m.innerHTML = `<div class="sheet mused" style="max-width:520px"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px"><h2 style="font-size:17px;margin:0">Émissions suivies</h2><button class="btn icon" data-x aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="hint" style="margin:0 0 10px">Annoncées dans « À ne pas manquer aujourd'hui » dès qu'elles passent sur une de vos chaînes.</p>
+    <div class="muc"></div><input class="field" type="text" placeholder="Chercher une émission (Quotidien, C à vous, Koh-Lanta…)" autocomplete="off" spellcheck="false" style="margin:8px 0 6px"><div class="mus"></div></div>`;
+  document.body.appendChild(m);
+  const i = m.querySelector('input'), box = m.querySelector('.mus'), chips = m.querySelector('.muc'), idx = mustIndex();
+  let list = mustShows(), sel = 0, cur = [];
+  const save = () => LS.set('pref.musts', list), has = t => list.some(x => norm(x) === norm(t));
+  const when = p => { const d = new Date(p.start), t = new Date(); return (p.start <= Date.now() ? 'en ce moment' : (d.toDateString() === t.toDateString() ? "aujourd'hui " : 'demain ') + hm(p.start)); };
+  const drawChips = () => { chips.innerHTML = list.length ? list.map((t, k) => `<span class="chip on muk">${esc(t)}<button data-rm="${k}" aria-label="Retirer">×</button></span>`).join('') : '<span class="hint">Aucune émission suivie.</span>'; };
+  const draw = () => {
+    const q = norm(i.value.trim());
+    if (q) {
+      const a = idx.filter(o => !has(o.t) && o.k.includes(q)).sort((x, y) => (y.k.startsWith(q) - x.k.startsWith(q)) || (y.k.split(' ').some(w => w.startsWith(q)) - x.k.split(' ').some(w => w.startsWith(q))) || y.n - x.n || x.next.start - y.next.start);
+      cur = a.slice(0, 8);
+      if (!cur.some(o => o.k === q) && !has(i.value.trim())) cur.push({ t: i.value.trim(), free: 1 });
+    } else cur = idx.filter(o => !has(o.t) && o.n >= 2 && /[EMI]/.test(o.th || 'E')).sort((x, y) => y.n - x.n || x.next.start - y.next.start).slice(0, 8);
+    sel = Math.min(sel, Math.max(0, cur.length - 1));
+    box.innerHTML = (q ? '' : cur.length ? '<div class="mut">Souvent au programme</div>' : '') + cur.map((o, k) => `<button class="thi mui${k === sel ? ' sel' : ''}" data-k="${k}"><span class="thm"><b>${o.free ? 'Ajouter « ' + esc(o.t) + ' »' : hlq(o.t, q)}</b><small>${o.free ? 'Pas dans le guide pour le moment : repérée dès qu\'elle y apparaît' : esc([...o.ch].slice(0, 3).join(', ') + ' · ' + when(o.next) + (o.n > 1 ? ' · ' + o.n + ' diffusions' : ''))}</small></span><span class="mua">+</span></button>`).join('');
+  };
+  const hlq = (t, q) => { if (!q) return esc(t); const n = norm(t), j = n.indexOf(q); return j < 0 || n.length !== t.length ? esc(t) : esc(t.slice(0, j)) + '<mark>' + esc(t.slice(j, j + q.length)) + '</mark>' + esc(t.slice(j + q.length)); };
+  const add = o => { if (!o || !o.t || has(o.t)) return; list = list.concat(o.t); save(); i.value = ''; sel = 0; drawChips(); draw(); i.focus(); };
+  const close = () => { m.remove(); const b = document.body.classList; if (b.contains('homeview') && !b.contains('vod') && !b.contains('agenda')) renderHome(); };
+  m.addEventListener('click', e => {
+    if (e.target === m || e.target.closest('[data-x]')) return close();
+    const r = e.target.closest('[data-rm]'); if (r) { list = list.filter((_, k) => k !== +r.dataset.rm); save(); drawChips(); draw(); return; }
+    const b = e.target.closest('.mui'); if (b) add(cur[+b.dataset.k]);
+  });
+  i.addEventListener('input', () => { sel = 0; draw(); });
+  i.addEventListener('keydown', e => { e.stopPropagation();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (cur.length) { sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + cur.length) % cur.length; draw(); } }
+    else if (e.key === 'Enter') { e.preventDefault(); add(cur[sel]); }
+    else if (e.key === 'Escape') close();
+    else if (e.key === 'Backspace' && !i.value && list.length) { list = list.slice(0, -1); save(); drawChips(); draw(); } });
+  drawChips(); draw(); setTimeout(() => i.focus(), 30);
+}
 // lecture dans le cadre du haut de l'accueil : la chaîne démarre, puis l'accueil revient avec le lecteur logé dans le cadre
 function heroPlay(list) {
   S.heroKeep = true; try { play(list[0], list.slice(1)); } finally { S.heroKeep = false; }   // l'accueil reste affiché (pas de passage par le grand lecteur)
@@ -2014,12 +2092,16 @@ function heroAuto() {
 }
 function heroSync() {
   const B = document.body.classList, slot = $('#heroSlot'), pl = $('#player');
-  let on = false;
+  let on = false, cut = 0;
   if (slot && B.contains('homeview') && B.contains('mini') && !B.contains('vod') && !B.contains('agenda') && !B.contains('solo')) {
-    const r = slot.getBoundingClientRect(), top = ($('header') || document.body).getBoundingClientRect().bottom;
+    // haut de la zone visible : sous la barre d'onglets de l'accueil (collée en haut), sinon sous l'en-tête
+    const bar = $('#homeInner .vtop'), r = slot.getBoundingClientRect(), top = (bar || $('header') || document.body).getBoundingClientRect().bottom;
     on = r.width > 80 && r.bottom > top + 70 && r.top < innerHeight - 60;   // reste dans le cadre tant qu'on en voit un bout (plus de cadre noir avec le lecteur dans le coin)
     if (on) { pl.style.setProperty('--hx', r.left + 'px'); pl.style.setProperty('--hy', r.top + 'px'); pl.style.setProperty('--hw', r.width + 'px'); }
+    cut = on ? Math.max(0, Math.round(top - r.top)) : 0;
   }
+  // cadre en partie sous la barre d'onglets : le lecteur (et le trou laissé à la vidéo de mpv) coupé au ras de la barre
+  S.heroCut = cut; const cp = cut ? `inset(${cut}px 0 0 0)` : ''; if (pl.style.clipPath !== cp) pl.style.clipPath = cp;
   if (B.contains('herodock') !== on) B.toggle('herodock', on);
   if (typeof mpvSync === 'function') mpvSync();
 }
@@ -2027,7 +2109,8 @@ addEventListener('scroll', () => { if ($('#heroSlot')) heroSync(); }, { passive:
 addEventListener('resize', () => heroSync());
 $('#homeInner').addEventListener('click', e => {
   if (e.target.closest('[data-last]') && S.lastList) { heroPlay(S.lastList); return; }
-  if (e.target.closest('[data-mustedit]')) { askText('Émissions à ne pas manquer (séparées par des virgules)', { value: mustShows().join(', '), placeholder: 'Quotidien, C à vous…' }).then(v => { if (v == null) return; LS.set('pref.musts', v.split(',').map(x => x.trim()).filter(Boolean)); renderHome(); }); return; }
+  if (e.target.closest('[data-herofull]') && S.current) { setHomeView(false); return; }
+  if (e.target.closest('[data-mustedit]')) { mustEdit(); return; }
   const mu = e.target.closest('[data-must]');
   if (mu) { const ev = (S.must || [])[+mu.dataset.must]; if (!ev) return; if (ev.start <= Date.now()) heroPlay(ev.list); else toast(ev.title + ' : à ' + hm(ev.start) + ' sur ' + ev.ch); return; }
   const tv = e.target.closest('[data-tev]'); if (tv) { const ev = S.teamEv[+tv.dataset.tev]; if (ev) play(ev.tv[0].list[0], ev.tv[0].list.slice(1)); return; }
@@ -7071,6 +7154,7 @@ function natHole(r) {
   const setClip = (el, v) => { if (el._clip !== v) { el._clip = v; el.style.clipPath = v; } };
   if (!on) { pages.forEach(p => setClip(p, '')); return; }
   const rad = parseFloat(getComputedStyle($('#player')).borderTopLeftRadius) || 0;
+  if (S.heroCut > 0 && document.body.classList.contains('herodock')) r = { ...r, y: r.y + S.heroCut, h: Math.max(1, r.h - S.heroCut) };   // lecteur du haut de l'accueil passé sous la barre d'onglets
   const hole = (ox, oy) => { const x1 = r.x - ox, y1 = r.y - oy, x2 = x1 + r.w, y2 = y1 + r.h, k = Math.min(rad, r.w / 2, r.h / 2), f = n => Math.round(n * 2) / 2;
     return `path(evenodd, 'M-9999 -9999 H99999 V99999 H-9999 Z M${f(x1 + k)} ${f(y1)} H${f(x2 - k)}` + (k ? ` A${k} ${k} 0 0 1 ${f(x2)} ${f(y1 + k)}` : '') + ` V${f(y2 - k)}` + (k ? ` A${k} ${k} 0 0 1 ${f(x2 - k)} ${f(y2)}` : '')
       + ` H${f(x1 + k)}` + (k ? ` A${k} ${k} 0 0 1 ${f(x1)} ${f(y2 - k)}` : '') + ` V${f(y1 + k)}` + (k ? ` A${k} ${k} 0 0 1 ${f(x1 + k)} ${f(y1)}` : '') + ` Z')`; };
@@ -7131,7 +7215,7 @@ async function playMpv(c, t) {
 function mpvRect() {
   const b = document.body.classList, el = $('#screen');
   // lecteur intégré : la page passe par-dessus la vidéo (menus, fiches) ; masquée seulement hors lecture
-  if (NAT) { if (!el || !b.contains('playing') || (b.contains('homeview') && !b.contains('mini'))) return { hidden: true }; const r = el.getBoundingClientRect(); return r.width < 10 ? { hidden: true } : { x: r.left, y: r.top, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, mini: b.contains('homeview') && b.contains('mini') }; }   // mini : image recadrée pour remplir le cadre
+  if (NAT) { if (!el || !b.contains('playing') || (b.contains('homeview') && !b.contains('mini'))) return { hidden: true }; const r = el.getBoundingClientRect(); return r.width < 10 ? { hidden: true } : { x: r.left, y: r.top, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, mini: b.contains('homeview') && b.contains('mini') && !b.contains('herodock') /* cadre de l'accueil (16/9) : image entière, sans recadrage */ }; }   // mini : image recadrée pour remplir le cadre
   if (!el || b.contains('homeview') || document.querySelector('.modal.open') || !b.contains('playing')) return { hidden: true };
   const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height };
 }
