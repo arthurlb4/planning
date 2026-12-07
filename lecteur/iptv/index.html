@@ -5884,9 +5884,20 @@ async function tmdbInfo(it) {
   if (ol && !it.ol) it.ol = ol;
   return (it._ti = { id, ol, vids, d, kind });
 }
-function trailerFor(it) { return it._trp || (it._trp = trailerFor0(it).catch(e => { it._trp = null; throw e; })); }
+/* Bandes-annonces refusées par YouTube (privée, supprimée, interdite hors de YouTube) : écartées, la suivante est prise.
+   Privée ou supprimée (erreur 100) : retenu 7 jours ; autre refus (souvent passager, VPN) : pour cette séance seulement. */
+const TR_BAD = (() => { try { return JSON.parse(localStorage.getItem('iptv.trBad') || '{}') || {}; } catch (e) { return {}; } })();
+const TR_BADS = new Set();
+const trIsBad = k => TR_BADS.has(k) || Date.now() - (TR_BAD[k] || 0) < 7 * 864e5;
+function trMarkBad(k, code) { if (!k) return; TR_BADS.add(k); if (+code !== 100) return; TR_BAD[k] = Date.now();
+  for (const x in TR_BAD) if (Date.now() - TR_BAD[x] > 7 * 864e5) delete TR_BAD[x];
+  try { localStorage.setItem('iptv.trBad', JSON.stringify(TR_BAD)); } catch (e) {} }
+const ytKeyOf = f => { const m = /\/embed\/([^?&#]+)/.exec(f.src || ''); return f.dataset.k || (m ? decodeURIComponent(m[1]) : ''); };
+function trailerFor(it) { if (it._trp && it._trk && trIsBad(it._trk)) it._trp = null;
+  return it._trp || (it._trp = trailerFor0(it).then(tr => { it._trk = tr && tr.key; return tr; }, e => { it._trp = null; throw e; })); }
 async function trailerFor0(it) {
-  const ti = await tmdbInfo(it); if (!ti) return null;
+  const ti0 = await tmdbInfo(it); if (!ti0) return null;
+  const ti = Object.assign({}, ti0, { vids: ti0.vids.filter(v => !trIsBad(v.key)) });
   const best = l => l.slice().sort((a, b) => (b.type === 'Trailer') - (a.type === 'Trailer') || (b.official === true) - (a.official === true))[0];
   const lang = l => ti.vids.filter(v => v.iso_639_1 === l);
   const fr = lang('fr'), vost = fr.filter(v => /vost|sous[- ]titr/i.test(v.name || ''));
@@ -8009,8 +8020,18 @@ window.addEventListener('message', e => {
   document.querySelectorAll('#vodTrailer iframe, .hovc iframe, .poster .xpv iframe').forEach(f => { if (f.contentWindow === e.source && !f.dataset.vol) { f.dataset.vol = '1'; ytVol(f); } });
   // le lecteur YouTube de la fiche répond : il marche (pas de demande de connexion)
   document.querySelectorAll('#vodTrailer iframe').forEach(f => { if (f.contentWindow !== e.source) return;
-    if (d && d.event === 'onError') { f.dataset.alive = 'err'; trLoginBox(f.closest('#vodTrailer'), true); return; }   // « Vidéo non disponible »
+    if (d && d.event === 'onError') { if (f.dataset.alive === 'err') return; f.dataset.alive = 'err';   // « Vidéo non disponible »
+      // une autre bande-annonce du titre est prise ; sans autre : la case est retirée (ou, refus passager, l'aide à la connexion)
+      const k = ytKeyOf(f), it = V.open && V.open.it, box = f.closest('#vodTrailer'); trMarkBad(k, d.info);
+      if (!it || !box) return;
+      trailerFor(it).then(tr => { if (!V.open || V.open.it !== it || !box.isConnected) return;
+        if (tr && tr.key !== k) { box.remove(); $('#vodModal .sheet').classList.remove('hastr'); showTrailer(it); }
+        else if (+d.info !== 100 && window.desktop && window.desktop.ytLogin) trLoginBox(box, true);
+        else { box.remove(); $('#vodModal .sheet').classList.remove('hastr'); } }).catch(() => {});
+      return; }
     if (!f.dataset.alive) { f.dataset.alive = '1'; const o = $('#vodTrailer .trlogin'); if (o) o.remove(); } });
+  // aperçu au survol refusé par YouTube : fermé (la prochaine fois, une autre bande-annonce du titre)
+  if (d && d.event === 'onError') document.querySelectorAll('.hovc iframe, .poster .xpv iframe').forEach(f => { if (f.contentWindow === e.source) { trMarkBad(ytKeyOf(f), d.info); hovClose(true); } });
   // position de la bande-annonce de l'aperçu (reprise au même endroit dans la fiche)
   if (d && d.info && typeof d.info.currentTime === 'number') document.querySelectorAll('.hovc iframe, .poster .xpv iframe, #vodTrailer iframe').forEach(f => { if (f.contentWindow === e.source && f.dataset.k) { const o = TR_POS.get(f.dataset.k) || {}; TR_POS.set(f.dataset.k, { t: d.info.currentTime, dur: d.info.duration || o.dur || 0, at: Date.now() }); } });
   if (d && d.info && d.info.playerState === 1) YT_PLAY.forEach((cb, f) => { if (f.contentWindow === e.source) { YT_PLAY.delete(f); cb(); } });
