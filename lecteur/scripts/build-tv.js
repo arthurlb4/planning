@@ -58,7 +58,7 @@ console.log('OK   ' + out + ' (' + Math.round(html.length / 1024) + ' Ko)');
 /* ---------- Mise en page télé (1920×1080, vue à 3 m) ---------- */
 function TV_CSS() { return `
 /* ===== Version télé ===== */
-html.tv body{zoom:1.3}
+html.tv body{zoom:1.3;padding:0 40px;box-sizing:border-box}   /* marge sur les côtés : les télés rognent le bord de l image */
 /* Fluidité (moteur lent) : pas d'ombres, de flous, de dégradés ni d'animations, sauf l'indicateur de chargement */
 html.tv *,html.tv *::before,html.tv *::after{transition:none!important;animation:none!important;box-shadow:none!important;text-shadow:none!important}
 html.tv .spin{animation:sp .8s linear infinite!important}
@@ -83,7 +83,7 @@ html.tv .sq{height:220px}
 html.tv .poster .im{height:225px}
 html.tv .vgrid{grid-template-columns:repeat(auto-fill,150px)}
 html.tv .vd .cv{height:255px}
-html.tv body.homeview.mini #player{width:420px}
+html.tv body.homeview.mini:not(.herodock) #player{width:420px}
 html.tv body.homeview.mini #screen{height:236px}
 html.tv #groups{width:340px;max-width:none}
 /* Plein écran : l'image seule, le bandeau (chaîne, programme, boutons) apparaît à la télécommande */

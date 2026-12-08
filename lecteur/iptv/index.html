@@ -596,7 +596,7 @@ body.homeview #channels,body.homeview #player{display:none}
 .tvc:hover .tvi{transform:scale(1.035);box-shadow:0 10px 26px rgba(0,0,0,.5)}
 .tvc .tvi .ti{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
 .tvc .tvi.por::before{content:none}
-.tvc .tvi.por .ti{position:relative;object-fit:cover;object-position:50% 22%}
+.tvc .tvi.por{background:#0c0c0b}.tvc .tvi.por .ti{position:relative;object-fit:contain;object-position:50% 50%}   /* affiche en hauteur : montrée entière */
 .tvc .tlg{display:none}.tvc .tvi.nol .tlg,.tvc .tvi.crs .tlg{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;padding:22% 26%}
 .tvc .tvi.nol .tlg img{max-width:100%;max-height:100%;object-fit:contain}.tvc .tlg b{font-size:28px;color:var(--text2)}
 .tvc .tvi.nol .tch,.tvc .tvi.crs .tch{display:none}
@@ -1894,8 +1894,6 @@ const TV_TH = [['P', 'Sport'], ['F', 'Films'], ['S', 'Séries'], ['I', 'Info'], 
 function tviFit(im) {
   if (!im.naturalWidth || im.naturalHeight <= im.naturalWidth * 1.05) return;
   const t = im.parentNode; t.classList.add('por'); t.style.setProperty('--tib', 'url("' + im.src.replace(/"/g, '%22') + '")');
-  // affiche en hauteur : image de fond de l'émission sur TMDB (en largeur) si elle existe, à la place
-  const ti = im.closest('.tvc') && im.closest('.tvc').querySelector('.tvn'); if (ti) tvBackdrop(ti.textContent).then(u => { if (u && im.isConnected) { im.onload = null; im.src = u; t.classList.remove('por'); } });
 }
 /* Image de fond (16/9) d'une émission sur TMDB, cherchée par son titre (séries, films, documentaires) ; gardée 30 jours */
 const TVBD = new Map();
@@ -1920,7 +1918,7 @@ function tvCard(f, i, j, p, opt) {
   const im = p && p.img, sp = p && p.th === 'P' && /\s(\/|-|vs\.?)\s/.test(p.title) ? p.title : '';
   const meta = p ? (opt && opt.soir ? hm(p.start) : hm(p.start) + '–' + hm(p.end)) : 'Programme inconnu';
   return `<button class="tvc${koL(x.list)}" data-play="${i}:${j}" data-pk="${p ? p.start + '|' + esc(p.title) : ''}"${p ? '' : ` data-tepg="${i}:${j}"`}${sp ? ` data-crest="${esc(sp)}"` : ''}>
-    <span class="tvi${im ? '' : ' nol'}">${im ? `<img class="ti" src="${esc(im)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="tviFit(this)" onerror="this.parentNode.classList.add('nol');this.remove()">` : ''}
+    <span class="tvi${im ? '' : ' nol'}">${im ? `<img class="ti" src="${esc(im)}" alt="" referrerpolicy="no-referrer" onload="tviFit(this)" onerror="this.parentNode.classList.add('nol');this.remove()">` : ''}
       <span class="tlg">${logo ? `<img src="${esc(logo)}"${la} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="logoFail(this,'rm!')">` : `<b>${esc(initials(x.label))}</b>`}</span>
       <span class="tch">${logo ? `<img src="${esc(logo)}"${la} alt="" loading="lazy" referrerpolicy="no-referrer" data-n="${esc(x.label)}" onerror="logoFail(this,'nm!')">` : esc(x.label)}</span>
       ${live ? `<span class="bar"><i style="width:${pct(p)}%"></i></span>` : ''}</span>
@@ -2409,7 +2407,10 @@ function heroSync() {
     // haut de la zone visible : sous la barre d'onglets de l'accueil (collée en haut), sinon sous l'en-tête
     const bar = $('#homeInner .vtop'), r = slot.getBoundingClientRect(), top = (bar || $('header') || document.body).getBoundingClientRect().bottom;
     on = r.width > 80 && r.bottom > top + 70 && r.top < innerHeight - 60;   // reste dans le cadre tant qu'on en voit un bout (plus de cadre noir avec le lecteur dans le coin)
-    if (on) { pl.style.setProperty('--hx', r.left + 'px'); pl.style.setProperty('--hy', r.top + 'px'); pl.style.setProperty('--hw', r.width + 'px'); }
+    // page zoomée (télé) : mesures et positions pas toujours dans la même unité selon le moteur → facteur mesuré sur un repère
+    let z = heroSync.z; if (!z) { z = heroSync.z = document.createElement('i'); z.style.cssText = 'position:fixed;left:0;top:0;width:100px;height:1px;visibility:hidden;pointer-events:none'; document.body.appendChild(z); }
+    const k = (z.getBoundingClientRect().width / 100) || 1;
+    if (on) { pl.style.setProperty('--hx', r.left / k + 'px'); pl.style.setProperty('--hy', r.top / k + 'px'); pl.style.setProperty('--hw', r.width / k + 'px'); }
     cut = on ? Math.max(0, Math.round(top - r.top)) : 0;
   }
   // cadre en partie sous la barre d'onglets : le lecteur (et le trou laissé à la vidéo de mpv) coupé au ras de la barre
