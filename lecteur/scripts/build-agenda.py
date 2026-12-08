@@ -54,7 +54,8 @@ def main():
             if not sub or ('/' in extra and '/' not in sub): sub = extra
         rerun = el.find('previously-shown') is not None
         ic = el.find('icon'); img = (ic.get('src') or '') if ic is not None else ''
-        if not img.startswith('https://'): img = ''          # visuel du programme (encart Canal+ etc.) ; http refusé
+        img = re.sub(r'^http://static-cdn\.tv\.sfr\.net/', 'https://static-cdn.tv.sfr.net/', img)   # visuel du programme (encart Canal+, SFR)
+        if not img.startswith('https://'): img = ''
         start, end = ts(el.get('start')), ts(el.get('stop'))
         el.clear()
         # En France un direct commence à une minute ronde (20 h 45, 21 h, 13 h 55…) ; une rediffusion tombe n'importe quand (8 h 53).
@@ -92,9 +93,11 @@ def main():
         ev['ch'] = []
         for o in occ:                                                # chaînes qui le diffusent en même temps
             if o['start'] <= first['start'] + 3600e3 and not o['rerun'] and o['ch'] not in [c['id'] for c in ev['ch']]: ev['ch'].append({'id': o['ch'], 'name': names.get(o['ch'], o['ch'])})
-        imgs = [o['img'] for o in occ if o['img'] and o['start'] <= first['start'] + 3600e3]
-        img = next((i for i in imgs if 'canalplus' in i), imgs[0] if imgs else '')   # l'encart Canal+ d'abord
-        if img: ev['img'] = img
+        imgs = []
+        for o in occ:
+            if o['img'] and o['start'] <= first['start'] + 3600e3 and o['img'] not in imgs: imgs.append(o['img'])
+        imgs.sort(key=lambda i: 'canalplus' not in i)                  # l'encart Canal+ d'abord, les autres en secours
+        if imgs: ev['img'] = imgs[0]; ev['imgs'] = imgs[:3]
         out.append(ev)
     out.sort(key=lambda e: e['start'])
     json.dump({'source': 'XML TV Fr (xmltvfr.fr)', 'at': int(now), 'events': out}, sys.stdout, ensure_ascii=False, separators=(',', ':'))

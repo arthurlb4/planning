@@ -1979,6 +1979,11 @@ async function crestOf(title, hint) {
   return v;
 }
 // À ne pas manquer / Cette semaine : blasons à la place du logo de la chaîne (gardé dans la ligne du dessous)
+function bigImgErr(im) {   // visuel suivant ; plus aucun : les blasons
+  const l = (im.dataset.alt || '').split(' ').filter(Boolean);
+  if (l.length) { im.dataset.alt = l.slice(1).join(' '); im.src = l[0]; return; }
+  const b = im.closest('.hbig'); if (b) b.classList.remove('pic'); im.remove();
+}
 async function bigCrests() {
   const b = document.querySelector('#homeInner .hbig[data-crest]:not([data-cr])'); if (!b) return; b.dataset.cr = '1';
   const v = await crestOf(b.dataset.crest, b.dataset.sp || '').catch(() => null); if (!v || !b.isConnected) return;
@@ -2150,21 +2155,23 @@ function tvHero(fams, tab) {
   let mid = '';
   if (big) {
     const dt = big.start - Date.now(), when = big.live ? 'EN DIRECT' : dt < 60 * 60e3 ? 'dans ' + Math.max(1, Math.round(dt / 60e3)) + ' min' : dt < 3 * 3600e3 ? 'dans ' + Math.round(dt / 3600e3) + ' h'
-      : dayLabel(big.start) === "Aujourd'hui" ? "aujourd'hui" : dayLabel(big.start).replace(/^Demain$/, 'demain');
+      : (dayLabel(big.start) === "Aujourd'hui" ? "aujourd'hui" : dayLabel(big.start).replace(/^Demain$/, 'demain')) + ' · ' + hm(big.start);
     const sub = [big.what && !/^Votre équipe|^Wembanyama/.test(big.what) ? big.what : '', big.desc && big.desc.length < 60 ? big.desc : ''].filter(Boolean)[0] || big.what || '';
     // visuel du programme (encart de la chaîne : affiche, blasons, date) ; sinon celui du guide de la chaîne à cette heure
-    let pic = big.img || '';
-    if (!pic && isMatch(big)) {   // même match venu d'une autre source (résultats ESPN, nom de chaîne) : visuel de l'agenda
+    let pics = (big.imgs || []).slice(); if (big.img && !pics.includes(big.img)) pics.unshift(big.img);
+    if (!pics.length && isMatch(big)) {   // même match venu d'une autre source (résultats ESPN, nom de chaîne) : visuel de l'agenda
       const sides = t => t.split(/\s(?:\/|-|vs\.?|v|at|@)\s/i).map(x => teamTerms(x.trim())).filter(x => x.length);
       const hit = (a, b) => a.some(x => b.some(y => x === y || x.length >= 4 && y.length >= 4 && (x.includes(y) || y.includes(x))));
-      const bs = sides(big.title), o = (AGENDA.events || []).find(e => e.img && Math.abs(e.start - big.start) < 3 * 3600e3 && sides(e.title).filter(s2 => bs.some(s1 => hit(s1, s2))).length >= 1);
-      if (o) pic = o.img;
+      const bs = sides(big.title), o = pics.length ? null : (AGENDA.events || []).find(e => e.img && Math.abs(e.start - big.start) < 3 * 3600e3 && sides(e.title).filter(s2 => bs.some(s1 => hit(s1, s2))).length >= 1);
+      if (o) pics = (o.imgs || [o.img]).slice();
     }
-    if (!pic && GUIDE.data && big.list && big.list[0]) { const ps = (guideList(big.list[0], GUIDE.data) || []).filter(p => p.img && p.start < big.end && p.end > big.start); pic = ((ps.find(p => /canalplus/.test(p.img)) || ps[0]) || {}).img || ''; }
+    // + visuel du guide de la chaîne à cette heure, en secours (image suivante essayée si l'une ne se charge pas)
+    if (GUIDE.data && big.list && big.list[0]) (guideList(big.list[0], GUIDE.data) || []).filter(p => p.img && p.start < big.end && p.end > big.start).forEach(p => { if (!pics.includes(p.img)) pics.push(p.img); });
+    const pic = pics[0] || '';
     mid = `<button class="hbig${big.live ? ' live' : ''}${pic ? ' pic' : ''}" data-big${isMatch(big) ? ` data-crest="${esc(big.title)}" data-sp="${esc((big.what || '') + ' ' + (big.desc || ''))}"` : ''} title="${esc(big.title + (big.desc ? ' — ' + big.desc : ''))}">
-      <span class="hbbg"></span>${pic ? `<img class="hbimg" src="${esc(pic)}" alt="" referrerpolicy="no-referrer" onerror="this.closest('.hbig').classList.remove('pic');this.remove()">` : ''}
+      <span class="hbbg"></span>${pic ? `<img class="hbimg" src="${esc(pic)}" data-alt="${esc(pics.slice(1).join(' '))}" alt="" referrerpolicy="no-referrer" onerror="bigImgErr(this)">` : ''}
       <span class="hbtop"><span class="hbtag">${esc(when)}</span></span>
-      <span class="hbvs"><span class="hbc"></span><span class="hbt">${big.live ? '<i class="lv">LIVE</i>' : esc(hm(big.start))}</span><span class="hbc"></span></span>
+      <span class="hbvs"><span class="hbc"></span><span class="hbt">${big.live ? '<i class="lv">LIVE</i>' : ''}</span><span class="hbc"></span></span>
       <span class="hbm"><b>${/^Votre équipe|^Wembanyama/.test(big.what || '') ? '<i class="hst">★</i> ' : ''}${esc(big.title)}</b><small>${lg(big.ch)}${esc([sub, big.ch].filter(Boolean).join(' · '))}</small></span></button>`;
   } else mid = `<div class="hbig none"><p class="hint">Pas de grand match repéré cette semaine.</p></div>`;
   // 3. à ne pas manquer : cette semaine, dont aujourd'hui, seulement des matchs (rangés par jour)
@@ -2286,7 +2293,7 @@ function mustToday(fams, from, to, max) {
     else if (/basket/i.test(sp) && /spurs|san antonio|wembanyama/.test(t)) what = 'Wembanyama · NBA';
     else if (EURO_CUP.test(t) && FR_CLUBS.test(t)) what = e.comp || sp;
     else if (/(^|[^a-z])france([^a-z]|$)/.test(norm(e.title)) && /\/|\bvs?\b/.test(e.title)) what = 'Équipe de France · ' + sp;
-    if (what) add({ start: e.start, end: e.end, live: e.start <= now, title: e.title, desc: e.desc || '', img: e.img || '', what, ch: e.tv[0].label, list: e.tv[0].list });
+    if (what) add({ start: e.start, end: e.end, live: e.start <= now, title: e.title, desc: e.desc || '', img: e.img || '', imgs: e.imgs || [], what, ch: e.tv[0].label, list: e.tv[0].list });
   });
   const G = GUIDE.data, shows = mustShows().map(x => norm(x)).filter(Boolean);
   /* émission découpée en parties (« Quotidien, première partie », « Quotidien », « Quotidien, 3e partie »…) : un seul bloc, du
@@ -5073,7 +5080,7 @@ async function loadGuideAgenda() {
     return j.events.map(e => {
       const tv = [], missing = [];
       e.ch.forEach(c => { const f = chanFor(c.name); if (f && !tv.some(t => t.list[0] === f.list[0])) tv.push(f); else if (!f) missing.push(c.name); });
-      return { start: e.start, end: e.end, sport: e.sport, comp: e.comp, title: e.match || e.title, desc: e.desc, img: e.img || '', tv, missing };
+      return { start: e.start, end: e.end, sport: e.sport, comp: e.comp, title: e.match || e.title, desc: e.desc, img: e.img || '', imgs: e.imgs || (e.img ? [e.img] : []), tv, missing };
     });
   } catch (e) { return null; }
 }
