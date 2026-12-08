@@ -145,11 +145,15 @@ function TV_JS() { return String.raw`
     setTimeout(bootEnd, 150);
   };
   setTimeout(bootChk, 300);
-  // éclairage de nuit, à l'heure de Paris : image plus chaude et moins lumineuse de 21 h à 7 h (montée et descente sur 1 h)
+  // éclairage de nuit, suivant la saison : coucher et lever du soleil à Paris calculés chaque jour (17 h en hiver, 22 h en été) ;
+  // monte sur 1 h 30 après le coucher, s'efface autour du lever (calcul en heure universelle : indépendant du fuseau de la télé)
   var night = document.createElement('div'); night.id = 'tvNight'; document.body.appendChild(night);
   var nightUpd = function () {
-    var t; try { var d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Paris' })); t = d.getHours() + d.getMinutes() / 60; } catch (e) { var d2 = new Date(); t = d2.getHours() + d2.getMinutes() / 60; }
-    var k = t >= 21 || t < 7 ? 1 : t >= 20 ? t - 20 : t < 8 ? 8 - t : 0;
+    var now = new Date(), N = Math.floor((now - Date.UTC(now.getUTCFullYear(), 0, 0)) / 864e5), rad = Math.PI / 180, lat = 48.86 * rad, lon = 2.35;
+    var dec = 23.44 * Math.sin(2 * Math.PI * (284 + N) / 365) * rad, B = 2 * Math.PI * (N - 81) / 364, eq = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+    var H = Math.acos((Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(dec)) / (Math.cos(lat) * Math.cos(dec))) / rad;
+    var noon = 720 - 4 * lon - eq, rise = noon - 4 * H, set = noon + 4 * H, t = now.getUTCHours() * 60 + now.getUTCMinutes();
+    var k = t >= set + 90 || t < rise - 30 ? 1 : t >= set ? (t - set) / 90 : t < rise + 30 ? (rise + 30 - t) / 60 : 0;
     night.style.opacity = String(Math.round(k * 0.3 * 100) / 100);
   };
   nightUpd(); setInterval(nightUpd, 60000);
