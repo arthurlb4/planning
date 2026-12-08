@@ -77,7 +77,6 @@ html.tv *,html.tv *::before,html.tv *::after{transition:none!important;animation
 html.tv .spin{animation:sp .8s linear infinite!important}
 html.tv img,html.tv .sq,html.tv .sq img,html.tv .poster .im{filter:none!important}
 html.tv .sq,html.tv .poster .im,html.tv .tile .face{background:#2b2a28!important}
-html.tv body.solo #now{background:rgba(0,0,0,.78)!important}
 html.tv .modal{background:rgba(0,0,0,.7)}
 html.tv #trackMenu,html.tv #stats{background:#1b1b1a}
 html.tv,html.tv body{cursor:none}
@@ -100,8 +99,15 @@ html.tv body.homeview.mini:not(.herodock) #player{width:420px}
 html.tv body.homeview.mini #screen{height:236px}
 html.tv #groups{width:340px;max-width:none}
 /* Plein écran : l'image seule, le bandeau (chaîne, programme, boutons) apparaît à la télécommande */
-html.tv body.solo #now{top:auto;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.85));padding:30px 40px}
-html.tv body.solo #now .meta .nm{font-size:22px}
+/* bandeau de la chaîne : bas de l'image en fondu, logo, nom, émission ; seuls boutons : version (HD…) et programme */
+html.tv body.solo #now{top:auto;left:0;right:0;bottom:0;display:flex;align-items:flex-end;gap:22px;padding:150px 56px 40px;border:0!important;border-radius:0!important;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.55) 35%,rgba(0,0,0,.9))!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.tv body.solo #now .logo{width:76px;height:76px;flex:none;border-radius:16px;background:rgba(255,255,255,.1)!important}
+html.tv body.solo #now .logo .ini{font-size:22px}
+html.tv body.solo #now .meta{min-width:0;flex:1}
+html.tv body.solo #now .meta .nm{font-size:30px;font-weight:600;letter-spacing:-.01em;gap:12px}
+html.tv body.solo #now #nowEpg{font-size:17px;color:rgba(255,255,255,.78);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.tv body.solo #now #nowEpg b{color:#fff;font-weight:600}
+html.tv #prevBtn,html.tv #nextBtn{display:none!important}
 /* Version simplifiée : la TV seule (chaînes, programme, différé, haut de l'accueil) ; ni films et séries, ni agenda, ni onglet Favoris */
 html.tv .psearch,html.tv [data-ptab="apparence"],html.tv [data-ptab="sources"],html.tv [data-ptab="aide"],
 html.tv #statsBtn,html.tv #vbWin,html.tv #vbFull,html.tv #trackBtn,html.tv #matchBtn,html.tv #nowFav,html.tv #vbMute,html.tv #vbVol,html.tv #plModal .pgrp,
@@ -114,10 +120,14 @@ html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;o
 html.tv body:not(.solo) main{visibility:hidden}   /* plus d'accueil : rien derrière tant que la chaîne et le guide ne sont pas là */
 html.tv body.tvlist #now{visibility:hidden}   /* bandeau de la chaîne caché sous le guide (il dépassait à droite) */
 html.tv .chr:focus{background:#4a4844!important;box-shadow:inset 0 0 0 3px #fff!important;outline:none!important}   /* ligne du guide : fond plus clair et liseré blanc, textes lisibles */
-html.tv #tvBoot{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;background:#161615;color:#f3f2ef;display:flex;align-items:center;justify-content:center;font:34px sans-serif;transition:opacity .4s!important}
-html.tv #tvNight{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;pointer-events:none;background:rgb(70,32,0);opacity:0}
-html.tv #tvHint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.75);padding:10px 18px;border-radius:999px;font-size:15px;display:none}
-html.tv body.solo.ui #tvHint{display:block}
+html.tv #tvBoot{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;background:#161615;color:#f3f2ef;display:flex;align-items:center;justify-content:center;font:26.15px sans-serif;transition:opacity .4s!important}   /* = « Chargement… » du lanceur (34 px, page à 1.3), par-dessus l'éclairage de nuit */
+html.tv #tvNight{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;pointer-events:none;background:rgb(70,32,0);opacity:0}
+/* aide des touches : en haut à droite, discrète ; touches dessinées (pastilles de couleur pour la télécommande) */
+html.tv #tvHint{position:fixed;right:44px;top:30px;z-index:60;display:none;align-items:center;gap:18px;padding:10px 18px;border-radius:14px;background:rgba(0,0,0,.55);color:rgba(255,255,255,.82);font-size:14px;font-weight:500;white-space:nowrap}
+html.tv #tvHint{display:none!important}   /* aide des touches retirée (demandé) */
+html.tv #tvHint span{display:flex;align-items:center;gap:7px}
+html.tv #tvHint kbd{font:600 12px/1 inherit;font-family:inherit;color:#fff;padding:4px 7px;border-radius:6px;background:rgba(255,255,255,.16)}
+html.tv #tvHint i{width:11px;height:11px;border-radius:50%;display:inline-block}
 `; }
 
 /* ---------- Télécommande : flèches pour aller d'un élément à l'autre, OK, Retour, chaînes +/-, touches de couleur ---------- */
@@ -150,7 +160,12 @@ function TV_JS() { return String.raw`
     var ims = document.querySelectorAll('img'), wait = 0;
     for (var i = 0; i < ims.length; i++) { var r = ims[i].getBoundingClientRect(); if (r.top < innerHeight && r.bottom > 0 && r.width && !ims[i].complete) wait++; }
     if (wait) return setTimeout(bootChk, 200);
-    setTimeout(bootEnd, 150);
+    // puis attente que la page se soit posée (moteur lent au démarrage) : 2 s d'affilée sans retard notable des minuteries
+    var calm = 0, last = Date.now(), idle = setInterval(function () {
+      var now = Date.now(), lag = now - last - 100; last = now;
+      calm = lag < 40 ? calm + 1 : 0;
+      if (calm >= 20 || now - bootT0 > 25000) { clearInterval(idle); bootEnd(); }
+    }, 100);
   };
   setTimeout(bootChk, 300);
   // éclairage de nuit, suivant la saison : coucher et lever du soleil à Paris calculés chaque jour (17 h en hiver, 22 h en été) ;
@@ -181,7 +196,8 @@ function TV_JS() { return String.raw`
   }, true);
   video.controls = false;
   var hint = document.createElement('div'); hint.id = 'tvHint';
-  hint.textContent = '▲▼ chaînes · OK menu · Retour guide des chaînes · jaune programme · bleu Paramètres'; document.body.appendChild(hint);
+  hint.innerHTML = '<span><kbd>▲▼</kbd>Chaînes</span><span><kbd>OK</kbd>Versions</span><span><kbd>Retour</kbd>Guide</span>'
+    + '<span><i style="background:#f2c230"></i>Programme</span><span><i style="background:#3b7de0"></i>Paramètres</span>'; document.body.appendChild(hint);
 
   // Touches spéciales de la télécommande Samsung
   var KEYS = ['ChannelUp', 'ChannelDown', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaRewind', 'MediaFastForward',
@@ -353,7 +369,7 @@ function TV_JS() { return String.raw`
       else if (S.current && S.current.vod) seek(k === 39 ? 10 : -10);
       showUi();
     }
-    else if (solo && !ui && k === 13) { showUi(); focusEl(document.getElementById('nowFav')); }
+    else if (solo && !ui && k === 13) { showUi(); focusEl(document.getElementById('qualBtn')); }   // OK : bandeau, sur le choix de la version (HD, FHD…)
     else if (k >= 37 && k <= 40 && !(typing && (k === 37 || k === 39))) {
       if (solo) showUi();
       var now = Date.now(); if (now - lastMove > 60) { lastMove = now; move({ 37: 'left', 38: 'up', 39: 'right', 40: 'down' }[k]); }
