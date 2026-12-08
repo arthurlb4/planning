@@ -34,6 +34,11 @@ def match_key(m):
         sides.append((w[0] if w else '')[:5])
     return '/'.join(sides)
 
+def cut(t, n):  # texte entier, ou coupé à la fin d'une phrase (jamais au milieu d'un mot)
+    if len(t) <= n: return t
+    t = t[:n]; i = max(t.rfind('. '), t.rfind('! '), t.rfind('? '))
+    return t[:i + 1] if i > n // 2 else t[:t.rfind(' ')] + '…'
+
 def ts(v):  # « 20261113184500 +0100 » → millisecondes
     return int(datetime.strptime(v, '%Y%m%d%H%M%S %z').timestamp() * 1000)
 
@@ -78,7 +83,7 @@ def main():
         # Un match n'est joué qu'une fois : on garde toutes ses diffusions, puis seulement la première (voir plus bas)
         key = match_key(match) if match and '/' in match else norm(title + ' ' + match) + '|' + str(int(start // (2 * 3600e3)))
         events.setdefault(key, []).append({'start': start, 'end': end, 'ch': ch, 'rerun': rerun or odd, 'sport': sport or 'Autres sports', 'comp': comp.strip(), 'match': match,
-                                           'title': title, 'desc': desc[:220], 'img': img, 'live': bool(re.search(r'en direct|\bdirect\b|\blive\b', ' '.join([title, sub, desc]), re.I))})
+                                           'title': title, 'desc': cut(desc, 700), 'img': img, 'live': bool(re.search(r'en direct|\bdirect\b|\blive\b', ' '.join([title, sub, desc]), re.I))})
     out = []
     for occ in events.values():
         occ.sort(key=lambda o: o['start'])
