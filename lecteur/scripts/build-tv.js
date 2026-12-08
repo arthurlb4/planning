@@ -47,6 +47,7 @@ function convertCss(css) {
   }
   return css + '\n/* Remplacement de « gap » (moteur ancien) */\n' + extra.join('\n');
 }
+html = html.replace(/<!--police-->[\s\S]*?<!--\/police-->\n?/, '');   // (télé : police intégrée ci-dessous, rien à télécharger)
 // police Inter intégrée (le moteur de la télé n'a ni Segoe UI ni SF : il prenait sa police de secours, peu lisible)
 let FONT = '';
 try { FONT = `@font-face{font-family:'InterTV';font-style:normal;font-weight:100 900;font-display:block;src:url(data:font/woff2;base64,${fs.readFileSync(require.resolve('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')).toString('base64')}) format('woff2')}
