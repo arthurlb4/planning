@@ -70,9 +70,12 @@ html.tv .modal{background:rgba(0,0,0,.7)}
 html.tv #trackMenu,html.tv #stats{background:#1b1b1a}
 html.tv,html.tv body{cursor:none}
 html.tv #pipBtn,html.tv #moreBtn,html.tv #pasteBtn,html.tv label.btn,html.tv details,html.tv #demoBtn,html.tv #miniMove,html.tv #miniSize,html.tv #soloBtn,html.tv #soloExit{display:none!important}
-html.tv :focus{outline:4px solid #62aadc!important;outline-offset:2px;z-index:2}
-html.tv .poster:focus{outline:none!important}
-html.tv .poster:focus .im{outline:4px solid #62aadc;outline-offset:3px}
+/* Élément sélectionné : anneau qui suit les coins arrondis (le contour « outline » reste carré sur ce moteur) ; ombre permise ici seulement */
+html.tv :focus{outline:none!important;box-shadow:0 0 0 3px #1b1b1a,0 0 0 6px #fff!important;z-index:2}
+html.tv .chip:focus,html.tv header .btn:focus,html.tv .pnb:focus{background:#fff!important;color:#000!important;box-shadow:none!important}
+html.tv .chip:focus svg,html.tv header .btn:focus svg,html.tv .pnb:focus svg{color:#000;stroke:currentColor}
+html.tv .poster:focus{box-shadow:none!important}
+html.tv .poster:focus .im{box-shadow:0 0 0 3px #1b1b1a,0 0 0 6px #fff!important}
 html.tv .sq:focus{background:#3a3936!important}
 html.tv .sq:focus .play{opacity:1;transform:none}
 html.tv .ch:focus{background:var(--bg3)}
