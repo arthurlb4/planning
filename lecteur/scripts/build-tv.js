@@ -88,6 +88,7 @@ html.tv #groups{width:340px;max-width:none}
 html.tv body.solo #now{top:auto;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.85));padding:30px 40px}
 html.tv body.solo #now .meta .nm{font-size:22px}
 /* Version simplifiée : la TV seule (chaînes, programme, différé, haut de l'accueil) ; ni films et séries, ni agenda, ni onglet Favoris */
+html.tv .psearch,html.tv [data-ptab="apparence"],html.tv [data-ptab="sources"],html.tv #plModal .pgrp,
 html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="agenda"],html.tv #vodSide{display:none!important}
 html.tv #tvHint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.75);padding:10px 18px;border-radius:999px;font-size:15px;display:none}
 html.tv body.solo.ui #tvHint{display:block}
@@ -155,6 +156,20 @@ function TV_JS() { return String.raw`
     document.body.classList.add('ui'); clearTimeout(uiT);
     uiT = setTimeout(function () { document.body.classList.remove('ui'); if (document.getElementById('now').contains(document.activeElement)) document.activeElement.blur(); }, 5000);
   }
+  // Paramètres simplifiés : seulement l'abonnement, le lecteur, la synchronisation et le serveur de l'abonnement
+  // (refait à chaque ouverture : la page réaffiche certaines parties en remplissant les Paramètres)
+  var HIDE = ['Autres listes', 'Chaînes gratuites', 'Catalogue des films et séries', 'Télécharger l\'appli', 'Appli', 'Lecteur de cet appareil',
+    'Vérification des films', 'Ma médiathèque (installation et rangement)', 'VPN', 'Journal des pannes', 'Diagnostic'];
+  function simpleSettings() {
+    var hs = document.querySelectorAll('#plModal h3');
+    for (var i = 0; i < hs.length; i++) if (HIDE.indexOf(hs[i].textContent.trim()) >= 0) {
+      for (var n = hs[i]; n && (n === hs[i] || n.tagName !== 'H3'); n = n.nextElementSibling) n.style.setProperty('display', 'none', 'important');
+    }
+    var addBox = document.getElementById('addBox'); if (addBox) addBox.style.setProperty('display', 'none', 'important');
+  }
+  simpleSettings();
+  var plm = document.getElementById('plModal');
+  if (plm) new MutationObserver(function () { if (plm.classList.contains('open')) simpleSettings(); }).observe(plm, { attributes: true, attributeFilter: ['class'], subtree: true, childList: true });
   // Version simplifiée : jamais Films & séries ni Agenda (pages restées d'avant, raccourcis)
   var _shv = setHomeView;
   setHomeView = function (on, mini, page) { if (page === 'vod' || page === 'agenda') page = undefined; return _shv(on, mini, page); };
