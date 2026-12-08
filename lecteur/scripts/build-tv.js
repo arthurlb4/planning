@@ -49,7 +49,7 @@ html = html.replace(/<script>((?:(?!<script>)[\s\S])*?)<\/script>(\s*<\/body>)/,
   return `<script>${main}</script>\n<script>${tv}</script>${tail}`;
 });
 // Avant tout : mode télé, lecture par le lecteur de la télé d'abord, détection du « gap » flexible
-html = html.replace('<head>', `<head>\n<script>document.documentElement.className+=' tv';window.PREFER_NATIVE=true;</script>`);
+html = html.replace('<head>', `<head>\n<script>document.documentElement.className+=' tv';window.PREFER_NATIVE=true;window.TV_SIMPLE=true;</script>`);
 html = html.replace('<title>Lecteur</title>', '<title>Lecteur · TV</title>');
 
 fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -87,6 +87,8 @@ html.tv #groups{width:340px;max-width:none}
 /* Plein écran : l'image seule, le bandeau (chaîne, programme, boutons) apparaît à la télécommande */
 html.tv body.solo #now{top:auto;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.85));padding:30px 40px}
 html.tv body.solo #now .meta .nm{font-size:22px}
+/* Version simplifiée : la TV seule (chaînes, programme, différé, haut de l'accueil) ; ni films et séries, ni agenda, ni onglet Favoris */
+html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="agenda"],html.tv #vodSide{display:none!important}
 html.tv #tvHint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.75);padding:10px 18px;border-radius:999px;font-size:15px;display:none}
 html.tv body.solo.ui #tvHint{display:block}
 `; }
@@ -153,6 +155,9 @@ function TV_JS() { return String.raw`
     document.body.classList.add('ui'); clearTimeout(uiT);
     uiT = setTimeout(function () { document.body.classList.remove('ui'); if (document.getElementById('now').contains(document.activeElement)) document.activeElement.blur(); }, 5000);
   }
+  // Version simplifiée : jamais Films & séries ni Agenda (pages restées d'avant, raccourcis)
+  var _shv = setHomeView;
+  setHomeView = function (on, mini, page) { if (page === 'vod' || page === 'agenda') page = undefined; return _shv(on, mini, page); };
   // Lecture : toujours en plein écran sur la télé
   var _play = play;
   play = function (c, alts) { var r = _play(c, alts); document.body.classList.add('solo'); showUi(); return r; };
@@ -187,8 +192,6 @@ function TV_JS() { return String.raw`
     else if (k === 412) seek(-30);
     else if (k === 417) seek(30);
     else if (k === 403) toHome();
-    else if (k === 404) { document.body.classList.remove('solo', 'ui'); setHomeView(true, true, 'agenda'); setTimeout(function () { focusEl(cands()[0]); }, 300); }
-    else if (k === 405) { document.body.classList.remove('solo', 'ui'); setHomeView(true, true, 'vod'); setTimeout(function () { focusEl(cands()[0]); }, 800); }
     else if (k === 406) { if (S.current) { b.add('solo'); showUi(); document.getElementById('trackBtn').click(); setTimeout(function () { focusEl(cands()[0]); }, 50); } }
     else if (k === 457) { toggleStats(); showUi(); }
     else if (solo && !ui && k >= 37 && k <= 40) {          // plein écran, bandeau caché : chaînes et avance / retour
