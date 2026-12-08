@@ -42,12 +42,10 @@ function convertCss(css) {
 html = html.replace(/<style>([\s\S]*?)<\/style>/, (_, css) => `<style>${convertCss(css)}\n${TV_CSS()}</style>`);
 
 /* ---------- JavaScript : conversion pour Chromium 76 ---------- */
-// dernier bloc <script> de la page (le script principal) ; les petits blocs placés avant (garde-fou du démarrage) restent tels quels
-html = html.replace(/<script>((?:(?!<script>)[\s\S])*?)<\/script>(\s*<\/body>)/, (_, js, tail) => {
-  const main = esbuild.transformSync(js, { target: TARGET, loader: 'js', charset: 'utf8' }).code;
-  const tv = esbuild.transformSync(TV_JS(), { target: TARGET, loader: 'js', charset: 'utf8' }).code;
-  return `<script>${main}</script>\n<script>${tv}</script>${tail}`;
-});
+// TOUS les blocs <script> de la page (script principal, info-bulles, garde-fou du démarrage…) : un seul bloc oublié avec une
+// syntaxe récente (?. ??) bloque le démarrage sur la télé ; puis les commandes de la télé, en dernier
+html = html.replace(/<script>([\s\S]*?)<\/script>/g, (_, js) => `<script>${esbuild.transformSync(js, { target: TARGET, loader: 'js', charset: 'utf8' }).code}</script>`);
+html = html.replace(/(\s*<\/body>)(?![\s\S]*<\/body>)/, (tail) => `\n<script>${esbuild.transformSync(TV_JS(), { target: TARGET, loader: 'js', charset: 'utf8' }).code}</script>${tail}`);
 // Avant tout : mode télé, lecture par le lecteur de la télé d'abord, détection du « gap » flexible
 html = html.replace('<head>', `<head>\n<script>document.documentElement.className+=' tv';window.PREFER_NATIVE=true;window.TV_SIMPLE=true;window.TV_BUILD='${new Date().toISOString()}';</script>`);
 // titre attendu par le chargeur de l'appli installée (lecteur/tv/index.html) pour accepter la page du site
