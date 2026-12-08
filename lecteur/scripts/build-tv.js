@@ -106,6 +106,7 @@ html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="a
 html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:620px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
 html.tv body.solo.tvlist #channels>*:not(#homeList){display:none!important}
 html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;overflow:auto;-webkit-mask-image:none;mask-image:none}
+html.tv body:not(.solo) main{visibility:hidden}   /* plus d'accueil : rien derrière tant que la chaîne et le guide ne sont pas là */
 html.tv #tvBoot{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;background:#161615;color:#f3f2ef;display:flex;align-items:center;justify-content:center;font:34px sans-serif;transition:opacity .4s!important}
 html.tv #tvNight{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;pointer-events:none;background:rgb(70,32,0);opacity:0}
 html.tv #tvHint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.75);padding:10px 18px;border-radius:999px;font-size:15px;display:none}
@@ -131,13 +132,13 @@ function TV_JS() { return String.raw`
     new MutationObserver(arReq).observe(document.body, { childList: true, subtree: true });
     addEventListener('resize', arReq); arReq(); setInterval(arReq, 2000);
   }
-  // écran de chargement jusqu'à la chaîne lancée avec le guide et ses images (logos) chargées, 12 s au plus
+  // écran de chargement jusqu'à la chaîne lancée avec le guide et ses images (logos) chargées, 25 s au plus
   var boot = document.createElement('div'); boot.id = 'tvBoot'; boot.textContent = 'Chargement…'; document.body.appendChild(boot);
   var bootT0 = Date.now(), bootEnd = function () { if (!boot.parentNode) return; boot.style.opacity = '0'; setTimeout(function () { boot.remove(); }, 400); };
   var bootChk = function () {
     if (!boot.parentNode) return;
     var el = Date.now() - bootT0;
-    if (el > 12000 || document.querySelector('.modal.open')) return bootEnd();          // (Paramètres : abonnement à déverrouiller)
+    if (el > 25000 || document.querySelector('.modal.open')) return bootEnd();          // (Paramètres : abonnement à déverrouiller)
     if (!document.body.classList.contains('solo')) return setTimeout(bootChk, 200);   // chaîne pas encore lancée avec le guide
     var ims = document.querySelectorAll('img'), wait = 0;
     for (var i = 0; i < ims.length; i++) { var r = ims[i].getBoundingClientRect(); if (r.top < innerHeight && r.bottom > 0 && r.width && !ims[i].complete) wait++; }
@@ -253,12 +254,16 @@ function TV_JS() { return String.raw`
   // (sauf la lecture lancée seule dans le lecteur de l'accueil au démarrage : elle y reste, sans le son)
   play = function (c, alts) { var r = _play(c, alts); if (S.autoHero) return r; document.body.classList.remove('tvlist'); document.body.classList.add('solo'); showUi(); return r; };
   // liste des chaînes par-dessus l'image (avec le programme en cours), la chaîne en cours sélectionnée
+  var moved = false; window.addEventListener('keydown', function (e) { if (e.keyCode >= 37 && e.keyCode <= 40) moved = true; }, true);
   function openList() {
+    moved = false;
     var b = document.body.classList; if (!S.current) return;
     b.add('solo', 'tvlist'); b.remove('ui'); renderHomeList(false);
     // (la liste peut se redessiner juste après : sélection reposée tant qu'elle n'est pas dedans)
-    [60, 250, 600].forEach(function (d) { setTimeout(function () { var l = document.getElementById('homeList'); if (!b.contains('tvlist') || l.contains(document.activeElement)) return;
-      focusEl(l.querySelector('button.on,button[aria-current]') || l.querySelector('button')); }, d); });
+    [60, 250, 600, 1200, 2000, 3000].forEach(function (d) { setTimeout(function () { var l = document.getElementById('homeList'); if (!b.contains('tvlist')) return;
+      var on = l.querySelector('button.on,button[aria-current]'), a = document.activeElement;
+      if (on ? a === on || (l.contains(a) && d > 250 && moved) : l.contains(a)) return;   // (sans écraser un déplacement déjà fait)
+      focusEl(on || l.querySelector('button')); }, d); });
   }
   function openGuide() {
     if (!S.current) return; var b = document.body.classList; b.remove('tvlist'); if (b.contains('homeview')) setHomeView(false); b.add('solo'); showUi(); toggleSide(true, 'guide');
