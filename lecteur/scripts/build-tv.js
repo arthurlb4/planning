@@ -160,7 +160,7 @@ function TV_JS() { return String.raw`
 
   video.controls = false;
   var hint = document.createElement('div'); hint.id = 'tvHint';
-  hint.textContent = '▲▼ chaînes · OK menu · Retour liste des chaînes · jaune programme · rouge accueil'; document.body.appendChild(hint);
+  hint.textContent = '▲▼ chaînes · OK menu · Retour guide des chaînes · jaune programme · bleu Paramètres'; document.body.appendChild(hint);
 
   // Touches spéciales de la télécommande Samsung
   var KEYS = ['ChannelUp', 'ChannelDown', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaRewind', 'MediaFastForward',
@@ -175,8 +175,9 @@ function TV_JS() { return String.raw`
   function scope() {
     var m = document.querySelector('.modal.open'); if (m) return m;
     var tm = document.getElementById('trackMenu'); if (!tm.hidden) return tm;
-    if (document.body.classList.contains('solo')) return document.getElementById('now');
+    var sd = document.getElementById('side'); if (sd && !sd.hidden) return sd;
     if (document.body.classList.contains('drawer') || document.body.classList.contains('tvlist')) return document.getElementById('channels');
+    if (document.body.classList.contains('solo')) return document.getElementById('now');
     return document;
   }
   // Éléments sélectionnables visibles, avec leur position calculée une seule fois par appui (moteur lent)
@@ -242,20 +243,27 @@ function TV_JS() { return String.raw`
   function openList() {
     var b = document.body.classList; if (!S.current) return;
     b.add('solo', 'tvlist'); b.remove('ui'); renderHomeList(false);
-    setTimeout(function () { var l = document.getElementById('homeList'), on = l.querySelector('.on,[aria-current]') || l.querySelector('button'); focusEl(on); }, 60);
+    // (la liste peut se redessiner juste après : sélection reposée tant qu'elle n'est pas dedans)
+    [60, 250, 600].forEach(function (d) { setTimeout(function () { var l = document.getElementById('homeList'); if (!b.contains('tvlist') || l.contains(document.activeElement)) return;
+      focusEl(l.querySelector('button.on,button[aria-current]') || l.querySelector('button')); }, d); });
   }
-  function openGuide() { if (!S.current) return; document.body.classList.add('solo'); showUi(); toggleSide(true, 'guide'); }
+  function openGuide() {
+    if (!S.current) return; var b = document.body.classList; b.remove('tvlist'); if (b.contains('homeview')) setHomeView(false); b.add('solo'); showUi(); toggleSide(true, 'guide');
+    setTimeout(function () { var g = document.getElementById('side'), on = g.querySelector('.on,[aria-current],.now') || g.querySelector('button,[tabindex]'); focusEl(on); }, 120);
+  }
   // plein écran : la chaîne en cours, depuis l'accueil
   function full() { if (!S.current) return; var b = document.body.classList; b.remove('tvlist'); setHomeView(false); b.add('solo'); showUi(); }
-  // au lancement : l'accueil, la dernière chaîne lue sans le son dans le lecteur du haut, sélectionné ; OK l'agrandit en plein écran
-  // (l'accueil se redessine plusieurs fois au démarrage : sélection reposée tant qu'on n'a touché à rien, pendant 20 s)
-  var t0 = Date.now(), touched = false, autoT = setInterval(function () {
-    if (touched || Date.now() - t0 > 20000 || document.body.classList.contains('solo')) { clearInterval(autoT); return; }
-    if (document.querySelector('.modal.open')) return;
-    var last = document.querySelector('#homeInner #heroSlot,#homeInner [data-last]'), a = document.activeElement;
-    if (last && a !== last && (!a || a === document.body)) focusEl(last);
+  // au lancement : pas d'accueil, la dernière chaîne (sinon la première) en plein écran, avec le guide (chaînes et programme en cours) par-dessus
+  heroAuto = function () {};                                   // (plus de lecteur sans le son en haut de l'accueil)
+  var st0 = Date.now(), stT = setInterval(function () {
+    if (Date.now() - st0 > 30000) { clearInterval(stT); return; }
+    if (document.querySelector('.modal.open') || !S.pl || !S.channels || !S.channels.length) return;   // abonnement pas encore là
+    clearInterval(stT);
+    if (!document.body.classList.contains('playing')) {          // (la dernière chaîne peut être affichée sans être lue : « Reprendre »)
+      var l = []; try { tvLast(homeIndex()); l = S.lastList || []; } catch (e) {} if (!l.length) l = [S.current || S.channels[0]]; play(l[0], l.slice(1)); }
+    if (S.autoMuted) { video.muted = false; S.autoMuted = false; try { muteMark(); } catch (e) {} }
+    openList();
   }, 300);
-  window.addEventListener('keydown', function () { touched = true; }, true);
   // version de l'appli télé (Paramètres › Appareils) : date de construction, et page du site (à jour) ou copie livrée dans l'appli
   (function () {
     var sb = document.getElementById('syncBox'); if (!sb) return;
@@ -269,15 +277,16 @@ function TV_JS() { return String.raw`
     // relance l'appli : le chargeur redemande la page au site (dernière version), sinon garde la copie de l'appli
     document.getElementById('tvUpd').onclick = function () { toast('Mise à jour…'); setTimeout(function () { location.href = location.href.replace(/tv\.html(\?.*)?$/, 'index.html'); }, 300); };
   })();
-  function toHome() { document.body.classList.remove('solo', 'ui', 'tvlist'); if (!document.getElementById('side').hidden) toggleSide(false); setHomeView(true, true); setTimeout(function () { focusEl(cands()[0]); }, 50); }
+  // plus d'accueil : le guide (sans chaîne en cours : les Paramètres, pour l'abonnement)
+  function toHome() { if (S.current) openList(); else { openModal('plModal'); setTimeout(function () { focusEl(cands()[0]); }, 100); } }
   var backT = 0;
   function back() {
     var tm = document.getElementById('trackMenu');
     if (!tm.hidden) { tm.hidden = true; focusEl(document.getElementById('trackBtn')); return; }
     if (document.querySelector('.modal.open')) { closeModals(); return; }
     if (!document.getElementById('side').hidden) { toggleSide(false); return; }
-    if (document.body.classList.contains('tvlist')) { toHome(); return; }        // liste ouverte : Retour encore = accueil
-    if (document.body.classList.contains('solo')) { openList(); return; }        // plein écran : Retour = liste des chaînes
+    if (document.body.classList.contains('tvlist')) { document.body.classList.remove('tvlist'); showUi(); return; }   // liste ouverte : Retour = l'image
+    if (document.body.classList.contains('solo')) { openList(); return; }        // plein écran : Retour = guide des chaînes
 
     if (document.body.classList.contains('drawer')) { document.body.classList.remove('drawer'); return; }
     var b = document.body.classList;
@@ -289,17 +298,17 @@ function TV_JS() { return String.raw`
   function playPause() { if (!S.current) return; video.paused ? video.play() : video.pause(); showUi(); }
 
   window.addEventListener('keydown', function (e) {
-    var k = e.keyCode, b = document.body.classList, solo = b.contains('solo'), ui = b.contains('ui');
+    var k = e.keyCode, b = document.body.classList, solo = b.contains('solo') && !b.contains('tvlist'), ui = b.contains('ui');
     var typing = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '') && document.activeElement.type !== 'button';
     var handled = true;
     if (k === 10009 || k === 27 || (k === 8 && !typing)) back();
     else if (k === 427) { step(1); showUi(); }
     else if (k === 428) { step(-1); showUi(); }
     else if (k === 10252 || k === 415 || k === 19) playPause();
-    else if (k === 413) { stopAll(); toHome(); }
+    else if (k === 413) { video.pause(); showUi(); }
     else if (k === 412) seek(-30);
     else if (k === 417) seek(30);
-    else if (k === 403) toHome();                                                      // rouge : accueil
+    else if (k === 403) openList();                                                    // rouge : guide des chaînes
     else if (k === 404) full();                                                        // vert : plein écran
     else if (k === 405 || k === 458) openGuide();                                      // jaune, Guide : programme de la chaîne
     else if (k === 10073) openList();                                                  // Liste des chaînes : les chaînes
@@ -322,7 +331,7 @@ function TV_JS() { return String.raw`
     else {
       handled = false;
       // touche inconnue de l'appli : son numéro affiché, pour pouvoir lui donner un rôle (si la télé la laisse passer)
-      if (!typing && !(k >= 48 && k <= 57) && [16, 17, 18, 9, 447, 448, 449].indexOf(k) < 0) toast('Touche ' + k + ' (pas encore utilisée)');
+      if (!typing && !(k >= 48 && k <= 57) && [13, 16, 17, 18, 9, 447, 448, 449].indexOf(k) < 0) toast('Touche ' + k + ' (pas encore utilisée)');
     }
     if (handled) { e.preventDefault(); e.stopPropagation(); }
   }, true);
