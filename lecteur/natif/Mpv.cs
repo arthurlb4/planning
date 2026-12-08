@@ -21,7 +21,7 @@ public class Mpv
     {
         if (!Available) return new JsonObject { ["error"] = "mpv absent" };
         Stop();
-        rect = o["rect"] as JsonObject; aspect = 0;
+        rect = o["rect"] as JsonObject; aspect = 0; lastPos = 0;   // première position du nouveau flux envoyée tout de suite (la page dévoile l'image dès elle)
         Place();
         string name = "lecteur-mpv-" + Environment.ProcessId + "-" + Environment.TickCount64;
         var lang = new Dictionary<string, string> { ["fr"] = "fre,fra,fr,french", ["en"] = "eng,en" };
