@@ -88,7 +88,8 @@ html.tv #vbar #vbWin,html.tv #vbar #vbFull,html.tv #vbar #vbVol,html.tv #vbar #v
 html.tv body.solo.ui.vidle #now{opacity:1;pointer-events:auto}
 html.tv #vbar .vb:focus svg{stroke:#000}html.tv #vbar .vb:focus svg path,html.tv #vbar .vb:focus svg rect{fill:#000}html.tv #vbar #vbBack:focus svg path,html.tv #vbar #vbFwd:focus svg path,html.tv #vbar #vbStart:focus svg path{fill:none}html.tv #vbar .vb:focus svg text{fill:#000}
 html.tv #vbar .vb{width:52px;height:52px}html.tv #vbar svg{width:28px;height:28px}html.tv #vbar .tm{font-size:17px;min-width:70px}
-html.tv #vbar #vbRange{height:28px;--bh:6px;border-radius:6px}html.tv #vbar #vbRange:focus{--bh:12px;outline:none}html.tv #vbar #vbRange::-webkit-slider-thumb{transform:scale(1.3)}
+html.tv #vbar #vbRange.scrub{--bh:12px}html.tv #vbar #vbRange.scrub::-webkit-slider-thumb{transform:scale(1.8)}html.tv #vbCur.scrub{color:#000;background:#fff;border-radius:8px;padding:2px 8px;font-weight:600}
+html.tv #vbar #vbRange{height:28px;--bh:6px;border-radius:6px}html.tv #vbar #vbRange:focus{--bh:12px;outline:none!important;box-shadow:none!important;border-color:transparent!important}html.tv #vbar #vbRange::-webkit-slider-thumb{transform:scale(1.3)}
 html.tv #pipBtn,html.tv #moreBtn,html.tv #pasteBtn,html.tv label.btn,html.tv details,html.tv #demoBtn,html.tv #miniMove,html.tv #miniSize,html.tv #soloBtn,html.tv #soloExit{display:none!important}
 /* Élément sélectionné : anneau qui suit les coins arrondis (le contour « outline » reste carré sur ce moteur) ; ombre permise ici seulement */
 html.tv :focus{outline:none!important;box-shadow:0 0 0 3px #1b1b1a,0 0 0 6px #fff!important;z-index:2}
@@ -284,9 +285,26 @@ function TV_JS() { return String.raw`
     for (var i = 0; i < l.length; i++) { var c = l[i].querySelector('.ck'); if (c && c.textContent === '\u2713') { on = l[i]; break; } }
     setTimeout(function () { focusEl(on); }, 0);
   }
+  // Replay / film : gauche / droite déplacent un repère sur la barre, OK y va, Retour annule
+  var scrub = null, scrubN = 0, scrubT = 0;
+  function canScrub() { var vb = document.getElementById('vbar'); return S.current && S.current.vod && vb && isFinite(video.duration) && video.duration > 0; }
+  function scrubDraw() {
+    var rg = document.getElementById('vbRange'), cu = document.getElementById('vbCur');
+    rg.classList.toggle('scrub', scrub !== null); cu.classList.toggle('scrub', scrub !== null);
+    if (scrub === null) return;
+    rg.value = scrub; rg.style.setProperty('--p', Math.max(0, Math.min(100, scrub / (+rg.max || 1) * 100)) + '%'); cu.textContent = fmtT(scrub);
+  }
+  function scrubMove(d) {
+    var now = Date.now(); scrubN = now - scrubT < 700 ? scrubN + 1 : 0; scrubT = now;
+    var st = scrubN < 6 ? 10 : scrubN < 16 ? 30 : 60;
+    if (scrub === null) scrub = video.currentTime;
+    scrub = Math.max(0, Math.min(video.duration - 1, scrub + d * st));
+    showUi(); focusEl(document.getElementById('vbRange')); scrubDraw();
+  }
+  function scrubEnd(go) { if (scrub === null) return false; var t = scrub; scrub = null; scrubDraw(); if (go) seekBy(t - video.currentTime); showUi(); return true; }
   function showUi() {
     document.body.classList.add('ui'); clearTimeout(uiT);
-    uiT = setTimeout(function () { if (menuOpen()) { showUi(); return; } document.body.classList.remove('ui'); if (document.getElementById('now').contains(document.activeElement)) document.activeElement.blur(); }, 5000);
+    uiT = setTimeout(function () { if (menuOpen()) { showUi(); return; } scrubEnd(false); document.body.classList.remove('ui'); if (document.getElementById('now').contains(document.activeElement)) document.activeElement.blur(); }, 5000);
   }
   // Paramètres simplifiés : seulement l'abonnement, le lecteur, la synchronisation et le serveur de l'abonnement
   // (refait à chaque ouverture : la page réaffiche certaines parties en remplissant les Paramètres)
@@ -370,6 +388,7 @@ function TV_JS() { return String.raw`
   function toHome() { if (S.current) openList(); else { openModal('plModal'); setTimeout(function () { focusEl(cands()[0]); }, 100); } }
   var backT = 0;
   function back() {
+    if (scrubEnd(false)) return;
     var tm = document.getElementById('trackMenu');
     if (!tm.hidden) { tm.hidden = true; focusEl(document.getElementById('trackBtn')); return; }
     var qm = document.getElementById('qualMenu');
@@ -406,16 +425,21 @@ function TV_JS() { return String.raw`
     else if (k === 10073) openList();                                                  // Liste des chaînes : les chaînes
     else if (k === 406) { b.remove('solo', 'ui', 'tvlist'); openModal('plModal'); setTimeout(function () { focusEl(cands()[0]); }, 100); }   // bleu : Paramètres
     else if (k === 457) { if (S.current) { b.add('solo'); showUi(); } }              // Info : bandeau de la chaîne
+    else if (solo && (k === 37 || k === 39) && canScrub() && (!ui || scrub !== null || /^(vbRange)?$/.test((document.activeElement || {}).id || '') || document.activeElement === document.body)) scrubMove(k === 39 ? 1 : -1);
+    else if (solo && k === 13 && scrub !== null) scrubEnd(true);                          // OK : va au temps choisi
+    else if (solo && !ui && k === 13) {                     // OK : la barre ; OK encore : le menu des versions
+      showUi(); var vr = document.getElementById('vbRange');
+      if (canScrub() && vr.getBoundingClientRect().width > 0) focusEl(vr); else focusEl(document.getElementById('qualBtn'));
+    }
+    else if (solo && ui && k === 13 && (document.activeElement === document.body || /^(vbRange|qualBtn)$/.test(document.activeElement.id))) qualOpen();
     else if (solo && !ui && k >= 37 && k <= 40) {          // plein écran, bandeau caché : chaînes et avance / retour
       if (k === 38) step(1); else if (k === 40) step(-1);
       else if (S.current && S.current.vod) seekBy(k === 39 ? 10 : -10);
       showUi();
     }
-    else if (solo && !ui && k === 13) qualOpen();          // OK : menu des versions (HD, FHD…), directement
     else if (k === 13 && document.activeElement && document.activeElement.id === 'qualBtn') qualOpen();
-    else if ((k === 37 || k === 39) && document.activeElement && document.activeElement.id === 'vbRange') { seekBy(k === 39 ? 30 : -30); showUi(); }   // barre de lecture : avance / recul de 30 s
     else if (k >= 37 && k <= 40 && !(typing && (k === 37 || k === 39))) {
-      if (solo) showUi();
+      if (solo) { scrubEnd(false); showUi(); }
       var now = Date.now(); if (now - lastMove > 60) { lastMove = now; move({ 37: 'left', 38: 'up', 39: 'right', 40: 'down' }[k]); }
     }
     else if (k === 13 && document.activeElement && document.activeElement !== document.body && document.activeElement.tagName !== 'SELECT' && !typing) {
