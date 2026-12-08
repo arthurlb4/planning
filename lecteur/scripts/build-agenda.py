@@ -53,6 +53,8 @@ def main():
             title, extra = [x.strip() for x in title.split(' | ', 1)]
             if not sub or ('/' in extra and '/' not in sub): sub = extra
         rerun = el.find('previously-shown') is not None
+        ic = el.find('icon'); img = (ic.get('src') or '') if ic is not None else ''
+        if not img.startswith('https://'): img = ''          # visuel du programme (encart Canal+ etc.) ; http refusé
         start, end = ts(el.get('start')), ts(el.get('stop'))
         el.clear()
         # En France un direct commence à une minute ronde (20 h 45, 21 h, 13 h 55…) ; une rediffusion tombe n'importe quand (8 h 53).
@@ -75,7 +77,7 @@ def main():
         # Un match n'est joué qu'une fois : on garde toutes ses diffusions, puis seulement la première (voir plus bas)
         key = match_key(match) if match and '/' in match else norm(title + ' ' + match) + '|' + str(int(start // (2 * 3600e3)))
         events.setdefault(key, []).append({'start': start, 'end': end, 'ch': ch, 'rerun': rerun or odd, 'sport': sport or 'Autres sports', 'comp': comp.strip(), 'match': match,
-                                           'title': title, 'desc': desc[:220], 'live': bool(re.search(r'en direct|\bdirect\b|\blive\b', ' '.join([title, sub, desc]), re.I))})
+                                           'title': title, 'desc': desc[:220], 'img': img, 'live': bool(re.search(r'en direct|\bdirect\b|\blive\b', ' '.join([title, sub, desc]), re.I))})
     out = []
     for occ in events.values():
         occ.sort(key=lambda o: o['start'])
@@ -90,6 +92,9 @@ def main():
         ev['ch'] = []
         for o in occ:                                                # chaînes qui le diffusent en même temps
             if o['start'] <= first['start'] + 3600e3 and not o['rerun'] and o['ch'] not in [c['id'] for c in ev['ch']]: ev['ch'].append({'id': o['ch'], 'name': names.get(o['ch'], o['ch'])})
+        imgs = [o['img'] for o in occ if o['img'] and o['start'] <= first['start'] + 3600e3]
+        img = next((i for i in imgs if 'canalplus' in i), imgs[0] if imgs else '')   # l'encart Canal+ d'abord
+        if img: ev['img'] = img
         out.append(ev)
     out.sort(key=lambda e: e['start'])
     json.dump({'source': 'XML TV Fr (xmltvfr.fr)', 'at': int(now), 'events': out}, sys.stdout, ensure_ascii=False, separators=(',', ':'))
