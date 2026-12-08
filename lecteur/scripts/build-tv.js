@@ -91,8 +91,13 @@ html.tv #groups{width:340px;max-width:none}
 html.tv body.solo #now{top:auto;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.85));padding:30px 40px}
 html.tv body.solo #now .meta .nm{font-size:22px}
 /* Version simplifiée : la TV seule (chaînes, programme, différé, haut de l'accueil) ; ni films et séries, ni agenda, ni onglet Favoris */
-html.tv .psearch,html.tv [data-ptab="apparence"],html.tv [data-ptab="sources"],html.tv #plModal .pgrp,
+html.tv .psearch,html.tv [data-ptab="apparence"],html.tv [data-ptab="sources"],html.tv [data-ptab="aide"],
+html.tv #statsBtn,html.tv #vbWin,html.tv #vbFull,html.tv #trackBtn,html.tv #matchBtn,html.tv #nowFav,html.tv #vbMute,html.tv #vbVol,html.tv #plModal .pgrp,
 html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="agenda"],html.tv #vodSide{display:none!important}
+/* Liste des chaînes par-dessus l'image (Retour en plein écran, touche bleue ou « Liste des chaînes ») */
+html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:620px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
+html.tv body.solo.tvlist #channels>*:not(#homeList){display:none!important}
+html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;overflow:auto;-webkit-mask-image:none;mask-image:none}
 html.tv #tvHint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.75);padding:10px 18px;border-radius:999px;font-size:15px;display:none}
 html.tv body.solo.ui #tvHint{display:block}
 `; }
@@ -108,11 +113,11 @@ function TV_JS() { return String.raw`
 
   video.controls = false;
   var hint = document.createElement('div'); hint.id = 'tvHint';
-  hint.textContent = '▲▼ chaînes · ◀▶ avancer / reculer · OK menu · Retour accueil'; document.body.appendChild(hint);
+  hint.textContent = '▲▼ chaînes · OK menu · Retour liste des chaînes · jaune programme · rouge accueil'; document.body.appendChild(hint);
 
   // Touches spéciales de la télécommande Samsung
   var KEYS = ['ChannelUp', 'ChannelDown', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaRewind', 'MediaFastForward',
-    'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue', 'Info', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+    'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue', 'Info', 'Guide', 'ChannelList', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
   if (window.tizen && tizen.tvinputdevice) KEYS.forEach(function (k) { try { tizen.tvinputdevice.registerKey(k); } catch (e) {} });
 
   var SEL = 'button:not([disabled]),a[href],input,select,.ch,[tabindex]:not([tabindex="-1"])';
@@ -124,7 +129,7 @@ function TV_JS() { return String.raw`
     var m = document.querySelector('.modal.open'); if (m) return m;
     var tm = document.getElementById('trackMenu'); if (!tm.hidden) return tm;
     if (document.body.classList.contains('solo')) return document.getElementById('now');
-    if (document.body.classList.contains('drawer')) return document.getElementById('channels');
+    if (document.body.classList.contains('drawer') || document.body.classList.contains('tvlist')) return document.getElementById('channels');
     return document;
   }
   // Éléments sélectionnables visibles, avec leur position calculée une seule fois par appui (moteur lent)
@@ -178,17 +183,33 @@ function TV_JS() { return String.raw`
   setHomeView = function (on, mini, page) { if (page === 'vod' || page === 'agenda') page = undefined; return _shv(on, mini, page); };
   // Lecture : toujours en plein écran sur la télé
   var _play = play;
-  play = function (c, alts) { var r = _play(c, alts); document.body.classList.add('solo'); showUi(); return r; };
-  function toHome() { document.body.classList.remove('solo', 'ui'); setHomeView(true, true); setTimeout(function () { focusEl(cands()[0]); }, 50); }
+  play = function (c, alts) { var r = _play(c, alts); document.body.classList.remove('tvlist'); document.body.classList.add('solo'); showUi(); return r; };
+  // liste des chaînes par-dessus l'image (avec le programme en cours), la chaîne en cours sélectionnée
+  function openList() {
+    var b = document.body.classList; if (!S.current) return;
+    b.add('solo', 'tvlist'); b.remove('ui'); renderHomeList(false);
+    setTimeout(function () { var l = document.getElementById('homeList'), on = l.querySelector('.on,[aria-current]') || l.querySelector('button'); focusEl(on); }, 60);
+  }
+  function openGuide() { if (!S.current) return; document.body.classList.add('solo'); showUi(); toggleSide(true, 'guide'); }
+  // plein écran : la chaîne en cours, depuis l'accueil
+  function full() { if (!S.current) return; var b = document.body.classList; b.remove('tvlist'); setHomeView(false); b.add('solo'); showUi(); }
+  // au lancement : la dernière chaîne regardée, en plein écran
+  var t0 = Date.now(), autoT = setInterval(function () {
+    if (Date.now() - t0 > 30000 || S.current) { clearInterval(autoT); return; }
+    if (!S.pl || !S.channels.length || document.querySelector('.modal.open')) return;
+    clearInterval(autoT);
+    try { tvLast(homeIndex()); var l = S.lastList; if (l && l.length) play(l[0], l.slice(1)); } catch (e) {}
+  }, 500);
+  function toHome() { document.body.classList.remove('solo', 'ui', 'tvlist'); if (!document.getElementById('side').hidden) toggleSide(false); setHomeView(true, true); setTimeout(function () { focusEl(cands()[0]); }, 50); }
   var backT = 0;
   function back() {
     var tm = document.getElementById('trackMenu');
     if (!tm.hidden) { tm.hidden = true; focusEl(document.getElementById('trackBtn')); return; }
     if (document.querySelector('.modal.open')) { closeModals(); return; }
-    if (document.body.classList.contains('solo')) {
-      if (document.body.classList.contains('ui')) { document.body.classList.remove('ui'); if (document.activeElement) document.activeElement.blur(); return; }
-      toHome(); return;
-    }
+    if (!document.getElementById('side').hidden) { toggleSide(false); return; }
+    if (document.body.classList.contains('tvlist')) { toHome(); return; }        // liste ouverte : Retour encore = accueil
+    if (document.body.classList.contains('solo')) { openList(); return; }        // plein écran : Retour = liste des chaînes
+
     if (document.body.classList.contains('drawer')) { document.body.classList.remove('drawer'); return; }
     var b = document.body.classList;
     if (!b.contains('homeview') || b.contains('agenda') || b.contains('vod')) { toHome(); return; }
@@ -209,9 +230,11 @@ function TV_JS() { return String.raw`
     else if (k === 413) { stopAll(); toHome(); }
     else if (k === 412) seek(-30);
     else if (k === 417) seek(30);
-    else if (k === 403) toHome();
-    else if (k === 406) { if (S.current) { b.add('solo'); showUi(); document.getElementById('trackBtn').click(); setTimeout(function () { focusEl(cands()[0]); }, 50); } }
-    else if (k === 457) { toggleStats(); showUi(); }
+    else if (k === 403) toHome();                                                      // rouge : accueil
+    else if (k === 404) full();                                                        // vert : plein écran
+    else if (k === 405 || k === 458) openGuide();                                      // jaune, Guide : programme de la chaîne
+    else if (k === 406 || k === 10073) openList();                                     // bleu, Liste des chaînes : les chaînes
+    else if (k === 457) { if (S.current) { b.add('solo'); showUi(); } }              // Info : bandeau de la chaîne
     else if (solo && !ui && k >= 37 && k <= 40) {          // plein écran, bandeau caché : chaînes et avance / retour
       if (k === 38) step(1); else if (k === 40) step(-1);
       else if (S.current && S.current.vod) seek(k === 39 ? 10 : -10);
