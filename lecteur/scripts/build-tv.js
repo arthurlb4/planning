@@ -79,7 +79,8 @@ html.tv .spin{animation:sp .8s linear infinite!important}
 html.tv img,html.tv .sq,html.tv .sq img,html.tv .poster .im{filter:none!important}
 html.tv .sq,html.tv .poster .im,html.tv .tile .face{background:#2b2a28!important}
 html.tv .modal{background:rgba(0,0,0,.7)}
-html.tv #trackMenu,html.tv #stats{background:#1b1b1a}
+html.tv #trackMenu,html.tv #stats,html.tv #qualMenu{background:#1b1b1a}
+html.tv #qualMenu button{font-size:17px;padding:10px 12px}html.tv #qualMenu .r{font-size:14px}
 html.tv,html.tv body{cursor:none}
 html.tv #pipBtn,html.tv #moreBtn,html.tv #pasteBtn,html.tv label.btn,html.tv details,html.tv #demoBtn,html.tv #miniMove,html.tv #miniSize,html.tv #soloBtn,html.tv #soloExit{display:none!important}
 /* Élément sélectionné : anneau qui suit les coins arrondis (le contour « outline » reste carré sur ce moteur) ; ombre permise ici seulement */
@@ -222,6 +223,7 @@ function TV_JS() { return String.raw`
   function scope() {
     var m = document.querySelector('.modal.open'); if (m) return m;
     var tm = document.getElementById('trackMenu'); if (!tm.hidden) return tm;
+    var qm = document.getElementById('qualMenu'); if (qm && !qm.hidden) return qm;
     var sd = document.getElementById('side'); if (sd && !sd.hidden) return sd;
     if (document.body.classList.contains('drawer') || document.body.classList.contains('tvlist')) return document.getElementById('channels');
     if (document.body.classList.contains('solo')) return document.getElementById('now');
@@ -255,9 +257,25 @@ function TV_JS() { return String.raw`
   }
 
   var uiT;
+  // menu des versions (HD, FHD…) ou des pistes ouvert : les flèches restent dedans, le bandeau reste affiché
+  function menuOpen() { var q = document.getElementById('qualMenu'), t = document.getElementById('trackMenu'); return (q && !q.hidden) || (t && !t.hidden); }
+  function qualOpen() {
+    var bt = document.getElementById('qualBtn'), m = document.getElementById('qualMenu');
+    showUi();
+    if (!S.current || !bt || bt.hidden) return;
+    focusEl(bt);
+    if (m.hidden) bt.click();
+    if (m.hidden) { toast('Une seule version pour cette chaîne'); return; }
+    focusQual();
+  }
+  function focusQual() {
+    var m = document.getElementById('qualMenu'), l = m.querySelectorAll('button'), on = l[0];
+    for (var i = 0; i < l.length; i++) { var c = l[i].querySelector('.ck'); if (c && c.textContent === '\u2713') { on = l[i]; break; } }
+    setTimeout(function () { focusEl(on); }, 0);
+  }
   function showUi() {
     document.body.classList.add('ui'); clearTimeout(uiT);
-    uiT = setTimeout(function () { document.body.classList.remove('ui'); if (document.getElementById('now').contains(document.activeElement)) document.activeElement.blur(); }, 5000);
+    uiT = setTimeout(function () { if (menuOpen()) { showUi(); return; } document.body.classList.remove('ui'); if (document.getElementById('now').contains(document.activeElement)) document.activeElement.blur(); }, 5000);
   }
   // Paramètres simplifiés : seulement l'abonnement, le lecteur, la synchronisation et le serveur de l'abonnement
   // (refait à chaque ouverture : la page réaffiche certaines parties en remplissant les Paramètres)
@@ -343,6 +361,8 @@ function TV_JS() { return String.raw`
   function back() {
     var tm = document.getElementById('trackMenu');
     if (!tm.hidden) { tm.hidden = true; focusEl(document.getElementById('trackBtn')); return; }
+    var qm = document.getElementById('qualMenu');
+    if (!qm.hidden) { qm.hidden = true; showUi(); focusEl(document.getElementById('qualBtn')); return; }
     if (document.querySelector('.modal.open')) { closeModals(); return; }
     if (!document.getElementById('side').hidden) { toggleSide(false); return; }
     if (document.body.classList.contains('tvlist')) { document.body.classList.remove('tvlist'); showUi(); return; }   // liste ouverte : Retour = l'image
@@ -358,7 +378,8 @@ function TV_JS() { return String.raw`
   function playPause() { if (!S.current) return; video.paused ? video.play() : video.pause(); showUi(); }
 
   window.addEventListener('keydown', function (e) {
-    var k = e.keyCode, b = document.body.classList, solo = b.contains('solo') && !b.contains('tvlist'), ui = b.contains('ui');
+    var k = e.keyCode, b = document.body.classList, mo = menuOpen(), solo = b.contains('solo') && !b.contains('tvlist') && !mo, ui = b.contains('ui');
+    if (mo) showUi();
     var typing = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '') && document.activeElement.type !== 'button';
     var handled = true;
     if (k === 10009 || k === 27 || (k === 8 && !typing)) back();
@@ -379,14 +400,17 @@ function TV_JS() { return String.raw`
       else if (S.current && S.current.vod) seek(k === 39 ? 10 : -10);
       showUi();
     }
-    else if (solo && !ui && k === 13) { showUi(); focusEl(document.getElementById('qualBtn')); }   // OK : bandeau, sur le choix de la version (HD, FHD…)
+    else if (solo && !ui && k === 13) qualOpen();          // OK : menu des versions (HD, FHD…), directement
+    else if (k === 13 && document.activeElement && document.activeElement.id === 'qualBtn') qualOpen();
     else if (k >= 37 && k <= 40 && !(typing && (k === 37 || k === 39))) {
       if (solo) showUi();
       var now = Date.now(); if (now - lastMove > 60) { lastMove = now; move({ 37: 'left', 38: 'up', 39: 'right', 40: 'down' }[k]); }
     }
     else if (k === 13 && document.activeElement && document.activeElement !== document.body && document.activeElement.tagName !== 'SELECT' && !typing) {
       if (solo) showUi();                                   // OK : active l'élément sélectionné (bouton, chaîne, affiche…)
+      var qmb = document.getElementById('qualMenu').contains(document.activeElement);
       document.activeElement.click();
+      if (qmb) { if (document.getElementById('qualMenu').hidden) { showUi(); focusEl(document.getElementById('qualBtn')); } else if (!document.getElementById('qualMenu').contains(document.activeElement)) focusQual(); }
     }
     else {
       handled = false;
