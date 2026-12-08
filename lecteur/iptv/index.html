@@ -4052,12 +4052,15 @@ $('#qualBtn').onclick = e => {
      favorite, jouée en premier) ou, sans favorite, l'étiquette « Meilleure » (d'après les mesures) */
   const v0 = variantsOf(c), byN = v0.slice().sort((a, b) => a.n - b.n);
   const v = byN;
-  if (!m.hidden || v.length < 2) { m.hidden = true; return; }
+  // appli Windows, chaîne passée au lecteur de la page (relais après un échec de mpv, ou réglage) : retour à mpv proposé
+  const mpvBack = NAT && window.desktop && window.desktop.mpv && !mpvOn() && !c.vod;
+  if (!m.hidden || (v.length < 2 && !mpvBack)) { m.hidden = true; return; }
   const P = vprefs(), vk = vkey(c), best = v.slice().sort((a, b) => chScoreBase(b) - chScoreBase(a))[0], lk = P.lock[vk] || '';
   m.innerHTML = v.map((x, i) => `<button data-qv="${i}"${chInfo(x).ko ? ' class="hs"' : ''}><span class="ck">${x === c ? '✓' : ''}</span><span class="q">${esc(qLabel(x))}${chInfo(x).ko ? '<i class="hst">HS</i>' : ''}${x === best && !P.fav[vk] ? '<i class="qbest" title="La meilleure version d\'après les mesures de l\'appli">Meilleure</i>' : ''}${vpIs(lk, x) ? '<i class="qlk" title="Verrouillée : l\'appli n\'en change pas d\'elle-même">🔒</i>' : ''}</span><span class="qfav${vpIs(P.fav[vk], x) ? ' on' : ''}" data-qfav="${i}" role="button" title="${vpIs(P.fav[vk], x) ? 'Retirer des favoris' : 'Version favorite : toujours essayée en premier'}"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg></span><span class="r"><b>${esc(x.group || 'Sans catégorie')}</b> · ${esc(qNote(x))}<br>${esc(x.name)}</span></button>`).join('');
   m.innerHTML += `<button data-qepg><span class="ck">${epgOff(c) ? '↺' : '≠'}</span><span class="q" style="min-width:0">${epgOff(c) ? 'Réafficher le programme' : 'Programme faux sur cette version'}</span><span class="r">${epgOff(c) ? 'Le guide de la chaîne est de nouveau affiché pour cette version' : 'Cette version passe autre chose que le guide : plus de programme affiché pour elle'}</span></button>`;
   m.innerHTML += `<button data-qlock><span class="ck">${lk ? '🔓' : '🔒'}</span><span class="q" style="min-width:0">${lk ? 'Déverrouiller' : 'Rester sur cette version'}</span><span class="r">${lk ? 'l\'appli pourra de nouveau changer de version d\'elle-même' : 'plus de changement automatique de version pour cette chaîne'}</span></button>`;
   m.innerHTML += `<button data-qtest><span class="ck">⟳</span><span class="q" style="min-width:0">Tester les ${v.length} versions</span><span class="r">≈ ${v.length * 6} s, sans le son, puis la meilleure</span></button>`;
+  if (mpvBack) m.innerHTML += `<button data-mpvback><span class="ck">↻</span><span class="q" style="min-width:0">Repasser sur mpv</span><span class="r">lecteur de l'appli (tous formats, son Dolby)</span></button>`;
   m._v = v; m.hidden = false;
   }
   const r = $('#qualBtn').getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
@@ -4079,6 +4082,7 @@ $('#qualMenu').addEventListener('click', e => {
   if (qf) { e.stopPropagation(); const m = $('#qualMenu'), x = m._v[+qf.dataset.qfav], k = vkey(x), on = vpIs(vprefs().fav[k], x); vpSet('fav', k, on ? '' : x.url); toast(on ? 'Plus de version favorite pour cette chaîne' : 'Version favorite : ' + qLabel(x) + (x.group ? ' (' + x.group + ')' : '')); m.hidden = true; $('#qualBtn').click(); return; }
   if (e.target.closest('[data-qepg]')) { const c = S.current, on = epgOff(c); epgOffSet(c, !on); toast(on ? 'Programme réaffiché pour cette version' : 'Programme masqué pour cette version'); $('#qualMenu').hidden = true; nowEpg(c); renderGuideSide(false); return; }
   if (e.target.closest('[data-qlock]')) { const c = S.current, k = vkey(c), on = !!vLock(c); vpSet('lock', k, on ? '' : c.url); toast(on ? 'Chaîne déverrouillée : l\'appli peut de nouveau changer de version' : 'Verrouillée sur ' + qLabel(c) + ' : l\'appli n\'en changera pas d\'elle-même'); $('#qualMenu').hidden = true; return; }
+  if (e.target.closest('[data-mpvback]')) { S.noMpvAll = 0; S.noMpv = ''; LS.set('pref.mpvlive', true); $('#qualMenu').hidden = true; toast('Retour à mpv'); if (S.current) { S.retry = true; play(S.current, S.alts); } return; }
   const b = e.target.closest('[data-qv]'), m = $('#qualMenu'); if (!b) return;
   const v = m._v, x = v[+b.dataset.qv]; m.hidden = true;
   // qualité plus basse choisie à la main : la version quittée (souvent une 4K d'événements) passe après pour cette chaîne
@@ -8207,9 +8211,7 @@ function renderTrackMenu() {
     h += `<div class="no subofs">Décalage du son <button data-adofs="-100">−0,1 s</button><b>${ad > 0 ? '+' : ''}${(ad / 1000).toFixed(1).replace('.', ',')} s</b><button data-adofs="100">+0,1 s</button></div><div class="no" style="font-size:12px">+ : son plus tard (il arrive avant les lèvres) · − : son plus tôt · touches J / K</div>`; }
   // Choix du lecteur vidéo : utile quand le son ou l'image ne passent pas avec l'un des deux
   const eng = LS.get('dev.engine', 'tv');
-  if (!mpvOn()) h += `<h4>Lecteur vidéo</h4><button data-eng="tv">${ck(eng !== 'js')}${window.PREFER_NATIVE ? 'Lecteur de la télé (4K, Dolby)' : 'Automatique'}</button><button data-eng="js">${ck(eng === 'js')}Lecteur web (hls.js / mpegts.js)</button>`
-    // appli Windows, chaîne passée au lecteur de la page (relais après un échec de mpv, ou réglage) : retour à mpv
-    + (NAT && window.desktop && window.desktop.mpv && S.current && !S.current.vod ? '<button data-mpvback><span class="ck">↻</span>Repasser sur mpv</button>' : '');
+  if (!mpvOn()) h += `<h4>Lecteur vidéo</h4><button data-eng="tv">${ck(eng !== 'js')}${window.PREFER_NATIVE ? 'Lecteur de la télé (4K, Dolby)' : 'Automatique'}</button><button data-eng="js">${ck(eng === 'js')}Lecteur web (hls.js / mpegts.js)</button>`;
   h += '<h4>Sous-titres</h4>' + `<button data-sub="-1">${ck(!T.some(t => t.on))}Désactivés</button>` + (T.length ? T.map((t, n) => `<button data-sub="${t.i}">${ck(t.on)}${trackLabel(t, n + 1)}</button>`).join('') : '<div class="no">Aucun sous-titre fourni</div>')
     + (S.current && S.current.vod && S.current.it ? `<button data-ost><span class="ck">⌕</span>${S.ost && S.ost.k === itemKey(S.current.it) + (S.current.ep ? 'e' + S.current.ep.s + 'x' + S.current.ep.n : '') && S.extName === 'OpenSubtitles' ? 'Autres sous-titres français (OpenSubtitles)' : 'Chercher des sous-titres français (OpenSubtitles)'}</button>` : '')
     + '<button data-subfile><span class="ck">＋</span>Ajouter un fichier de sous-titres (.srt, .vtt)…</button>'
@@ -8220,7 +8222,6 @@ $('#trackBtn').onclick = e => { e.stopPropagation(); const m = $('#trackMenu'); 
 $('#trackMenu').addEventListener('click', e => {
   e.stopPropagation();
   const en = e.target.closest('[data-eng]');
-  if (e.target.closest('[data-mpvback]')) { S.noMpvAll = 0; S.noMpv = ''; LS.set('pref.mpvlive', true); $('#trackMenu').hidden = true; toast('Retour à mpv'); if (S.current) { S.retry = true; play(S.current, S.alts); } return; }
   if (en) { LS.set('dev.engine', en.dataset.eng); $('#trackMenu').hidden = true; toast(en.dataset.eng === 'js' ? 'Lecteur web' : 'Lecteur par défaut'); if (S.current) play(S.current, S.alts); return; }
   if (e.target.closest('[data-subfile]')) { $('#subFile').click(); return; }
   if (e.target.closest('[data-ost]')) { $('#trackMenu').hidden = true; ostFind(); return; }
