@@ -92,6 +92,7 @@ html.tv body.solo #now .meta .nm{font-size:22px}
 /* Version simplifiée : la TV seule (chaînes, programme, différé, haut de l'accueil) ; ni films et séries, ni agenda, ni onglet Favoris */
 html.tv .psearch,html.tv [data-ptab="apparence"],html.tv [data-ptab="sources"],html.tv [data-ptab="aide"],
 html.tv #statsBtn,html.tv #vbWin,html.tv #vbFull,html.tv #trackBtn,html.tv #matchBtn,html.tv #nowFav,html.tv #vbMute,html.tv #vbVol,html.tv #plModal .pgrp,
+html.tv body>header,html.tv main::before{display:none!important}
 html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="agenda"],html.tv #vodSide{display:none!important}
 /* Liste des chaînes par-dessus l'image (Retour en plein écran, touche bleue ou « Liste des chaînes ») */
 html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:620px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
@@ -254,7 +255,8 @@ function TV_JS() { return String.raw`
     else if (k === 403) toHome();                                                      // rouge : accueil
     else if (k === 404) full();                                                        // vert : plein écran
     else if (k === 405 || k === 458) openGuide();                                      // jaune, Guide : programme de la chaîne
-    else if (k === 406 || k === 10073) openList();                                     // bleu, Liste des chaînes : les chaînes
+    else if (k === 10073) openList();                                                  // Liste des chaînes : les chaînes
+    else if (k === 406) { b.remove('solo', 'ui', 'tvlist'); openModal('plModal'); setTimeout(function () { focusEl(cands()[0]); }, 100); }   // bleu : Paramètres
     else if (k === 457) { if (S.current) { b.add('solo'); showUi(); } }              // Info : bandeau de la chaîne
     else if (solo && !ui && k >= 37 && k <= 40) {          // plein écran, bandeau caché : chaînes et avance / retour
       if (k === 38) step(1); else if (k === 40) step(-1);
