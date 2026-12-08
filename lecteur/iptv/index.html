@@ -4375,10 +4375,11 @@ async function play(c, alts) {
         let recovered = false;
         /* retour en arrière en direct : 10 min gardées sur ordinateur (90 s sur mobile, mémoire limitée) ; réserve avant le direct
            plus grande pour une chaîne qui coupe souvent (même apprentissage que pour mpv : 4, 8, 15 puis 25 s) */
-        const lw = c.vod ? 4 : liveWait(c), mob = /iPhone|iPad|Android/i.test(navigator.userAgent);
-        hls = new Hls({ enableWorker: true, backBufferLength: c.vod || mob ? 90 : 600, manifestLoadingMaxRetry: 1,
+        const lw = c.vod ? 4 : liveWait(c), mob = /iPhone|iPad|Android/i.test(navigator.userAgent), tvm = !!window.PREFER_NATIVE;
+        // télé : mémoire limitée, réserves courtes (une grosse réserve en 4K la fait saccader quand elle fait de la place)
+        hls = new Hls({ enableWorker: true, backBufferLength: tvm ? 20 : c.vod || mob ? 90 : 600, manifestLoadingMaxRetry: 1,
           // réserve plus grande et plus de patience : moins de saccades quand le serveur envoie juste ce qu'il faut
-          maxBufferLength: 45, maxMaxBufferLength: 120, liveSyncDurationCount: 3 + Math.round(lw / 4), liveMaxLatencyDurationCount: 14 + Math.round(lw / 4), maxBufferHole: 1,
+          maxBufferLength: tvm ? 30 : 45, maxMaxBufferLength: tvm ? 60 : 120, liveSyncDurationCount: 3 + Math.round(lw / 4), liveMaxLatencyDurationCount: 14 + Math.round(lw / 4), maxBufferHole: 1,
           fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 800, levelLoadingMaxRetry: 4 });
         hls.on(Hls.Events.ERROR, (ev, d) => {
           if (!d.fatal) return;
@@ -4397,7 +4398,8 @@ async function play(c, alts) {
         if (!window.mpegts || !mpegts.getFeatureList().mseLivePlayback) return ko('mpegts.js non pris en charge ici');
         mts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url }, { enableWorker: true, lazyLoad: false,
           // pas de course au direct (elle saute des images et vide la réserve) ; 1 Mo mis de côté avant de commencer
-          liveBufferLatencyChasing: false, enableStashBuffer: true, stashInitialSize: 1024 * 1024, autoCleanupSourceBuffer: true, autoCleanupMaxBackwardDuration: 120, autoCleanupMinBackwardDuration: 60 });
+          liveBufferLatencyChasing: false, enableStashBuffer: true, stashInitialSize: 1024 * 1024, autoCleanupSourceBuffer: true,
+          autoCleanupMaxBackwardDuration: window.PREFER_NATIVE ? 30 : 120, autoCleanupMinBackwardDuration: window.PREFER_NATIVE ? 15 : 60 });
         mts.on(mpegts.Events.ERROR, (type, detail, info) => ko([type, detail, info && (info.code || info.msg)].filter(Boolean).join(' · ')));
         mts.attachMediaElement(video); mts.load();
       }

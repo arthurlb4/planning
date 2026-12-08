@@ -80,10 +80,12 @@ html.tv img,html.tv .sq,html.tv .sq img,html.tv .poster .im{filter:none!importan
 html.tv .sq,html.tv .poster .im,html.tv .tile .face{background:#2b2a28!important}
 html.tv .modal{background:rgba(0,0,0,.7)}
 html.tv #trackMenu,html.tv #stats,html.tv #qualMenu{background:#1b1b1a}
-html.tv #qualMenu button{font-size:17px;padding:10px 12px}html.tv #qualMenu .r{font-size:14px}
+html.tv #qualMenu button{font-size:17px;padding:10px 12px}html.tv #qualMenu .tvinfo{padding:8px 12px 4px;font-size:13px;color:rgba(255,255,255,.55)}html.tv #qualMenu .r{font-size:14px}
 html.tv,html.tv body{cursor:none}
-html.tv body.solo.ui.playing.vodplay:not(.tvlist) #vbar{display:flex!important;position:fixed;left:48px;right:48px;bottom:150px;z-index:40;opacity:1!important;pointer-events:auto!important;background:none;padding:0;gap:10px;font-size:17px}
-html.tv body:not(.solo) #vbar,html.tv body.solo:not(.ui) #vbar,html.tv body.tvlist #vbar,html.tv body:not(.vodplay) #vbar{display:none!important}
+html.tv body.solo.ui.playing:not(.tvlist) #vbar{display:flex!important;position:fixed;left:48px;right:48px;bottom:150px;z-index:40;opacity:1!important;pointer-events:auto!important;background:none;padding:0;gap:10px;font-size:17px}
+html.tv body:not(.solo) #vbar,html.tv body.solo:not(.ui) #vbar,html.tv body.tvlist #vbar{display:none!important}
+html.tv body:not(.vodplay) #vbar #vbBack,html.tv body:not(.vodplay) #vbar #vbFwd,html.tv body:not(.vodplay) #vbar .tm,html.tv body:not(.vodplay) #vbar #vbRange{visibility:hidden}
+html.tv #qualMenu{left:48px!important;top:auto!important;bottom:220px!important;max-height:calc(100vh - 300px)}
 html.tv #vbar #vbWin,html.tv #vbar #vbFull,html.tv #vbar #vbVol,html.tv #vbar #vbMute,html.tv #vbar #statsBtn,html.tv #vbar #matchBtn,html.tv #vbar .vsep,html.tv #vbar #vbSrc{display:none!important}
 html.tv body.solo.ui.vidle #now{opacity:1;pointer-events:auto}
 html.tv #vbar .vb:focus svg{stroke:#000}html.tv #vbar .vb:focus svg path,html.tv #vbar .vb:focus svg rect{fill:#000}html.tv #vbar #vbBack:focus svg path,html.tv #vbar #vbFwd:focus svg path,html.tv #vbar #vbStart:focus svg path{fill:none}html.tv #vbar .vb:focus svg text{fill:#000}
@@ -124,18 +126,18 @@ html.tv #statsBtn,html.tv #vbWin,html.tv #vbFull,html.tv #trackBtn,html.tv #matc
 html.tv body>header,html.tv main::before{display:none!important}
 html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="agenda"],html.tv #vodSide{display:none!important}
 /* Liste des chaînes par-dessus l'image (Retour en plein écran, touche bleue ou « Liste des chaînes ») */
-html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:520px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
+html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:440px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
 html.tv body.solo.tvlist #channels>*:not(#homeList){display:none!important}
 html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;overflow:auto;-webkit-mask-image:none;mask-image:none}
 html.tv body:not(.solo) main{visibility:hidden}   /* plus d'accueil : rien derrière tant que la chaîne et le guide ne sont pas là */
 html.tv body.tvlist #now{visibility:hidden}   /* bandeau de la chaîne caché sous le guide (il dépassait à droite) */
 html.tv .chr:focus{background:#55534e!important;box-shadow:none!important;outline:none!important}   /* ligne du guide sélectionnée : fond plus clair seulement */
 /* guide : lignes plus grandes ; logos entiers (le moteur ne connaît pas « :has », qui laissait déborder les logos larges : ils étaient rognés) */
-html.tv #homeList .chr{padding:12px 14px;gap:16px;border-radius:14px}
-html.tv #homeList .chr .lg{width:92px;height:54px;overflow:visible;background:transparent!important}
+html.tv #homeList .chr{padding:7px 12px;gap:12px;border-radius:12px}
+html.tv #homeList .chr .lg{width:68px;height:40px;overflow:visible;background:transparent!important}
 html.tv #homeList .chr .lg img,html.tv #homeList .chr .lg img.wd{width:auto;max-width:100%;max-height:100%;object-fit:contain}
-html.tv #homeList .chr .l{font-size:20px;gap:9px}
-html.tv #homeList .chr .e{font-size:15px;margin-top:3px}
+html.tv #homeList .chr .l{font-size:17px;gap:8px}
+html.tv #homeList .chr .e{font-size:13px;margin-top:2px}
 html.tv #homeList h3,html.tv #homeList .hl{font-size:14px}
 html.tv #tvBoot{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;background:#161615;color:#f3f2ef;display:flex;align-items:center;justify-content:center;font:26.15px sans-serif;transition:opacity .4s!important}   /* = « Chargement… » du lanceur (34 px, page à 1.3), par-dessus l'éclairage de nuit */
 html.tv #tvNight{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;pointer-events:none;background:rgb(70,32,0);opacity:0}
@@ -277,8 +279,20 @@ function TV_JS() { return String.raw`
     if (!S.current || !bt || bt.hidden) return;
     focusEl(bt);
     if (m.hidden) bt.click();
-    if (m.hidden) { toast('Une seule version pour cette chaîne'); return; }
+    if (m.hidden) { m.innerHTML = ''; m.hidden = false; }     // une seule version : le menu garde le diagnostic et le choix du lecteur
+    qualExtra(m, bt);
     focusQual();
+  }
+  // diagnostic de la lecture (lecteur, image, images perdues) et essai de l'autre lecteur, quand l'image saute ou se fige
+  function qualExtra(m, bt) {
+    var q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null, js = LS.get('dev.engine', 'tv') === 'js';
+    var eng = { native: 'lecteur de la télé', hls: 'lecteur de l\'appli (hls.js)', mpegts: 'lecteur de l\'appli (mpegts.js)' }[S.engine] || S.engine || '?';
+    var info = document.createElement('div'); info.className = 'tvinfo';
+    info.textContent = eng + ' · ' + video.videoWidth + '×' + video.videoHeight + (q && q.totalVideoFrames ? ' · images perdues : ' + q.droppedVideoFrames + ' sur ' + q.totalVideoFrames : '');
+    var b = document.createElement('button'); b.setAttribute('data-tveng', '1');
+    b.innerHTML = '<span class="ck">⇄</span><span class="q" style="min-width:0">' + (js ? 'Revenir au lecteur de la télé' : 'Essayer le lecteur de l\'appli') + '</span><span class="r">si l\'image saute ou se fige</span>';
+    b.onclick = function (e) { e.stopPropagation(); LS.set('dev.engine', js ? 'tv' : 'js'); m.hidden = true; toast(js ? 'Lecteur de la télé' : 'Lecteur de l\'appli'); showUi(); focusEl(bt); if (S.current) play(S.current, S.alts); };
+    m.appendChild(b); m.appendChild(info);           // placé au-dessus de la barre (CSS de la télé)
   }
   function focusQual() {
     var m = document.getElementById('qualMenu'), l = m.querySelectorAll('button'), on = l[0];
