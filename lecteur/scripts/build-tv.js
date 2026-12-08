@@ -158,6 +158,19 @@ function TV_JS() { return String.raw`
   };
   nightUpd(); setInterval(nightUpd, 60000);
 
+  // clavier de la télé : « Terminé » (65376) valide comme OK — champ suivant du formulaire, sinon son bouton principal ;
+  // « Annuler » (65385) sort du champ. (Avant tout le reste : les champs arrêtent les touches qui leur parviennent.)
+  window.addEventListener('keydown', function (e) {
+    var k = e.keyCode, a = document.activeElement;
+    if ((k !== 65376 && k !== 65385) || !a || !/^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (k === 65385) { a.blur(); var n0 = a.closest('label,.row,.srow') || a.parentNode; var b0 = n0 && n0.querySelector('button'); if (b0) b0.focus(); return; }
+    var box = a.closest('.sheet') || a.closest('.modal') || document.body, ins = [].slice.call(box.querySelectorAll('input:not([type=hidden]),textarea')).filter(function (x) { return x.offsetWidth; });
+    var nx = ins[ins.indexOf(a) + 1]; if (nx && a.closest('.sheet') && !a.closest('.row')) { nx.focus(); return; }
+    // bouton principal le plus proche du champ (ex. Déverrouiller à côté du mot de passe), sinon celui de la fenêtre
+    for (var n = a.parentNode; n && n !== document.body; n = n.parentNode) { var btn = n.querySelector('.btn.primary,button[type=submit]'); if (btn && btn.offsetWidth) { a.blur(); btn.click(); return; } }
+    a.blur();
+  }, true);
   video.controls = false;
   var hint = document.createElement('div'); hint.id = 'tvHint';
   hint.textContent = '▲▼ chaînes · OK menu · Retour guide des chaînes · jaune programme · bleu Paramètres'; document.body.appendChild(hint);
