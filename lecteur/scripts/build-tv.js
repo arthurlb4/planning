@@ -512,11 +512,11 @@ function TV_JS() { return String.raw`
     else if (k === 457) { if (S.current) { b.add('solo'); showUi(); } }              // Info : bandeau de la chaîne
     else if (solo && (k === 37 || k === 39) && canScrub() && (!ui || scrub !== null || document.activeElement === tl || document.activeElement === document.body)) scrubMove(k === 39 ? 1 : -1);
     else if (solo && k === 13 && scrub !== null) scrubEnd(true);                          // OK : va au temps choisi
-    else if (solo && !ui && k === 13) {                     // OK : la barre ; OK encore : le menu des versions
+    else if (solo && !ui && k === 13) {                     // OK : la barre, sur les boutons
       showUi(); tlDraw();
-      if (canScrub()) focusEl(tl); else focusEl(document.getElementById('qualBtn'));
+      focusEl(document.getElementById('vbPlay'));          // OK : les boutons (gauche / droite) ; haut : la ligne de temps
     }
-    else if (solo && ui && k === 13 && (document.activeElement === document.body || document.activeElement === tl)) qualOpen();
+    else if (solo && ui && k === 13 && (document.activeElement === document.body || document.activeElement === tl)) { showUi(); focusEl(document.getElementById('vbPlay')); }
     else if (solo && !ui && k >= 37 && k <= 40) {          // plein écran, bandeau caché : chaînes et avance / retour
       if (k === 38) step(1); else if (k === 40) step(-1);
       else if (S.current && S.current.vod) seekBy(k === 39 ? 10 : -10);
