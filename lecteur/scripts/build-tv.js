@@ -84,14 +84,26 @@ html.tv #qualMenu button{font-size:17px;padding:10px 12px}html.tv #qualMenu .tvi
 html.tv,html.tv body{cursor:none}
 html.tv body.solo.ui.playing:not(.tvlist) #vbar{display:flex!important;position:fixed;left:48px;right:48px;bottom:150px;z-index:40;opacity:1!important;pointer-events:auto!important;background:none;padding:0;gap:10px;font-size:17px}
 html.tv body:not(.solo) #vbar,html.tv body.solo:not(.ui) #vbar,html.tv body.tvlist #vbar{display:none!important}
-html.tv body:not(.vodplay) #vbar #vbBack,html.tv body:not(.vodplay) #vbar #vbFwd,html.tv body:not(.vodplay) #vbar .tm,html.tv body:not(.vodplay) #vbar #vbRange{visibility:hidden}
-html.tv #qualMenu{left:48px!important;top:auto!important;bottom:220px!important;max-height:calc(100vh - 300px)}
+html.tv #vbar{flex-wrap:wrap;align-items:center}html.tv #vbar>*{margin-right:12px}
+html.tv #vbar #vbBack,html.tv #vbar #vbFwd,html.tv #vbar .tm,html.tv #vbar #vbRange,html.tv #nowFav,html.tv #prevBtn,html.tv #nextBtn{display:none!important}
+html.tv #vbar #vbLive{margin-left:auto}
+html.tv #tvTl{order:-1;flex:0 0 100%;display:flex;align-items:center;margin:0 0 14px;padding:10px 0;border-radius:10px;outline:none}
+html.tv #tvTl .t{font-size:17px;color:rgba(255,255,255,.85);min-width:72px;font-variant-numeric:tabular-nums}html.tv #tvTl .t1{text-align:right}html.tv #tvTl .t0.on{background:#fff;color:#000;font-weight:600;border-radius:8px;padding:2px 8px;text-align:center}
+html.tv #tvTl .bar{position:relative;flex:1;height:6px;margin:0 14px;border-radius:3px;background:rgba(255,255,255,.22)}
+html.tv #tvTl .av{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:rgba(255,255,255,.4)}
+html.tv #tvTl .pl{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#fff}
+html.tv #tvTl .mk{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff;display:none}
+html.tv #tvTl .lb{position:absolute;bottom:22px;transform:translateX(-50%);padding:3px 10px;border-radius:8px;background:#fff;color:#000;font-size:17px;font-weight:600;white-space:nowrap;display:none}
+html.tv #vbar{overflow:visible!important}html.tv #tvTl:focus{box-shadow:none!important;background:transparent!important}html.tv #tvTl .mk{box-shadow:0 0 0 3px #000}html.tv #vbar #guideBtn svg{fill:none!important}html.tv #vbar #guideBtn:focus svg{stroke:#000}
+html.tv #tvTl:focus .bar{height:10px}html.tv #tvTl:focus .mk{display:block}html.tv #tvTl.scrub .lb{display:block}
+html.tv #vbar .qsel{height:40px;padding:0 10px 0 14px;font-size:16px;border-radius:10px}html.tv #vbar .qsel:focus svg{stroke:#000}
+html.tv #vbar #guideBtn{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:transparent}
+html.tv #homeList .qb{margin-left:12px}
+html.tv #qualMenu{left:48px!important;top:auto!important;bottom:250px!important;max-height:calc(100vh - 330px)}
 html.tv #vbar #vbWin,html.tv #vbar #vbFull,html.tv #vbar #vbVol,html.tv #vbar #vbMute,html.tv #vbar #statsBtn,html.tv #vbar #matchBtn,html.tv #vbar .vsep,html.tv #vbar #vbSrc{display:none!important}
 html.tv body.solo.ui.vidle #now{opacity:1;pointer-events:auto}
 html.tv #vbar .vb:focus svg{stroke:#000}html.tv #vbar .vb:focus svg path,html.tv #vbar .vb:focus svg rect{fill:#000}html.tv #vbar #vbBack:focus svg path,html.tv #vbar #vbFwd:focus svg path,html.tv #vbar #vbStart:focus svg path{fill:none}html.tv #vbar .vb:focus svg text{fill:#000}
 html.tv #vbar .vb{width:52px;height:52px}html.tv #vbar svg{width:28px;height:28px}html.tv #vbar .tm{font-size:17px;min-width:70px}
-html.tv #vbar #vbRange.scrub{--bh:12px}html.tv #vbar #vbRange.scrub::-webkit-slider-thumb{transform:scale(1.8)}html.tv #vbCur.scrub{color:#000;background:#fff;border-radius:8px;padding:2px 8px;font-weight:600}
-html.tv #vbar #vbRange{height:28px;--bh:6px;border-radius:6px}html.tv #vbar #vbRange:focus{--bh:12px;outline:none!important;box-shadow:none!important;border-color:transparent!important}html.tv #vbar #vbRange::-webkit-slider-thumb{transform:scale(1.3)}
 html.tv #pipBtn,html.tv #moreBtn,html.tv #pasteBtn,html.tv label.btn,html.tv details,html.tv #demoBtn,html.tv #miniMove,html.tv #miniSize,html.tv #soloBtn,html.tv #soloExit{display:none!important}
 /* Élément sélectionné : anneau qui suit les coins arrondis (le contour « outline » reste carré sur ce moteur) ; ombre permise ici seulement */
 html.tv :focus{outline:none!important;box-shadow:0 0 0 3px #1b1b1a,0 0 0 6px #fff!important;z-index:2}
@@ -299,26 +311,67 @@ function TV_JS() { return String.raw`
     for (var i = 0; i < l.length; i++) { var c = l[i].querySelector('.ck'); if (c && c.textContent === '\u2713') { on = l[i]; break; } }
     setTimeout(function () { focusEl(on); }, 0);
   }
-  // Replay / film : gauche / droite déplacent un repère sur la barre, OK y va, Retour annule
-  var scrub = null, scrubN = 0, scrubT = 0;
-  function canScrub() { var vb = document.getElementById('vbar'); return S.current && S.current.vod && vb && isFinite(video.duration) && video.duration > 0; }
-  function scrubDraw() {
-    var rg = document.getElementById('vbRange'), cu = document.getElementById('vbCur');
-    rg.classList.toggle('scrub', scrub !== null); cu.classList.toggle('scrub', scrub !== null);
-    if (scrub === null) return;
-    rg.value = scrub; rg.style.setProperty('--p', Math.max(0, Math.min(100, scrub / (+rg.max || 1) * 100)) + '%'); cu.textContent = fmtT(scrub);
+  /* Ligne de temps de la télé, au-dessus des boutons : direct (émission en cours, du début à la fin, rempli jusqu'à
+     maintenant), replay (l'émission entière) ou film. Gauche / droite déplacent un repère, OK y va, Retour annule. */
+  var vbar = document.getElementById('vbar'), tl = document.createElement('div');
+  tl.id = 'tvTl'; tl.tabIndex = 0;
+  tl.innerHTML = '<span class="t t0"></span><div class="bar"><i class="av"></i><i class="pl"></i><i class="mk"></i></div><span class="t t1"></span>';
+  vbar.insertBefore(tl, vbar.firstChild);
+  // le choix de la version et le programme : sur la même ligne que lecture / replay / direct
+  ['qualBtn', 'guideBtn'].forEach(function (id) { var e = document.getElementById(id); if (e) vbar.appendChild(e); });
+  var scrub = null, scrubN = 0, scrubT = 0, epgP = null, epgFor = null, epgAt = 0;
+  function hhmm(t) { var d = new Date(t * 1000); return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function curProg() {                                       // émission en cours de la chaîne (guide), gardée 30 s
+    var c = S.current, ch = c && (c.replayOf || c); if (!ch) return null;
+    if (epgFor !== ch || Date.now() - epgAt > 30000) {
+      epgFor = ch; epgAt = Date.now();
+      getEpg(ch, 2).then(function (l) { if (epgFor !== ch) return; epgP = (l || []).filter(function (q) { return q.start <= Date.now() && q.end > Date.now(); })[0] || null; tlDraw(); }).catch(function () {});
+    }
+    return epgP && epgP.end > Date.now() ? epgP : null;
   }
+  // { a, b : bornes (s), av : jusqu'où on peut aller, pos : position lue, clock : heures plutôt que durées }
+  function tlModel() {
+    var c = S.current, now = Date.now() / 1000; if (!c) return null;
+    if (c.replayOf && c.rp) { var p = c.rp, a0 = p.start / 1000; return { a: a0, b: p.end / 1000, av: Math.min(now, p.end / 1000), pos: (c.rpSeg || p.start) / 1000 + video.currentTime, clock: true }; }
+    if (c.vod) return isFinite(video.duration) && video.duration > 0 ? { a: 0, b: video.duration, av: video.duration, pos: video.currentTime } : null;
+    var q = curProg(); if (!q) return null;
+    return { a: q.start / 1000, b: q.end / 1000, av: now, pos: now, clock: true, live: true };
+  }
+  function tlDraw() {
+    var m = tlModel(); tl.style.display = m ? '' : 'none'; tl.classList.toggle('scrub', scrub !== null); if (!m) return;
+    var f = function (t) { return Math.max(0, Math.min(100, (t - m.a) / ((m.b - m.a) || 1) * 100)) + '%'; }, x = scrub !== null ? scrub : m.pos;
+    var lbl = function (t) { return m.clock ? hhmm(t) : fmtT(t); };
+    var t0 = tl.querySelector('.t0'); t0.textContent = scrub !== null ? lbl(x) : lbl(m.a); t0.classList.toggle('on', scrub !== null); tl.querySelector('.t1').textContent = lbl(m.b);   // repère : son heure à gauche
+    tl.querySelector('.av').style.width = f(m.av); tl.querySelector('.pl').style.width = f(m.pos);
+    tl.querySelector('.mk').style.left = f(x);
+  }
+  setInterval(function () { if (document.body.classList.contains('ui')) tlDraw(); }, 500);
+  function canScrub() { return !!tlModel(); }
   function scrubMove(d) {
+    var m = tlModel(); if (!m) return;
     var now = Date.now(); scrubN = now - scrubT < 700 ? scrubN + 1 : 0; scrubT = now;
-    var st = scrubN < 6 ? 10 : scrubN < 16 ? 30 : 60;
-    if (scrub === null) scrub = video.currentTime;
-    scrub = Math.max(0, Math.min(video.duration - 1, scrub + d * st));
-    showUi(); focusEl(document.getElementById('vbRange')); scrubDraw();
+    var st = m.clock ? (scrubN < 6 ? 30 : scrubN < 16 ? 60 : 300) : (scrubN < 6 ? 10 : scrubN < 16 ? 30 : 60);
+    if (scrub === null) scrub = m.pos;
+    scrub = Math.max(m.a, Math.min(m.av - (m.clock ? 0 : 1), scrub + d * st));
+    showUi(); focusEl(tl); tlDraw();
   }
-  function scrubEnd(go) { if (scrub === null) return false; var t = scrub; scrub = null; scrubDraw(); if (go) seekBy(t - video.currentTime); showUi(); return true; }
+  function scrubGo(t) {
+    var c = S.current, m = tlModel(); if (!c || !m) return;
+    if (!m.clock) { seekBy(t - video.currentTime); return; }
+    var ch = c.replayOf || c, p = c.rp || curProg(), now = Date.now() / 1000;
+    if (t >= now - 30 && p.end / 1000 > now) { if (c.replayOf) play(c.replayOf); return; }   // jusqu'au bout : le direct
+    if (c.replayOf) {                                   // dans ce qui est déjà lu : saut direct ; sinon replay relancé à la bonne minute
+      var loc = t - (c.rpSeg || p.start) / 1000, sk = video.seekable;
+      if (loc >= 0 && sk && sk.length && loc <= sk.end(sk.length - 1)) { video.currentTime = loc; return; }
+      playReplay(ch, p, t - p.start / 1000); return;
+    }
+    if (!(archDays(ch) > 0)) { toast('Pas de replay sur cette chaîne'); return; }
+    playReplay(ch, p, t - p.start / 1000);
+  }
+  function scrubEnd(go) { if (scrub === null) return false; var t = scrub; scrub = null; tlDraw(); if (go) scrubGo(t); showUi(); return true; }
   function showUi() {
-    document.body.classList.add('ui'); clearTimeout(uiT);
-    uiT = setTimeout(function () { if (menuOpen()) { showUi(); return; } scrubEnd(false); document.body.classList.remove('ui'); if (document.getElementById('now').contains(document.activeElement)) document.activeElement.blur(); }, 5000);
+    document.body.classList.add('ui'); clearTimeout(uiT); curProg();
+    uiT = setTimeout(function () { if (menuOpen()) { showUi(); return; } scrubEnd(false); document.body.classList.remove('ui'); if (document.getElementById('now').contains(document.activeElement) || vbar.contains(document.activeElement)) document.activeElement.blur(); }, 5000);
   }
   // Paramètres simplifiés : seulement l'abonnement, le lecteur, la synchronisation et le serveur de l'abonnement
   // (refait à chaque ouverture : la page réaffiche certaines parties en remplissant les Paramètres)
@@ -439,13 +492,13 @@ function TV_JS() { return String.raw`
     else if (k === 10073) openList();                                                  // Liste des chaînes : les chaînes
     else if (k === 406) { b.remove('solo', 'ui', 'tvlist'); openModal('plModal'); setTimeout(function () { focusEl(cands()[0]); }, 100); }   // bleu : Paramètres
     else if (k === 457) { if (S.current) { b.add('solo'); showUi(); } }              // Info : bandeau de la chaîne
-    else if (solo && (k === 37 || k === 39) && canScrub() && (!ui || scrub !== null || /^(vbRange)?$/.test((document.activeElement || {}).id || '') || document.activeElement === document.body)) scrubMove(k === 39 ? 1 : -1);
+    else if (solo && (k === 37 || k === 39) && canScrub() && (!ui || scrub !== null || document.activeElement === tl || document.activeElement === document.body)) scrubMove(k === 39 ? 1 : -1);
     else if (solo && k === 13 && scrub !== null) scrubEnd(true);                          // OK : va au temps choisi
     else if (solo && !ui && k === 13) {                     // OK : la barre ; OK encore : le menu des versions
-      showUi(); var vr = document.getElementById('vbRange');
-      if (canScrub() && vr.getBoundingClientRect().width > 0) focusEl(vr); else focusEl(document.getElementById('qualBtn'));
+      showUi(); tlDraw();
+      if (canScrub()) focusEl(tl); else focusEl(document.getElementById('qualBtn'));
     }
-    else if (solo && ui && k === 13 && (document.activeElement === document.body || /^(vbRange|qualBtn)$/.test(document.activeElement.id))) qualOpen();
+    else if (solo && ui && k === 13 && (document.activeElement === document.body || document.activeElement === tl)) qualOpen();
     else if (solo && !ui && k >= 37 && k <= 40) {          // plein écran, bandeau caché : chaînes et avance / retour
       if (k === 38) step(1); else if (k === 40) step(-1);
       else if (S.current && S.current.vod) seekBy(k === 39 ? 10 : -10);
