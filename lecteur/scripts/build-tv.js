@@ -98,7 +98,7 @@ html.tv #vbar{overflow:visible!important}html.tv #tvTl:focus{box-shadow:none!imp
 html.tv #tvTl:focus .bar{height:10px}html.tv #tvTl:focus .mk{display:block}html.tv #tvTl.scrub .lb{display:block}
 html.tv #vbar .qsel{height:40px;padding:0 10px 0 14px;font-size:16px;border-radius:10px}html.tv #vbar .qsel:focus svg{stroke:#000}
 html.tv #vbar #guideBtn{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:transparent}
-html.tv #homeList .qb{margin-left:12px}
+html.tv #homeList .qb{margin-left:12px}html.tv #homeList .hpb{max-width:none;margin-right:4px}
 html.tv #qualMenu{left:48px!important;top:auto!important;bottom:250px!important;max-height:calc(100vh - 330px)}
 html.tv #vbar #vbWin,html.tv #vbar #vbFull,html.tv #vbar #vbVol,html.tv #vbar #vbMute,html.tv #vbar #statsBtn,html.tv #vbar #matchBtn,html.tv #vbar .vsep,html.tv #vbar #vbSrc{display:none!important}
 html.tv body.solo.ui.vidle #now{opacity:1;pointer-events:auto}
@@ -138,7 +138,7 @@ html.tv #statsBtn,html.tv #vbWin,html.tv #vbFull,html.tv #trackBtn,html.tv #matc
 html.tv body>header,html.tv main::before{display:none!important}
 html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="agenda"],html.tv #vodSide{display:none!important}
 /* Liste des chaînes par-dessus l'image (Retour en plein écran, touche bleue ou « Liste des chaînes ») */
-html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:440px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
+html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:360px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
 html.tv body.solo.tvlist #channels>*:not(#homeList){display:none!important}
 html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;overflow:auto;-webkit-mask-image:none;mask-image:none}
 html.tv body:not(.solo) main{visibility:hidden}   /* plus d'accueil : rien derrière tant que la chaîne et le guide ne sont pas là */
