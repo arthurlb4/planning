@@ -217,9 +217,11 @@ function TV_JS() { return String.raw`
     var h3 = document.createElement('h3'); h3.textContent = 'Version';
     var box = document.createElement('div'); box.className = 'dlbox';
     box.innerHTML = '<div class="srow"><div class="st"><b>Version du ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '</b><small>'
-      + (local ? 'Copie livrée avec l\'appli : le site n\'a pas répondu au lancement (ou appli trop ancienne, à réinstaller une fois).' : 'Chargée depuis le site au lancement : toujours la dernière version, rien à réinstaller.') + '</small></div></div>';
+      + (local ? 'Copie livrée avec l\'appli : le site n\'a pas répondu au lancement (ou appli trop ancienne, à réinstaller une fois).' : 'Chargée depuis le site au lancement : toujours la dernière version, rien à réinstaller.') + '</small></div><div class="sc"><button class="btn" id="tvUpd">Mettre à jour</button></div></div>';
     var at = sb.previousElementSibling && sb.previousElementSibling.tagName === 'H3' ? sb.previousElementSibling : sb;
     at.parentNode.insertBefore(h3, at); at.parentNode.insertBefore(box, at);
+    // relance l'appli : le chargeur redemande la page au site (dernière version), sinon garde la copie de l'appli
+    document.getElementById('tvUpd').onclick = function () { toast('Mise à jour…'); setTimeout(function () { location.href = location.href.replace(/tv\.html(\?.*)?$/, 'index.html'); }, 300); };
   })();
   function toHome() { document.body.classList.remove('solo', 'ui', 'tvlist'); if (!document.getElementById('side').hidden) toggleSide(false); setHomeView(true, true); setTimeout(function () { focusEl(cands()[0]); }, 50); }
   var backT = 0;
