@@ -115,12 +115,19 @@ html.tv #statsBtn,html.tv #vbWin,html.tv #vbFull,html.tv #trackBtn,html.tv #matc
 html.tv body>header,html.tv main::before{display:none!important}
 html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="agenda"],html.tv #vodSide{display:none!important}
 /* Liste des chaînes par-dessus l'image (Retour en plein écran, touche bleue ou « Liste des chaînes ») */
-html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:460px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
+html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:520px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
 html.tv body.solo.tvlist #channels>*:not(#homeList){display:none!important}
 html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;overflow:auto;-webkit-mask-image:none;mask-image:none}
 html.tv body:not(.solo) main{visibility:hidden}   /* plus d'accueil : rien derrière tant que la chaîne et le guide ne sont pas là */
 html.tv body.tvlist #now{visibility:hidden}   /* bandeau de la chaîne caché sous le guide (il dépassait à droite) */
-html.tv .chr:focus{background:#4a4844!important;box-shadow:inset 0 0 0 3px #fff!important;outline:none!important}   /* ligne du guide : fond plus clair et liseré blanc, textes lisibles */
+html.tv .chr:focus{background:#55534e!important;box-shadow:none!important;outline:none!important}   /* ligne du guide sélectionnée : fond plus clair seulement */
+/* guide : lignes plus grandes ; logos entiers (le moteur ne connaît pas « :has », qui laissait déborder les logos larges : ils étaient rognés) */
+html.tv #homeList .chr{padding:12px 14px;gap:16px;border-radius:14px}
+html.tv #homeList .chr .lg{width:92px;height:54px;overflow:visible;background:transparent!important}
+html.tv #homeList .chr .lg img,html.tv #homeList .chr .lg img.wd{width:auto;max-width:100%;max-height:100%;object-fit:contain}
+html.tv #homeList .chr .l{font-size:20px;gap:9px}
+html.tv #homeList .chr .e{font-size:15px;margin-top:3px}
+html.tv #homeList h3,html.tv #homeList .hl{font-size:14px}
 html.tv #tvBoot{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;background:#161615;color:#f3f2ef;display:flex;align-items:center;justify-content:center;font:26.15px sans-serif;transition:opacity .4s!important}   /* = « Chargement… » du lanceur (34 px, page à 1.3), par-dessus l'éclairage de nuit */
 html.tv #tvNight{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;pointer-events:none;background:rgb(70,32,0);opacity:0}
 /* aide des touches : en haut à droite, discrète ; touches dessinées (pastilles de couleur pour la télécommande) */
@@ -152,7 +159,9 @@ function TV_JS() { return String.raw`
   }
   // écran de chargement jusqu'à la chaîne lancée avec le guide et ses images (logos) chargées, 25 s au plus
   var boot = document.createElement('div'); boot.id = 'tvBoot'; boot.textContent = 'Chargement…'; document.body.appendChild(boot);
-  var bootT0 = Date.now(), bootEnd = function () { if (!boot.parentNode) return; boot.style.opacity = '0'; setTimeout(function () { boot.remove(); }, 400); };
+  // son coupé tant que l'écran de chargement est là (la chaîne démarre derrière), rendu à sa disparition
+  var bootMute = !video.muted; video.muted = true;
+  var bootT0 = Date.now(), bootEnd = function () { if (!boot.parentNode) return; boot.style.opacity = '0'; setTimeout(function () { boot.remove(); if (bootMute) { video.muted = false; try { muteMark(); } catch (e) {} } }, 400); };
   var bootChk = function () {
     if (!boot.parentNode) return;
     var el = Date.now() - bootT0;
