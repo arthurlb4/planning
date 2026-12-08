@@ -462,6 +462,9 @@ async function iptvSync(request, env, url) {
     if (txt.length > SYNC_MAX) return out({ error: 'trop volumineux' }, 413);
     var b; try { b = JSON.parse(txt); } catch (e) { return out({ error: 'JSON invalide' }, 400); }
     if (!b || !/^[a-f0-9]{64}$/.test(b.k || '') || !b.doc || typeof b.doc !== 'object') return out({ error: 'requête invalide' }, 400);
+    // rien de changé depuis le dernier envoi : pas d'écriture (quota de 1000 écritures par jour)
+    var prev = await env.PLANNING_DB.get('iptvsync:' + b.k, { type: 'json' }).catch(function () { return null; });
+    if (prev) { var pat = prev.at; delete prev.at; delete b.doc.at; if (JSON.stringify(prev) === JSON.stringify(b.doc)) return out({ ok: true, at: pat, same: true }); }
     b.doc.at = Date.now();
     await env.PLANNING_DB.put('iptvsync:' + b.k, JSON.stringify(b.doc));
     return out({ ok: true, at: b.doc.at });

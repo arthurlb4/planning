@@ -10055,12 +10055,14 @@ function syncTouch(k) {
   setStamp(sk, Date.now());
   /* position de lecture (enregistrée toutes les 5 s pendant un film) : envoyée au plus toutes les 2 min, sans repousser
      un envoi déjà prévu ; le reste : 4 s après la dernière modification */
-  if (/^pos\./.test(k)) { if (!SY.timer) SY.timer = setTimeout(() => { SY.timer = 0; syncNow(); }, 120e3); return; }
-  clearTimeout(SY.timer); SY.timer = setTimeout(() => { SY.timer = 0; syncNow(); }, 4000);
+  /* quota d'écritures du serveur (1000 par jour, tous appareils) : favoris et listes partent vite, le reste (mesures des
+     versions, réglages, récentes…) est regroupé et envoyé au plus toutes les 15 min */
+  if (/^(fav\.|list@)/.test(k)) { SY.urgent = true; clearTimeout(SY.timer); SY.timer = setTimeout(() => { SY.timer = 0; syncNow(); }, 4000); return; }
+  if (!SY.timer) SY.timer = setTimeout(() => { SY.timer = 0; syncNow(); }, 120e3);
 }
 // jamais synchronisé : position rangée sous son adresse (anciennes versions, replay compris : l'adresse contient les identifiants)
 function noSync(k) { return /^pos\./.test(k) && /:\/\//.test(k); }
-function syncListRemoved(p) { const sk = 'list@' + listKey(p); setStamp(sk, Date.now()); const tb = LS.get('sync.tomb', {}); tb[sk] = 1; localStorage.setItem('iptv.sync.tomb', JSON.stringify(tb)); clearTimeout(SY.timer); SY.timer = setTimeout(syncNow, 1500); }
+function syncListRemoved(p) { const sk = 'list@' + listKey(p); setStamp(sk, Date.now()); const tb = LS.get('sync.tomb', {}); tb[sk] = 1; localStorage.setItem('iptv.sync.tomb', JSON.stringify(tb)); SY.urgent = true; clearTimeout(SY.timer); SY.timer = setTimeout(syncNow, 1500); }
 async function syncHash(code) {
   const data = new TextEncoder().encode('iptv-sync:' + code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
   if (window.crypto && crypto.subtle) {
@@ -10222,8 +10224,10 @@ async function builtinUnshare() {
   if (ids) { const r = await fetch(LIST_URL + '?k=' + ids.k + '&l=' + ids.l + '&del=1', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '-' }).catch(() => null); if (!r || !r.ok) return; }
   LS.set('dev.bunshare', 1);
 }
-async function syncNow() {
+const SYNC_GAP = 15 * 60e3;
+async function syncNow(force) {
   const code = LS.get('sync.code'); if (!code || SY.busy) return;
+  force = force === true;
   clearTimeout(SY.timer); SY.timer = 0;
   SY.busy = true; renderSync();
   try {
@@ -10242,7 +10246,10 @@ async function syncNow() {
     const merged = Object.assign({}, R);
     for (const sk in merged) if (noSync(sk)) { delete merged[sk]; needPush = true; }   // positions envoyées sous leur adresse (anciennes versions) : retirées
     for (const sk in L) if (!merged[sk] || L[sk][1] > merged[sk][1]) { merged[sk] = L[sk]; needPush = true; }
-    if (needPush || !remote.items) {
+    const wait = SYNC_GAP - (Date.now() - LS.get('sync.push', 0));
+    if (needPush && remote.items && !force && !SY.urgent && wait > 0) { if (!SY.timer) SY.timer = setTimeout(() => { SY.timer = 0; syncNow(); }, wait + 1000); }
+    else if (needPush || !remote.items) {
+      SY.urgent = false; LS.set('sync.push', Date.now());
       await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ k, doc: { v: 1, items: merged } }) });
     }
     SY.at = Date.now(); LS.set('sync.at', SY.at); SY.err = '';
@@ -10276,10 +10283,10 @@ async function syncAuto(pass) {
   try {
     const code = await syncCodeFrom(pass), cur = LS.get('sync.code');
     if (cur === code) { LS.set('dev.syncauto', 1); return; }
-    if (cur) { SY.busy = false; await syncNow().catch(() => {}); }
+    if (cur) { SY.busy = false; await syncNow(true).catch(() => {}); }
     LS.set('sync.code', code); LS.set('dev.syncauto', 1);
     const now = Date.now(), st = stamps(); Object.keys(localItems()).forEach(k => { st[k] = Math.max(st[k] || 0, 1) === 1 ? now : st[k]; }); localStorage.setItem('iptv.sync.stamps', JSON.stringify(st));
-    SY.err = ''; renderSync(); SY.busy = false; syncNow();
+    SY.err = ''; renderSync(); SY.busy = false; syncNow(true);
   } catch (e) {}
 }
 function newSyncCode() {
@@ -10413,13 +10420,13 @@ function renderSync() {
 }
 $('#syncBox').addEventListener('click', async e => {
   const id = e.target.id;
-  if (id === 'syncNew') { LS.set('sync.code', newSyncCode()); setAllStamps(); renderSync(); syncNow(); }
+  if (id === 'syncNew') { LS.set('sync.code', newSyncCode()); setAllStamps(); renderSync(); syncNow(true); }
   else if (id === 'syncJoin') {
     const v = ($('#syncIn').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (v.length !== 16) { SY.err = 'Le code fait 16 caractères (XXXX-XXXX-XXXX-XXXX).'; renderSync(); return; }
-    LS.set('sync.code', v.replace(/(.{4})(?=.)/g, '$1-')); SY.err = ''; renderSync(); syncNow();
+    LS.set('sync.code', v.replace(/(.{4})(?=.)/g, '$1-')); SY.err = ''; renderSync(); syncNow(true);
   }
-  else if (id === 'syncGo') syncNow();
+  else if (id === 'syncGo') syncNow(true);
   else if (id === 'syncOff') { if (confirm('Délier cet appareil ? Ses données restent ici, elles ne se partagent plus.')) { localStorage.removeItem('iptv.sync.code'); LS.set('dev.syncauto', 0); renderSync(); } }
 });
 // À la création d'un code : tout ce qui est déjà sur cet appareil part sur le serveur
