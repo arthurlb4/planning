@@ -18,6 +18,7 @@ function mediaRanges(css) {                      // zones des blocs @media (on n
   while ((m = re.exec(css))) { let d = 1, i = re.lastIndex; while (i < css.length && d) { if (css[i] === '{') d++; else if (css[i] === '}') d--; i++; } ranges.push([m.index, i]); }
   return ranges;
 }
+const AR = [];
 function convertCss(css) {
   css = css.replace(/inset:\s*([^;}!]+)/g, (_, v) => sides(v));
   css = css.replace(/(\d+)dvh/g, '$1vh');
@@ -37,6 +38,13 @@ function convertCss(css) {
     const sels = sel.split(',').map(s => s.trim()).filter(Boolean);
     extra.push(sels.map(s => `html.nogap ${s}>*+*`).join(',') + `{margin-${column ? 'top' : 'left'}:${column ? rowGap : colGap}}`);
   }
+  // « aspect-ratio » (Chromium 88+) inconnu du moteur : règles relevées, hauteur posée par le script de la télé (TV_AR)
+  const ar = /([^{}]+)\{([^{}]*)\}/g; let n;
+  while ((n = ar.exec(css))) {
+    if (media.some(([a, b]) => n.index >= a && n.index < b)) continue;
+    const r = n[2].match(/aspect-ratio:\s*([\d.]+)\s*(?:\/\s*([\d.]+))?/); if (!r || /(^|;)\s*height:\s*(?!auto)/.test(n[2])) continue;
+    AR.push({ s: n[1].replace(/\/\*[\s\S]*?\*\//g, '').trim(), r: (+r[2] || 1) / +r[1] });
+  }
   return css + '\n/* Remplacement de « gap » (moteur ancien) */\n' + extra.join('\n');
 }
 html = html.replace(/<style>([\s\S]*?)<\/style>/, (_, css) => `<style>${convertCss(css)}\n${TV_CSS()}</style>`);
@@ -47,7 +55,7 @@ html = html.replace(/<style>([\s\S]*?)<\/style>/, (_, css) => `<style>${convertC
 html = html.replace(/<script>([\s\S]*?)<\/script>/g, (_, js) => `<script>${esbuild.transformSync(js, { target: TARGET, loader: 'js', charset: 'utf8' }).code}</script>`);
 html = html.replace(/(\s*<\/body>)(?![\s\S]*<\/body>)/, (tail) => `\n<script>${esbuild.transformSync(TV_JS(), { target: TARGET, loader: 'js', charset: 'utf8' }).code}</script>${tail}`);
 // Avant tout : mode télé, lecture par le lecteur de la télé d'abord, détection du « gap » flexible
-html = html.replace('<head>', `<head>\n<script>document.documentElement.className+=' tv';window.PREFER_NATIVE=true;window.TV_SIMPLE=true;window.TV_BUILD='${new Date().toISOString()}';</script>`);
+html = html.replace('<head>', `<head>\n<script>document.documentElement.className+=' tv';window.PREFER_NATIVE=true;window.TV_SIMPLE=true;window.TV_BUILD='${new Date().toISOString()}';window.TV_AR=${JSON.stringify(AR)};</script>`);
 // titre attendu par le chargeur de l'appli installée (lecteur/tv/index.html) pour accepter la page du site
 html = html.replace('<title>Lecteur</title>', '<title>Lecteur IPTV · TV</title>');
 
@@ -71,8 +79,8 @@ html.tv,html.tv body{cursor:none}
 html.tv #pipBtn,html.tv #moreBtn,html.tv #pasteBtn,html.tv label.btn,html.tv details,html.tv #demoBtn,html.tv #miniMove,html.tv #miniSize,html.tv #soloBtn,html.tv #soloExit{display:none!important}
 /* Élément sélectionné : anneau qui suit les coins arrondis (le contour « outline » reste carré sur ce moteur) ; ombre permise ici seulement */
 html.tv :focus{outline:none!important;box-shadow:0 0 0 3px #1b1b1a,0 0 0 6px #fff!important;z-index:2}
-html.tv .chip:focus,html.tv header .btn:focus,html.tv .pnb:focus{background:#fff!important;color:#000!important;box-shadow:none!important}
-html.tv .chip:focus svg,html.tv header .btn:focus svg,html.tv .pnb:focus svg{color:#000;stroke:currentColor}
+html.tv .chip:focus,html.tv header .btn:focus,html.tv .pnb:focus,html.tv .btn:focus,html.tv button:not(.tvc):not(.poster):not(.sq):not(.ch):not(.hbig):focus{background:#fff!important;color:#000!important;box-shadow:none!important}
+html.tv .chip:focus svg,html.tv header .btn:focus svg,html.tv .pnb:focus svg,html.tv .btn:focus svg,html.tv button:not(.tvc):not(.poster):not(.sq):not(.ch):not(.hbig):focus svg{color:#000;stroke:currentColor}
 html.tv .poster:focus{box-shadow:none!important}
 html.tv .poster:focus .im{box-shadow:0 0 0 3px #1b1b1a,0 0 0 6px #fff!important}
 html.tv .sq:focus{background:#3a3936!important}
@@ -98,6 +106,7 @@ html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="a
 html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:620px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
 html.tv body.solo.tvlist #channels>*:not(#homeList){display:none!important}
 html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;overflow:auto;-webkit-mask-image:none;mask-image:none}
+html.tv #tvNight{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;pointer-events:none;background:rgb(70,32,0);opacity:0}
 html.tv #tvHint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.75);padding:10px 18px;border-radius:999px;font-size:15px;display:none}
 html.tv body.solo.ui #tvHint{display:block}
 `; }
@@ -110,6 +119,25 @@ function TV_JS() { return String.raw`
   var t = document.createElement('div'); t.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute';
   t.appendChild(document.createElement('div')); t.appendChild(document.createElement('div')); document.body.appendChild(t);
   if (t.scrollHeight !== 1) root.classList.add('nogap'); t.remove();
+
+  // hauteur des cadres à proportions fixes (affiches 16/9, cadre du lecteur…) : le moteur ignore « aspect-ratio »
+  if (!(window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1/1')) && window.TV_AR && TV_AR.length) {
+    var arPend = false;
+    var arFit = function () { arPend = false;
+      for (var i = 0; i < TV_AR.length; i++) { var l; try { l = document.querySelectorAll(TV_AR[i].s); } catch (e) { continue; }
+        for (var j = 0; j < l.length; j++) { var e = l[j], w = e.offsetWidth; if (!w) continue; var h = Math.round(w * TV_AR[i].r) + 'px'; if (e.style.height !== h) e.style.height = h; } } };
+    var arReq = function () { if (!arPend) { arPend = true; requestAnimationFrame(arFit); } };
+    new MutationObserver(arReq).observe(document.body, { childList: true, subtree: true });
+    addEventListener('resize', arReq); arReq(); setInterval(arReq, 2000);
+  }
+  // éclairage de nuit, à l'heure de Paris : image plus chaude et moins lumineuse de 21 h à 7 h (montée et descente sur 1 h)
+  var night = document.createElement('div'); night.id = 'tvNight'; document.body.appendChild(night);
+  var nightUpd = function () {
+    var t; try { var d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Paris' })); t = d.getHours() + d.getMinutes() / 60; } catch (e) { var d2 = new Date(); t = d2.getHours() + d2.getMinutes() / 60; }
+    var k = t >= 21 || t < 7 ? 1 : t >= 20 ? t - 20 : t < 8 ? 8 - t : 0;
+    night.style.opacity = String(Math.round(k * 0.3 * 100) / 100);
+  };
+  nightUpd(); setInterval(nightUpd, 60000);
 
   video.controls = false;
   var hint = document.createElement('div'); hint.id = 'tvHint';
