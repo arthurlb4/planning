@@ -100,6 +100,7 @@ html.tv #vbar .vb,html.tv #vbar #trackBtn,html.tv #vbar #guideBtn{width:38px;hei
 html.tv #vbar svg{width:20px;height:20px}
 html.tv #vbar #vbLive{padding-left:22px!important}html.tv #trackMenu [data-subfile]{display:none!important}
 html.tv body:not(.hasep) #vbar .vep,html.tv body:not(.live):not(.rplay) #vbar #vbStart,html.tv #vbar:not(.hasrp) #vbStart{display:none!important}
+html.tv #vbar #qualBtn{display:none!important}html.tv #vbar #tvChBtn svg{fill:none!important;stroke:#fff;stroke-width:2;stroke-linecap:round}
 html.tv #vbar #trackBtn svg,html.tv #vbar #guideBtn svg{fill:none!important;stroke:#fff;stroke-width:2}
 html.tv #vbar #vbLive,html.tv #vbar .qsel{height:28px;padding:0 11px;border-radius:14px!important;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:12px;font-weight:600;letter-spacing:.04em;box-shadow:none!important;display:inline-flex;align-items:center}
 html.tv #vbar .qsel svg{width:14px;height:14px;stroke:#fff;fill:none}
@@ -324,7 +325,12 @@ function TV_JS() { return String.raw`
   tl.innerHTML = '<span class="t t0"></span><div class="bar"><i class="av"></i><i class="pl"></i><i class="mk"></i></div><span class="t t1"></span>';
   vbar.insertBefore(tl, vbar.firstChild);
   // le choix de la version et le programme : sur la même ligne que lecture / replay / direct
-  ['qualBtn', 'trackBtn', 'guideBtn'].forEach(function (id) { var e = document.getElementById(id); if (e) vbar.appendChild(e); });
+  ['trackBtn', 'guideBtn'].forEach(function (id) { var e = document.getElementById(id); if (e) vbar.appendChild(e); });
+  // les chaînes (le guide à gauche) : premier bouton de la barre, sélectionné à l'ouverture
+  var chBtn = document.createElement('button'); chBtn.id = 'tvChBtn'; chBtn.className = 'vb'; chBtn.title = 'Chaînes';
+  chBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+  chBtn.onclick = function () { openList(); };
+  vbar.insertBefore(chBtn, document.getElementById('vbPlay'));
   var scrub = null, scrubN = 0, scrubT = 0, epgP = null, epgFor = null, epgAt = 0;
   function hhmm(t) { var d = new Date(t * 1000); return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
   function curProg() {                                       // émission en cours de la chaîne (guide), gardée 30 s
@@ -514,9 +520,9 @@ function TV_JS() { return String.raw`
     else if (solo && k === 13 && scrub !== null) scrubEnd(true);                          // OK : va au temps choisi
     else if (solo && !ui && k === 13) {                     // OK : la barre, sur les boutons
       showUi(); tlDraw();
-      focusEl(document.getElementById('vbPlay'));          // OK : les boutons (gauche / droite) ; haut : la ligne de temps
+      focusEl(chBtn);                                       // OK : les boutons, sur « Chaînes » (gauche / droite) ; haut : la ligne de temps
     }
-    else if (solo && ui && k === 13 && (document.activeElement === document.body || document.activeElement === tl)) { showUi(); focusEl(document.getElementById('vbPlay')); }
+    else if (solo && ui && k === 13 && (document.activeElement === document.body || document.activeElement === tl)) { showUi(); focusEl(chBtn); }
     else if (solo && !ui && k >= 37 && k <= 40) {          // plein écran, bandeau caché : chaînes et avance / retour
       if (k === 38) step(1); else if (k === 40) step(-1);
       else if (S.current && S.current.vod) seekBy(k === 39 ? 10 : -10);
