@@ -2764,6 +2764,23 @@ function askText(msg, opt) {
     setTimeout(() => i.focus(), 30);
   });
 }
+// petit formulaire (plusieurs champs) : { clé: valeur } ou null si annulé
+function askForm(title, fields, ok) {
+  return new Promise(res => {
+    const m = document.createElement('div'); m.className = 'modal open'; m.style.zIndex = 90;
+    m.innerHTML = `<div class="sheet" style="max-width:460px"><h2 style="font-size:16px">${esc(title)}</h2>`
+      + fields.map(f => `<label style="display:block;margin-top:12px;font-size:13px;color:var(--text2)">${esc(f.label)}<input class="field" data-k="${f.k}" type="${f.password ? 'password' : 'text'}" placeholder="${esc(f.ph || '')}" autocomplete="off" spellcheck="false" style="width:100%;margin-top:5px"></label>`
+        + (f.hint ? `<div class="hint" style="margin-top:4px">${f.hint}</div>` : '')).join('')
+      + `<div class="row" style="gap:8px;margin-top:18px;justify-content:flex-end"><button class="btn" data-x>Annuler</button><button class="btn primary">${esc(ok || 'Valider')}</button></div></div>`;
+    document.body.appendChild(m);
+    const ins = [...m.querySelectorAll('input')], done = v => { m.remove(); res(v); };
+    const val = () => Object.fromEntries(ins.map(i => [i.dataset.k, i.value.trim()]));
+    m.querySelector('.btn.primary').onclick = () => done(val());
+    m.querySelector('[data-x]').onclick = () => done(null);
+    ins.forEach((i, n) => i.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') done(null); else if (e.key === 'Enter') { if (ins[n + 1]) ins[n + 1].focus(); else done(val()); } }));
+    setTimeout(() => ins[0].focus(), 30);
+  });
+}
 /* ---------- Indexeurs (appli Windows) : onglet de Films & séries, intégré à la page (plus de fenêtre par-dessus) ----------
    Recherche dans les indexeurs que l'utilisateur a mis dans son Prowlarr : « Lire » (pendant le téléchargement, appli
    Windows 1.20 et plus) ou « ＋ Films / ＋ Séries » (envoi à qBittorrent, rangé par Radarr / Sonarr). Lien magnet ou fichier
@@ -9697,13 +9714,26 @@ const b64d = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
    conversation pour être intégré à l'appli : ni l'adresse ni le mot de passe ne sortent en clair. */
 async function builtinNew() {
   // tolérant : espaces et retours à la ligne retirés (copie depuis un e-mail), http:// ajouté s'il manque
-  let url = (await askText('Nouvelle adresse de « Mon abonnement » (liste M3U)', { placeholder: 'http://…/get.php?username=…&password=…' }) || '').replace(/\s+/g, '');
-  if (!url) return;
+  // formulaire Xtream (serveur, identifiant, mot de passe du fournisseur) ; un lien M3U complet collé dans « Serveur » marche aussi
+  const F = await askForm('Ajouter un abonnement (connexion Xtream)', [
+    { k: 'name', label: 'Nom affiché', ph: 'Abonnement 2' },
+    { k: 'host', label: 'Serveur', ph: 'http://serveur.com:8080', hint: 'Ou le lien M3U complet (…get.php?username=…&password=…)' },
+    { k: 'user', label: 'Identifiant (username)', ph: '' },
+    { k: 'xpass', label: 'Mot de passe du fournisseur', ph: '', password: true },
+    { k: 'pass', label: 'Mot de passe de « Mon abonnement » (celui de l\'appli)', ph: '', password: true }], 'Chiffrer');
+  if (!F) return;
+  let url = (F.host || '').replace(/\s+/g, '');
+  if (!url) return toastLong('Serveur manquant');
+  if (!/[?&]username=/i.test(url)) {
+    if (!F.user || !F.xpass) return toastLong('Identifiant ou mot de passe du fournisseur manquant');
+    url = url.replace(/\/+$/, '').replace(/\/(get|player_api)\.php.*$/i, '');
+    url += '/get.php?username=' + encodeURIComponent(F.user) + '&password=' + encodeURIComponent(F.xpass) + '&type=m3u_plus&output=ts';
+  }
   if (!/^https?:\/\//i.test(url)) url = 'http://' + url;
   if (!/^https?:\/\/[^/?#]+\.[^/?#]+/i.test(url)) return toastLong('Adresse de liste attendue : http://serveur:port/get.php?username=…&password=…');
   if (!/[?&]username=[^&]+/i.test(url) || !/[?&]password=[^&]+/i.test(url)) return toastLong('Il manque l\'identifiant ou le mot de passe dans l\'adresse (…get.php?username=…&password=…)');
-  const pass = ((await askText('Mot de passe de « Mon abonnement » (le même qu\'aujourd\'hui)', { password: true })) || '').trim().toLowerCase();
-  if (!pass) return;
+  const pass = (F.pass || '').toLowerCase();
+  if (!pass) return toastLong('Mot de passe de « Mon abonnement » manquant');
   toast('Vérification et chiffrement… (quelques secondes)');
   try { await unlockBuiltin(pass); } catch (e) { return toastLong('Mot de passe incorrect (ce doit être celui de « Mon abonnement »)'); }
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
@@ -9718,7 +9748,7 @@ async function builtinNew() {
     if (softDec(pass, salt, iv, data) !== url) return toastLong('Chiffrement impossible sur cet appareil : essayez depuis l\'ordinateur');
   }
   const b64 = u => btoa(String.fromCharCode(...u));
-  const txt = 'MON-ABONNEMENT ' + JSON.stringify({ salt: b64(salt), iv: b64(iv), data: b64(data) });
+  const txt = 'MON-ABONNEMENT ' + JSON.stringify({ name: F.name || 'Abonnement 2', salt: b64(salt), iv: b64(iv), data: b64(data) });
   (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toastLong('Adresse chiffrée copiée : collez-la dans la conversation'), () => prompt('Copiez ce texte et collez-le dans la conversation :', txt));
 }
 // Clé TMDB intégrée, chiffrée avec le même mot de passe que l'abonnement : activée en déverrouillant la liste
