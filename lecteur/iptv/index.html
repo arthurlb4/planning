@@ -823,9 +823,9 @@ body.homeview.mini #player:hover #miniBar{opacity:1}
 #miniBar .btn{height:30px;width:30px;padding:0;border-radius:50%!important;background:rgba(20,20,19,.55);border:0;color:#fff;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}#miniBar .btn:hover{background:rgba(255,255,255,.18)}#miniBar .btn svg{width:15px;height:15px}   /* boutons ronds, comme ceux de la barre du lecteur */
 /* Poignée en haut à gauche : tirer pour agrandir ou réduire le mini lecteur (taille retenue) */
 #miniSize{display:none;position:absolute;left:0;top:0;width:22px;height:22px;z-index:6;cursor:nwse-resize;touch-action:none;opacity:0;transition:opacity .2s;background:linear-gradient(135deg,rgba(255,255,255,.85) 0 2px,transparent 2px 5px,rgba(255,255,255,.85) 5px 7px,transparent 7px)}
-body.homeview.mini #miniSize{display:block}
+body.homeview.mini:not(.herodock) #miniSize{display:block}   /* lecteur logé en haut de l'accueil : taille fixée par la page, pas de poignée */
 body.homeview.mini #player:hover #miniSize{opacity:1}
-body.homeview.mini #miniBar{padding-left:28px}
+body.homeview.mini:not(.herodock) #miniBar{padding-left:28px}
 body.miniresize,body.miniresize *{cursor:nwse-resize!important;user-select:none!important}
 @media (max-width:760px){body.homeview.mini #player{right:12px;left:12px;bottom:12px;width:auto}}
 body.dragging,body.dragging *{user-select:none!important;cursor:grabbing}
@@ -1136,6 +1136,11 @@ html.verre #plModal .btn.primary,html.verre #plModal .btn.primary:hover{color:va
    /* bouton blanc : même épaisseur de texte que les autres, le blanc suffit à le distinguer */
 #builtinBox[hidden]{display:none!important}
 html.verre #builtinBox{border-color:rgba(255,255,255,.16)!important;border-radius:18px!important}
+
+/* info-bulles au style de l'appli (remplacent celles du système, voir le script « Info-bulles ») */
+#tip{position:fixed;z-index:10000;left:0;top:0;max-width:min(340px,calc(100vw - 24px));padding:7px 10px;border-radius:9px;background:rgba(40,39,37,.96);border:.5px solid rgba(255,255,255,.14);box-shadow:0 8px 28px rgba(0,0,0,.45);color:var(--text);font-size:12.5px;line-height:1.4;pointer-events:none;opacity:0;transform:translateY(-3px);transition:opacity .12s ease,transform .12s ease;white-space:pre-line;overflow-wrap:anywhere}
+#tip.on{opacity:1;transform:none}
+html.verre #tip{background:rgba(44,43,41,.82);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4)}
 </style>
 <script>/* style choisi (Réglages › Lecture › Apparence), posé avant le premier affichage : verre par défaut */try{if(JSON.parse(localStorage.getItem('iptv.pref.style'))!=='orig')document.documentElement.classList.add('verre')}catch(e){document.documentElement.classList.add('verre')}</script>
 </head>
@@ -1958,7 +1963,7 @@ async function tvCrests() {
   tvNolFill(); heroImgFill(); heroBand(); heroCrests().catch(() => {});
   for (const b of [...document.querySelectorAll('#homeInner .tvc[data-crest]:not([data-cr])')]) {
     b.dataset.cr = '1';
-    const v = await crestOf(b.dataset.crest, b.title);
+    const v = await crestOf(b.dataset.crest, b.title || b.dataset.tt || '');
     if (!v || !b.isConnected) continue;
     const tvi = b.querySelector('.tvi'); tvi.classList.add('crs');
     tvi.insertAdjacentHTML('beforeend', `<span class="crest">${v.map(u => `<img src="${esc(u)}" alt="" loading="lazy">`).join('<i>–</i>')}</span>`);
@@ -10288,6 +10293,35 @@ setTimeout(async () => {
 }, window.PREFER_NATIVE ? 12000 : 3000);
 // Après une arrivée par la version iPhone : relancer la chaîne une fois les listes reçues
 setInterval(() => { if (!S.pendingPlay || !S.channels.length) return; const c = S.channels.find(x => x.url === S.pendingPlay); S.pendingPlay = ''; if (c) play(c); }, 1000);
+</script>
+<script>
+/* Info-bulles : celles du système (attribut title) remplacées par une bulle au style de l'appli, partout. Au survol, le title est
+   mis de côté (pas de double bulle) puis remis en sortant ; bulle sous l'élément (au-dessus s'il n'y a pas la place), après 450 ms. */
+(() => {
+  const tip = document.createElement('div'); tip.id = 'tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip);
+  let el = null, t = 0;
+  const hide = () => { clearTimeout(t); tip.classList.remove('on'); if (el) { if (el.dataset.tt != null && !el.hasAttribute('title')) el.setAttribute('title', el.dataset.tt); delete el.dataset.tt; el = null; } };
+  const show = () => {
+    if (!el || !el.isConnected) return; const txt = el.dataset.tt; if (!txt) return;
+    tip.textContent = txt; tip.style.left = '0px'; tip.style.top = '0px';
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = Math.round(r.left + r.width / 2 - w / 2), y = Math.round(r.bottom + 8);
+    if (y + h > innerHeight - 8) y = Math.round(r.top - h - 8);
+    x = Math.max(8, Math.min(innerWidth - w - 8, x)); y = Math.max(8, y);
+    tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('on');
+  };
+  document.addEventListener('mouseover', e => {
+    const n = e.target.closest && e.target.closest('[title]'); if (!n || n === el) return;
+    hide(); const txt = n.getAttribute('title'); if (!txt || !txt.trim()) return;
+    el = n; el.dataset.tt = txt; el.removeAttribute('title'); t = setTimeout(show, 450);
+  }, true);
+  document.addEventListener('mouseout', e => { if (el && (!e.relatedTarget || !el.contains(e.relatedTarget))) hide(); }, true);
+  ['mousedown', 'wheel', 'keydown', 'blur'].forEach(k => addEventListener(k, hide, true));
+  document.addEventListener('scroll', hide, true);
+  // title changé par l'appli pendant le survol (bouton qui change d'état) : pris en compte
+  new MutationObserver(m => m.forEach(x => { if (x.target === el && el.hasAttribute('title')) { el.dataset.tt = el.getAttribute('title'); el.removeAttribute('title'); if (tip.classList.contains('on')) show(); } }))
+    .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['title'] });
+})();
 </script>
 </body>
 </html>
