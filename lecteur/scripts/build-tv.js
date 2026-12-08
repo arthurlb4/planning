@@ -154,7 +154,7 @@ function TV_JS() { return String.raw`
     var H = Math.acos((Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(dec)) / (Math.cos(lat) * Math.cos(dec))) / rad;
     var noon = 720 - 4 * lon - eq, rise = noon - 4 * H, set = noon + 4 * H, t = now.getUTCHours() * 60 + now.getUTCMinutes();
     var k = t >= set + 90 || t < rise - 30 ? 1 : t >= set ? (t - set) / 90 : t < rise + 30 ? (rise + 30 - t) / 60 : 0;
-    night.style.opacity = String(Math.round(k * 0.3 * 100) / 100);
+    night.style.opacity = String(Math.round(k * 0.15 * 100) / 100);
   };
   nightUpd(); setInterval(nightUpd, 60000);
 
@@ -259,11 +259,20 @@ function TV_JS() { return String.raw`
     if (Date.now() - st0 > 30000) { clearInterval(stT); return; }
     if (document.querySelector('.modal.open') || !S.pl || !S.channels || !S.channels.length) return;   // abonnement pas encore là
     clearInterval(stT);
+    // abonnement « Sans VPN » d'office sur la télé (pas de VPN possible) : bascule d'abord, mot de passe demandé une fois au besoin
+    var bp = S.playlists.find(function (p) { return p.id === 'builtin'; });
+    if (bp && !bp.si && !S.subBusy && typeof BUILTIN_MORE !== 'undefined' && BUILTIN_MORE.length && ((bp.subs && bp.subs[1]) || !LS.get('tv.subAsked', 0))) {
+      LS.set('tv.subAsked', 1); stopAll(); subSwitch(1).then(tvStart, tvStart); return;
+    }
+    tvStart();
+  }, 300);
+  function tvStart() {
+    if (document.querySelector('.modal.open')) return;
     if (!document.body.classList.contains('playing')) {          // (la dernière chaîne peut être affichée sans être lue : « Reprendre »)
-      var l = []; try { tvLast(homeIndex()); l = S.lastList || []; } catch (e) {} if (!l.length) l = [S.current || S.channels[0]]; play(l[0], l.slice(1)); }
+      var l = []; try { tvLast(homeIndex()); l = S.lastList || []; } catch (e) {} if (!l.length) l = [S.current && S.channels.indexOf(S.current) >= 0 ? S.current : S.channels[0]]; play(l[0], l.slice(1)); }
     if (S.autoMuted) { video.muted = false; S.autoMuted = false; try { muteMark(); } catch (e) {} }
     openList();
-  }, 300);
+  }
   // version de l'appli télé (Paramètres › Appareils) : date de construction, et page du site (à jour) ou copie livrée dans l'appli
   (function () {
     var sb = document.getElementById('syncBox'); if (!sb) return;
