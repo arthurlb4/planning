@@ -47,7 +47,12 @@ function convertCss(css) {
   }
   return css + '\n/* Remplacement de « gap » (moteur ancien) */\n' + extra.join('\n');
 }
-html = html.replace(/<style>([\s\S]*?)<\/style>/, (_, css) => `<style>${convertCss(css)}\n${TV_CSS()}</style>`);
+// police Inter intégrée (le moteur de la télé n'a ni Segoe UI ni SF : il prenait sa police de secours, peu lisible)
+let FONT = '';
+try { FONT = `@font-face{font-family:'InterTV';font-style:normal;font-weight:100 900;font-display:block;src:url(data:font/woff2;base64,${fs.readFileSync(require.resolve('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')).toString('base64')}) format('woff2')}
+html.tv{--font:'InterTV',sans-serif}html.tv body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}\n`; }
+catch (e) { console.warn('Police Inter absente (npm install @fontsource-variable/inter) : police de la télé'); }
+html = html.replace(/<style>([\s\S]*?)<\/style>/, (_, css) => `<style>${convertCss(css)}\n${FONT}${TV_CSS()}</style>`);
 
 /* ---------- JavaScript : conversion pour Chromium 76 ---------- */
 // TOUS les blocs <script> de la page (script principal, info-bulles, garde-fou du démarrage…) : un seul bloc oublié avec une
@@ -67,8 +72,8 @@ console.log('OK   ' + out + ' (' + Math.round(html.length / 1024) + ' Ko)');
 function TV_CSS() { return `
 /* ===== Version télé ===== */
 html.tv body{zoom:1.3;padding:0 40px;box-sizing:border-box}   /* marge sur les côtés : les télés rognent le bord de l image */
-/* Fluidité (moteur lent) : pas d'ombres, de flous, de dégradés ni d'animations, sauf l'indicateur de chargement */
-html.tv *,html.tv *::before,html.tv *::after{transition:none!important;animation:none!important;box-shadow:none!important;text-shadow:none!important}
+/* Fluidité (moteur lent) : pas d'animations, sauf l'indicateur de chargement (ombres gardées : relief comme sur le PC) */
+html.tv *,html.tv *::before,html.tv *::after{transition:none!important;animation:none!important}
 html.tv .spin{animation:sp .8s linear infinite!important}
 html.tv img,html.tv .sq,html.tv .sq img,html.tv .poster .im{filter:none!important}
 html.tv .sq,html.tv .poster .im,html.tv .tile .face{background:#2b2a28!important}
@@ -79,8 +84,8 @@ html.tv,html.tv body{cursor:none}
 html.tv #pipBtn,html.tv #moreBtn,html.tv #pasteBtn,html.tv label.btn,html.tv details,html.tv #demoBtn,html.tv #miniMove,html.tv #miniSize,html.tv #soloBtn,html.tv #soloExit{display:none!important}
 /* Élément sélectionné : anneau qui suit les coins arrondis (le contour « outline » reste carré sur ce moteur) ; ombre permise ici seulement */
 html.tv :focus{outline:none!important;box-shadow:0 0 0 3px #1b1b1a,0 0 0 6px #fff!important;z-index:2}
-html.tv .chip:focus,html.tv header .btn:focus,html.tv .pnb:focus,html.tv .btn:focus,html.tv button:not(.tvc):not(.poster):not(.sq):not(.ch):not(.hbig):focus{background:#fff!important;color:#000!important;box-shadow:none!important}
-html.tv .chip:focus svg,html.tv header .btn:focus svg,html.tv .pnb:focus svg,html.tv .btn:focus svg,html.tv button:not(.tvc):not(.poster):not(.sq):not(.ch):not(.hbig):focus svg{color:#000;stroke:currentColor}
+html.tv .chip:focus,html.tv header .btn:focus,html.tv .pnb:focus,html.tv .btn:focus,html.tv button:not(.tvc):not(.poster):not(.sq):not(.ch):not(.chr):not(.hbig):focus{background:#fff!important;color:#000!important;box-shadow:none!important}
+html.tv .chip:focus svg,html.tv header .btn:focus svg,html.tv .pnb:focus svg,html.tv .btn:focus svg,html.tv button:not(.tvc):not(.poster):not(.sq):not(.ch):not(.chr):not(.hbig):focus svg{color:#000;stroke:currentColor}
 html.tv .poster:focus{box-shadow:none!important}
 html.tv .poster:focus .im{box-shadow:0 0 0 3px #1b1b1a,0 0 0 6px #fff!important}
 html.tv .sq:focus{background:#3a3936!important}
@@ -103,10 +108,12 @@ html.tv #statsBtn,html.tv #vbWin,html.tv #vbFull,html.tv #trackBtn,html.tv #matc
 html.tv body>header,html.tv main::before{display:none!important}
 html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="agenda"],html.tv #vodSide{display:none!important}
 /* Liste des chaînes par-dessus l'image (Retour en plein écran, touche bleue ou « Liste des chaînes ») */
-html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:620px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
+html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:460px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
 html.tv body.solo.tvlist #channels>*:not(#homeList){display:none!important}
 html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;overflow:auto;-webkit-mask-image:none;mask-image:none}
 html.tv body:not(.solo) main{visibility:hidden}   /* plus d'accueil : rien derrière tant que la chaîne et le guide ne sont pas là */
+html.tv body.tvlist #now{visibility:hidden}   /* bandeau de la chaîne caché sous le guide (il dépassait à droite) */
+html.tv .chr:focus{background:#4a4844!important;box-shadow:inset 0 0 0 3px #fff!important;outline:none!important}   /* ligne du guide : fond plus clair et liseré blanc, textes lisibles */
 html.tv #tvBoot{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;background:#161615;color:#f3f2ef;display:flex;align-items:center;justify-content:center;font:34px sans-serif;transition:opacity .4s!important}
 html.tv #tvNight{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;pointer-events:none;background:rgb(70,32,0);opacity:0}
 html.tv #tvHint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.75);padding:10px 18px;border-radius:999px;font-size:15px;display:none}
@@ -155,7 +162,7 @@ function TV_JS() { return String.raw`
     var H = Math.acos((Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(dec)) / (Math.cos(lat) * Math.cos(dec))) / rad;
     var noon = 720 - 4 * lon - eq, rise = noon - 4 * H, set = noon + 4 * H, t = now.getUTCHours() * 60 + now.getUTCMinutes();
     var k = t >= set + 90 || t < rise - 30 ? 1 : t >= set ? (t - set) / 90 : t < rise + 30 ? (rise + 30 - t) / 60 : 0;
-    night.style.opacity = String(Math.round(k * 0.15 * 100) / 100);
+    night.style.opacity = String(Math.round(k * 0.08 * 100) / 100);
   };
   nightUpd(); setInterval(nightUpd, 60000);
 
