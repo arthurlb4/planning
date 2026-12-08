@@ -249,7 +249,11 @@ function TV_JS() { return String.raw`
       if (solo) showUi();                                   // OK : active l'élément sélectionné (bouton, chaîne, affiche…)
       document.activeElement.click();
     }
-    else handled = false;
+    else {
+      handled = false;
+      // touche inconnue de l'appli : son numéro affiché, pour pouvoir lui donner un rôle (si la télé la laisse passer)
+      if (!typing && !(k >= 48 && k <= 57) && [16, 17, 18, 9, 447, 448, 449].indexOf(k) < 0) toast('Touche ' + k + ' (pas encore utilisée)');
+    }
     if (handled) { e.preventDefault(); e.stopPropagation(); }
   }, true);
 
