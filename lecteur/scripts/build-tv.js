@@ -106,6 +106,7 @@ html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="a
 html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:620px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
 html.tv body.solo.tvlist #channels>*:not(#homeList){display:none!important}
 html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;overflow:auto;-webkit-mask-image:none;mask-image:none}
+html.tv #tvBoot{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;background:#161615;color:#f3f2ef;display:flex;align-items:center;justify-content:center;font:34px sans-serif;transition:opacity .4s!important}
 html.tv #tvNight{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;pointer-events:none;background:rgb(70,32,0);opacity:0}
 html.tv #tvHint{position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.75);padding:10px 18px;border-radius:999px;font-size:15px;display:none}
 html.tv body.solo.ui #tvHint{display:block}
@@ -130,6 +131,20 @@ function TV_JS() { return String.raw`
     new MutationObserver(arReq).observe(document.body, { childList: true, subtree: true });
     addEventListener('resize', arReq); arReq(); setInterval(arReq, 2000);
   }
+  // accueil montré une fois ses images chargées (vignettes, grande affiche) : écran de chargement en attendant, 12 s au plus
+  var boot = document.createElement('div'); boot.id = 'tvBoot'; boot.textContent = 'Chargement…'; document.body.appendChild(boot);
+  var bootT0 = Date.now(), bootEnd = function () { if (!boot.parentNode) return; boot.style.opacity = '0'; setTimeout(function () { boot.remove(); }, 400); };
+  var bootChk = function () {
+    if (!boot.parentNode) return;
+    var el = Date.now() - bootT0, tiles = document.querySelectorAll('.tvc');
+    if (el > 12000 || document.body.classList.contains('solo')) return bootEnd();
+    if (!tiles.length && el < 8000) return setTimeout(bootChk, 200);       // vignettes pas encore construites (guide des programmes)
+    var ims = document.querySelectorAll('main img'), wait = 0;
+    for (var i = 0; i < ims.length; i++) { var r = ims[i].getBoundingClientRect(); if (r.top < innerHeight && r.bottom > 0 && r.width && !ims[i].complete) wait++; }
+    if (wait) return setTimeout(bootChk, 200);
+    setTimeout(bootEnd, 150);
+  };
+  setTimeout(bootChk, 300);
   // éclairage de nuit, à l'heure de Paris : image plus chaude et moins lumineuse de 21 h à 7 h (montée et descente sur 1 h)
   var night = document.createElement('div'); night.id = 'tvNight'; document.body.appendChild(night);
   var nightUpd = function () {
