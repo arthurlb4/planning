@@ -82,6 +82,13 @@ html.tv .modal{background:rgba(0,0,0,.7)}
 html.tv #trackMenu,html.tv #stats,html.tv #qualMenu{background:#1b1b1a}
 html.tv #qualMenu button{font-size:17px;padding:10px 12px}html.tv #qualMenu .r{font-size:14px}
 html.tv,html.tv body{cursor:none}
+html.tv body.solo.ui.playing.vodplay:not(.tvlist) #vbar{display:flex!important;position:fixed;left:48px;right:48px;bottom:150px;z-index:40;opacity:1!important;pointer-events:auto!important;background:none;padding:0;gap:10px;font-size:17px}
+html.tv body:not(.solo) #vbar,html.tv body.solo:not(.ui) #vbar,html.tv body.tvlist #vbar,html.tv body:not(.vodplay) #vbar{display:none!important}
+html.tv #vbar #vbWin,html.tv #vbar #vbFull,html.tv #vbar #vbVol,html.tv #vbar #vbMute,html.tv #vbar #statsBtn,html.tv #vbar #matchBtn,html.tv #vbar .vsep,html.tv #vbar #vbSrc{display:none!important}
+html.tv body.solo.ui.vidle #now{opacity:1;pointer-events:auto}
+html.tv #vbar .vb:focus svg{stroke:#000}html.tv #vbar .vb:focus svg path,html.tv #vbar .vb:focus svg rect{fill:#000}html.tv #vbar #vbBack:focus svg path,html.tv #vbar #vbFwd:focus svg path,html.tv #vbar #vbStart:focus svg path{fill:none}html.tv #vbar .vb:focus svg text{fill:#000}
+html.tv #vbar .vb{width:52px;height:52px}html.tv #vbar svg{width:28px;height:28px}html.tv #vbar .tm{font-size:17px;min-width:70px}
+html.tv #vbar #vbRange{height:28px;--bh:6px;border-radius:6px}html.tv #vbar #vbRange:focus{--bh:12px;outline:none}html.tv #vbar #vbRange::-webkit-slider-thumb{transform:scale(1.3)}
 html.tv #pipBtn,html.tv #moreBtn,html.tv #pasteBtn,html.tv label.btn,html.tv details,html.tv #demoBtn,html.tv #miniMove,html.tv #miniSize,html.tv #soloBtn,html.tv #soloExit{display:none!important}
 /* Élément sélectionné : anneau qui suit les coins arrondis (le contour « outline » reste carré sur ce moteur) ; ombre permise ici seulement */
 html.tv :focus{outline:none!important;box-shadow:0 0 0 3px #1b1b1a,0 0 0 6px #fff!important;z-index:2}
@@ -226,7 +233,11 @@ function TV_JS() { return String.raw`
     var qm = document.getElementById('qualMenu'); if (qm && !qm.hidden) return qm;
     var sd = document.getElementById('side'); if (sd && !sd.hidden) return sd;
     if (document.body.classList.contains('drawer') || document.body.classList.contains('tvlist')) return document.getElementById('channels');
-    if (document.body.classList.contains('solo')) return document.getElementById('now');
+    if (document.body.classList.contains('solo')) {          // bandeau de la chaîne, et barre de lecture (replay, film) au-dessus
+      var nw = document.getElementById('now'), vb = document.getElementById('vbar');
+      if (!vb || getComputedStyle(vb).display === 'none') return nw;
+      return { querySelectorAll: function (q) { return Array.prototype.slice.call(vb.querySelectorAll(q)).concat(Array.prototype.slice.call(nw.querySelectorAll(q))); } };
+    }
     return document;
   }
   // Éléments sélectionnables visibles, avec leur position calculée une seule fois par appui (moteur lent)
@@ -387,8 +398,8 @@ function TV_JS() { return String.raw`
     else if (k === 428) { step(-1); showUi(); }
     else if (k === 10252 || k === 415 || k === 19) playPause();
     else if (k === 413) { video.pause(); showUi(); }
-    else if (k === 412) seek(-30);
-    else if (k === 417) seek(30);
+    else if (k === 412) { seekBy(-30); showUi(); }
+    else if (k === 417) { seekBy(30); showUi(); }
     else if (k === 403) openList();                                                    // rouge : guide des chaînes
     else if (k === 404) full();                                                        // vert : plein écran
     else if (k === 405 || k === 458) openGuide();                                      // jaune, Guide : programme de la chaîne
@@ -397,11 +408,12 @@ function TV_JS() { return String.raw`
     else if (k === 457) { if (S.current) { b.add('solo'); showUi(); } }              // Info : bandeau de la chaîne
     else if (solo && !ui && k >= 37 && k <= 40) {          // plein écran, bandeau caché : chaînes et avance / retour
       if (k === 38) step(1); else if (k === 40) step(-1);
-      else if (S.current && S.current.vod) seek(k === 39 ? 10 : -10);
+      else if (S.current && S.current.vod) seekBy(k === 39 ? 10 : -10);
       showUi();
     }
     else if (solo && !ui && k === 13) qualOpen();          // OK : menu des versions (HD, FHD…), directement
     else if (k === 13 && document.activeElement && document.activeElement.id === 'qualBtn') qualOpen();
+    else if ((k === 37 || k === 39) && document.activeElement && document.activeElement.id === 'vbRange') { seekBy(k === 39 ? 30 : -30); showUi(); }   // barre de lecture : avance / recul de 30 s
     else if (k >= 37 && k <= 40 && !(typing && (k === 37 || k === 39))) {
       if (solo) showUi();
       var now = Date.now(); if (now - lastMove > 60) { lastMove = now; move({ 37: 'left', 38: 'up', 39: 'right', 40: 'down' }[k]); }
