@@ -49,8 +49,9 @@ html = html.replace(/<script>((?:(?!<script>)[\s\S])*?)<\/script>(\s*<\/body>)/,
   return `<script>${main}</script>\n<script>${tv}</script>${tail}`;
 });
 // Avant tout : mode télé, lecture par le lecteur de la télé d'abord, détection du « gap » flexible
-html = html.replace('<head>', `<head>\n<script>document.documentElement.className+=' tv';window.PREFER_NATIVE=true;window.TV_SIMPLE=true;</script>`);
-html = html.replace('<title>Lecteur</title>', '<title>Lecteur · TV</title>');
+html = html.replace('<head>', `<head>\n<script>document.documentElement.className+=' tv';window.PREFER_NATIVE=true;window.TV_SIMPLE=true;window.TV_BUILD='${new Date().toISOString()}';</script>`);
+// titre attendu par le chargeur de l'appli installée (lecteur/tv/index.html) pour accepter la page du site
+html = html.replace('<title>Lecteur</title>', '<title>Lecteur IPTV · TV</title>');
 
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, html);
@@ -193,13 +194,26 @@ function TV_JS() { return String.raw`
   function openGuide() { if (!S.current) return; document.body.classList.add('solo'); showUi(); toggleSide(true, 'guide'); }
   // plein écran : la chaîne en cours, depuis l'accueil
   function full() { if (!S.current) return; var b = document.body.classList; b.remove('tvlist'); setHomeView(false); b.add('solo'); showUi(); }
-  // au lancement : la dernière chaîne regardée, en plein écran
-  var t0 = Date.now(), autoT = setInterval(function () {
-    if (Date.now() - t0 > 30000 || S.current) { clearInterval(autoT); return; }
-    if (!S.pl || !S.channels.length || document.querySelector('.modal.open')) return;
-    clearInterval(autoT);
-    try { tvLast(homeIndex()); var l = S.lastList; if (l && l.length) play(l[0], l.slice(1)); } catch (e) {}
-  }, 500);
+  // au lancement : l'accueil, la sélection sur le lecteur du haut (dernière chaîne regardée) ; OK la lance en plein écran
+  // (l'accueil se redessine plusieurs fois au démarrage : sélection reposée tant qu'on n'a touché à rien, pendant 20 s)
+  var t0 = Date.now(), touched = false, autoT = setInterval(function () {
+    if (touched || Date.now() - t0 > 20000 || document.body.classList.contains('playing')) { clearInterval(autoT); return; }
+    if (document.querySelector('.modal.open')) return;
+    var last = document.querySelector('#homeInner [data-last]'), a = document.activeElement;
+    if (last && a !== last && (!a || a === document.body)) focusEl(last);
+  }, 300);
+  window.addEventListener('keydown', function () { touched = true; }, true);
+  // version de l'appli télé (Paramètres › Appareils) : date de construction, et page du site (à jour) ou copie livrée dans l'appli
+  (function () {
+    var sb = document.getElementById('syncBox'); if (!sb) return;
+    var d = new Date(window.TV_BUILD || 0), local = /tv\.html$/.test(location.pathname);
+    var h3 = document.createElement('h3'); h3.textContent = 'Version';
+    var box = document.createElement('div'); box.className = 'dlbox';
+    box.innerHTML = '<div class="srow"><div class="st"><b>Version du ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '</b><small>'
+      + (local ? 'Copie livrée avec l\'appli : le site n\'a pas répondu au lancement (ou appli trop ancienne, à réinstaller une fois).' : 'Chargée depuis le site au lancement : toujours la dernière version, rien à réinstaller.') + '</small></div></div>';
+    var at = sb.previousElementSibling && sb.previousElementSibling.tagName === 'H3' ? sb.previousElementSibling : sb;
+    at.parentNode.insertBefore(h3, at); at.parentNode.insertBefore(box, at);
+  })();
   function toHome() { document.body.classList.remove('solo', 'ui', 'tvlist'); if (!document.getElementById('side').hidden) toggleSide(false); setHomeView(true, true); setTimeout(function () { focusEl(cands()[0]); }, 50); }
   var backT = 0;
   function back() {
