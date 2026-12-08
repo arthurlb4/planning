@@ -79,26 +79,35 @@ html.tv .spin{animation:sp .8s linear infinite!important}
 html.tv img,html.tv .sq,html.tv .sq img,html.tv .poster .im{filter:none!important}
 html.tv .sq,html.tv .poster .im,html.tv .tile .face{background:#2b2a28!important}
 html.tv .modal{background:rgba(0,0,0,.7)}
-html.tv #trackMenu,html.tv #stats,html.tv #qualMenu{background:#1b1b1a}
+html.tv #trackMenu,html.tv #stats,html.tv #qualMenu{background:rgba(22,22,21,.9)}
+html.tv #qualMenu button:focus,html.tv #trackMenu button:focus,html.tv #qualMenu .qfav:focus{background:#55534e!important;color:#fff!important;box-shadow:none!important;outline:none!important}
+html.tv #qualMenu button:focus *,html.tv #trackMenu button:focus *{color:#fff!important}
+html.tv #qualMenu [data-qepg],html.tv #qualMenu [data-qtest],html.tv #qualMenu [data-mpvback],html.tv #qualMenu [data-tveng],html.tv #qualMenu .tvinfo{display:none!important}
+html.tv #qualMenu .q{min-width:120px;flex:none}html.tv #qualMenu .r{flex:1;min-width:0;max-width:none}html.tv #qualMenu .qfav{flex:none;margin-left:12px}
+html.tv #trackMenu{display:flex;flex-direction:column}html.tv #trackMenu[hidden]{display:none}html.tv #trackMenu .tveng{order:9}
 html.tv #qualMenu{left:auto!important;right:48px!important;top:auto!important;bottom:212px!important;max-height:calc(100vh - 290px)}html.tv #qualMenu button,html.tv #trackMenu button{font-size:14px;padding:7px 10px}html.tv #qualMenu .tvinfo{padding:8px 12px 4px;font-size:13px;color:rgba(255,255,255,.55)}html.tv #qualMenu .r{font-size:14px}
 html.tv,html.tv body{cursor:none}
 html.tv body.solo.ui.playing:not(.tvlist) #vbar{display:flex!important;position:fixed;left:48px;right:48px;bottom:150px;z-index:40;opacity:1!important;pointer-events:auto!important;background:none;padding:0;gap:10px;font-size:17px}
-html.tv body:not(.solo) #vbar,html.tv body.solo:not(.ui) #vbar,html.tv body.tvlist #vbar{display:none!important}
+html.tv body:not(.solo) #vbar,html.tv body.tvlist #vbar{display:none!important}
+html.tv body.solo.playing:not(.tvlist) #vbar{display:flex!important;position:fixed;left:48px;right:48px;z-index:40;background:none;padding:0;transition:opacity .22s ease,transform .22s ease,visibility 0s linear .22s}
+html.tv body.solo:not(.ui) #vbar{opacity:0!important;transform:translateY(14px);visibility:hidden;pointer-events:none!important}
+html.tv body.solo.ui #vbar{opacity:1;transform:none;visibility:visible;transition:opacity .22s ease,transform .22s ease,visibility 0s}
+html.tv body.solo #now{transition:opacity .22s ease}
 html.tv #vbar{flex-wrap:wrap;align-items:center;overflow:visible!important;bottom:128px!important}html.tv #vbar>*{margin-right:6px}
 html.tv #vbar .tm,html.tv #vbar #vbRange,html.tv #nowFav,html.tv #prevBtn,html.tv #nextBtn{display:none!important}
 html.tv #vbar #vbLive{margin-left:auto}
 html.tv #tvTl{order:-1;flex:0 0 100%;display:flex;align-items:center;margin:0 0 6px;padding:8px 0;outline:none;box-shadow:none!important;background:transparent!important}
 html.tv #tvTl .t{font-size:13px;color:rgba(255,255,255,.8);min-width:50px;font-variant-numeric:tabular-nums}html.tv #tvTl .t1{text-align:right}
 html.tv #tvTl .t0.on{background:#fff;color:#000;font-weight:600;border-radius:7px;padding:1px 6px;text-align:center}
-html.tv #tvTl .bar{position:relative;flex:1;height:4px;margin:0 12px;border-radius:2px;background:rgba(255,255,255,.22)}
-html.tv #tvTl .av{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:rgba(255,255,255,.4)}
-html.tv #tvTl .pl{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:#fff}
-html.tv #tvTl .mk{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #000;display:none}
-html.tv #tvTl:focus .bar{height:6px}html.tv #tvTl:focus .mk,html.tv #tvTl.scrub .mk{display:block}
+html.tv #tvTl .bar{position:relative;flex:1;height:4px;margin:0 12px;border-radius:2px;background:rgba(255,255,255,.22);overflow:visible!important}
+html.tv #tvTl .av{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:rgba(255,255,255,.4);padding:0;margin:0;border:0}
+html.tv #tvTl .pl{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:#fff;padding:0!important;margin:0!important;border:0!important;display:block!important}
+html.tv #tvTl .mk{position:absolute;display:none;top:-6px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.45)}
+html.tv #tvTl:focus .bar{height:4px}html.tv #tvTl:focus .mk,html.tv #tvTl.scrub .mk{display:block}
 /* boutons de la barre : ronds, mêmes tailles ; sélection = rond blanc, icône noire */
 html.tv #vbar .vb,html.tv #vbar #trackBtn,html.tv #vbar #guideBtn{width:38px;height:38px;padding:0;border-radius:50%!important;display:flex;align-items:center;justify-content:center;background:transparent;border:0;box-shadow:none!important}
 html.tv #vbar svg{width:20px;height:20px}
-html.tv #vbar #vbLive{padding-left:22px!important}html.tv #trackMenu [data-subfile]{display:none!important}
+html.tv #vbar #vbLive{padding-left:22px!important}html.tv #vbar #vbLive::before{background:rgba(255,255,255,.55)!important}html.tv #vbar.tvlive #vbLive::before{background:#e5322d!important}html.tv #trackMenu [data-subfile]{display:none!important}
 html.tv body:not(.hasep) #vbar .vep,html.tv body:not(.live):not(.rplay) #vbar #vbStart,html.tv #vbar:not(.hasrp) #vbStart{display:none!important}
 html.tv #vbar #qualBtn{display:none!important}html.tv #vbar #tvChBtn svg{fill:none!important;stroke:#fff;stroke-width:2;stroke-linecap:round}
 html.tv #vbar #trackBtn svg,html.tv #vbar #guideBtn svg{fill:none!important;stroke:#fff;stroke-width:2}
@@ -132,11 +141,11 @@ html.tv #groups{width:340px;max-width:none}
 /* Plein écran : l'image seule, le bandeau (chaîne, programme, boutons) apparaît à la télécommande */
 /* bandeau de la chaîne : bas de l'image en fondu, logo, nom, émission ; seuls boutons : version (HD…) et programme */
 html.tv body.solo #now{top:auto;left:0;right:0;bottom:0;display:flex;align-items:flex-end;gap:22px;padding:150px 56px 40px;border:0!important;border-radius:0!important;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.55) 35%,rgba(0,0,0,.9))!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-html.tv body.solo #now .logo{width:76px;height:76px;flex:none;border-radius:16px;background:rgba(255,255,255,.1)!important}
+html.tv body.solo #now .logo{width:54px;height:54px;flex:none;border-radius:16px;background:rgba(255,255,255,.1)!important}
 html.tv body.solo #now .logo .ini{font-size:22px}
 html.tv body.solo #now .meta{min-width:0;flex:1}
-html.tv body.solo #now .meta .nm{font-size:30px;font-weight:600;letter-spacing:-.01em;gap:12px}
-html.tv body.solo #now #nowEpg{font-size:17px;color:rgba(255,255,255,.78);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.tv body.solo #now .meta .nm{font-size:21px;font-weight:600;letter-spacing:-.01em;gap:12px}
+html.tv body.solo #now #nowEpg{font-size:14px;color:rgba(255,255,255,.78);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html.tv body.solo #now #nowEpg b{color:#fff;font-weight:600}
 html.tv #prevBtn,html.tv #nextBtn{display:none!important}
 /* Version simplifiée : la TV seule (chaînes, programme, différé, haut de l'accueil) ; ni films et séries, ni agenda, ni onglet Favoris */
@@ -145,11 +154,16 @@ html.tv #statsBtn,html.tv #vbWin,html.tv #vbFull,html.tv #matchBtn,html.tv #nowF
 html.tv body>header,html.tv main::before{display:none!important}
 html.tv #vodBtn,html.tv #agendaBtn,html.tv [data-tvt="fav"],html.tv [data-tvt="agenda"],html.tv #vodSide{display:none!important}
 /* Liste des chaînes par-dessus l'image (Retour en plein écran, touche bleue ou « Liste des chaînes ») */
-html.tv body.solo.tvlist #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:360px;z-index:50;background:rgba(14,14,13,.96);padding:20px 12px}
-html.tv body.solo.tvlist #channels>*:not(#homeList){display:none!important}
-html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;overflow:auto;-webkit-mask-image:none;mask-image:none}
+html.tv body.solo.tvlist #channels,html.tv body.solo.tvlistout #channels{display:flex!important;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:360px;z-index:50;background:rgba(18,18,17,.62);padding:20px 12px;animation:tvIn .24s ease-out}
+html.tv body.solo.tvlistout:not(.tvlist) #channels{animation:tvOut .2s ease-in forwards}
+@keyframes tvIn{from{opacity:0;transform:translateX(-40px)}to{opacity:1;transform:none}}@keyframes tvOut{from{opacity:1;transform:none}to{opacity:0;transform:translateX(-40px)}}
+@keyframes tvUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+html.tv #qualMenu:not([hidden]),html.tv #trackMenu:not([hidden]){animation:tvUp .2s ease-out}
+html.tv body.solo.tvlist #channels>*:not(#homeList),html.tv body.solo.tvlistout #channels>*:not(#homeList){display:none!important}
+html.tv body.solo.tvlistout #homeList,html.tv body.solo.tvlist #homeList{display:block!important;flex:1;min-height:0;overflow:auto;-webkit-mask-image:none;mask-image:none}
 html.tv body:not(.solo) main{visibility:hidden}   /* plus d'accueil : rien derrière tant que la chaîne et le guide ne sont pas là */
 html.tv body.tvlist #now{visibility:hidden}   /* bandeau de la chaîne caché sous le guide (il dépassait à droite) */
+html.tv #side .pg:focus{background:#55534e!important;box-shadow:none!important;outline:none!important;border-radius:10px}
 html.tv .chr:focus{background:#55534e!important;box-shadow:none!important;outline:none!important}   /* ligne du guide sélectionnée : fond plus clair seulement */
 /* guide : lignes plus grandes ; logos entiers (le moteur ne connaît pas « :has », qui laissait déborder les logos larges : ils étaient rognés) */
 html.tv #homeList .chr{padding:7px 12px;gap:12px;border-radius:12px}
@@ -298,8 +312,7 @@ function TV_JS() { return String.raw`
     if (!S.current || !bt || bt.hidden) return;
     focusEl(bt);
     if (m.hidden) bt.click();
-    if (m.hidden) { m.innerHTML = ''; m.hidden = false; }     // une seule version : le menu garde le diagnostic et le choix du lecteur
-    qualExtra(m, bt);
+    if (m.hidden) { toast('Une seule version pour cette chaîne'); return; }
     focusQual();
   }
   // diagnostic de la lecture (lecteur, image, images perdues) et essai de l'autre lecteur, quand l'image saute ou se fige
@@ -330,6 +343,26 @@ function TV_JS() { return String.raw`
   var chBtn = document.createElement('button'); chBtn.id = 'tvChBtn'; chBtn.className = 'vb'; chBtn.title = 'Chaînes';
   chBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
   chBtn.onclick = function () { openList(); };
+  document.getElementById('guideBtn').onclick = function (e) { e.stopPropagation(); openGuide(); };   // programme : sélection dedans
+  // sortie animée du guide des chaînes
+  var hadList = false;
+  new MutationObserver(function () {
+    var on = document.body.classList.contains('tvlist');
+    if (hadList && !on) { document.body.classList.add('tvlistout'); setTimeout(function () { document.body.classList.remove('tvlistout'); }, 210); }
+    hadList = on;
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  // audio et sous-titres : le choix du lecteur en bas ; versions : étoiles atteignables à la télécommande
+  new MutationObserver(function () {
+    var m = document.getElementById('trackMenu'), hs = m.querySelectorAll('h4');
+    for (var i = 0; i < hs.length; i++) if (/lecteur/i.test(hs[i].textContent)) { hs[i].classList.add('tveng'); var n = hs[i].nextElementSibling; while (n && n.tagName !== 'H4') { n.classList.add('tveng'); n = n.nextElementSibling; } }
+  }).observe(document.getElementById('trackMenu'), { childList: true });
+  // programme de la chaîne : chaque émission sélectionnable (haut / bas), OK la lance en replay quand c'est possible
+  new MutationObserver(function () {
+    var l = document.querySelectorAll('#side .pg:not([tabindex])'); for (var i = 0; i < l.length; i++) l[i].tabIndex = 0;
+  }).observe(document.getElementById('side'), { childList: true, subtree: true });
+  new MutationObserver(function () {
+    var l = document.querySelectorAll('#qualMenu .qfav:not([tabindex])'); for (var i = 0; i < l.length; i++) l[i].tabIndex = 0;
+  }).observe(document.getElementById('qualMenu'), { childList: true });
   vbar.insertBefore(chBtn, document.getElementById('vbPlay'));
   var scrub = null, scrubN = 0, scrubT = 0, epgP = null, epgFor = null, epgAt = 0;
   function hhmm(t) { var d = new Date(t * 1000); return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
@@ -351,6 +384,8 @@ function TV_JS() { return String.raw`
     return { a: q.start / 1000, b: q.end / 1000, av: now, pos: now - (lag > 8 ? lag : 0), clock: true, live: true };
   }
   function tlDraw() {
+    var c0 = S.current, sk0 = video.seekable, lag0 = sk0 && sk0.length ? sk0.end(sk0.length - 1) - video.currentTime : 0;
+    vbar.classList.toggle('tvlive', !!(c0 && !c0.vod && !c0.replayOf && lag0 < 8));   // point rouge : seulement au direct
     var m = tlModel(); tl.style.display = m ? '' : 'none'; tl.classList.toggle('scrub', scrub !== null); if (!m) return;
     var f = function (t) { return Math.max(0, Math.min(100, (t - m.a) / ((m.b - m.a) || 1) * 100)) + '%'; }, x = scrub !== null ? scrub : m.pos;
     var lbl = function (t) { return m.clock ? hhmm(t) : fmtT(t); };
@@ -438,7 +473,7 @@ function TV_JS() { return String.raw`
   }
   function openGuide() {
     if (!S.current) return; var b = document.body.classList; b.remove('tvlist'); if (b.contains('homeview')) setHomeView(false); b.add('solo'); showUi(); toggleSide(true, 'guide');
-    setTimeout(function () { var g = document.getElementById('side'), on = g.querySelector('.on,[aria-current],.now') || g.querySelector('button,[tabindex]'); focusEl(on); }, 120);
+    setTimeout(function () { var g = document.getElementById('side'), on = g.querySelector('.pg.on') || g.querySelector('.pg') || g.querySelector('button,[tabindex]'); if (on && !on.hasAttribute('tabindex')) on.tabIndex = 0; focusEl(on); }, 150);
   }
   // plein écran : la chaîne en cours, depuis l'accueil
   function full() { if (!S.current) return; var b = document.body.classList; b.remove('tvlist'); setHomeView(false); b.add('solo'); showUi(); }
@@ -531,13 +566,24 @@ function TV_JS() { return String.raw`
     else if (k === 13 && document.activeElement && document.activeElement.id === 'qualBtn') qualOpen();
     else if (k >= 37 && k <= 40 && !(typing && (k === 37 || k === 39))) {
       if (solo) { scrubEnd(false); showUi(); }
-      var now = Date.now(); if (now - lastMove > 60) { lastMove = now; move({ 37: 'left', 38: 'up', 39: 'right', 40: 'down' }[k]); }
+      var now = Date.now(); if (now - lastMove > 60) { lastMove = now;
+        var ae = document.activeElement, row = null;
+        if (ae && document.getElementById('qualMenu').contains(ae)) {     // versions : droite = l'étoile de la ligne, gauche = la ligne
+          if (k === 39 && ae.querySelector('.qfav')) { focusEl(ae.querySelector('.qfav')); row = 1; }
+          else if (k === 37 && ae.classList.contains('qfav')) { focusEl(ae.closest('button')); row = 1; }
+        }
+        if ((k === 37 || k === 39) && ae && ae !== tl && vbar.contains(ae)) {   // barre : d'un bout à l'autre
+          row = Array.prototype.filter.call(vbar.querySelectorAll('button'), function (x) { return x.getBoundingClientRect().width > 0; }).sort(function (a, b) { return a.getBoundingClientRect().left - b.getBoundingClientRect().left; });
+          var ix = row.indexOf(ae);
+          if (ix === 0 && k === 37) { focusEl(row[row.length - 1]); row = 1; } else if (ix === row.length - 1 && k === 39) { focusEl(row[0]); row = 1; } else row = null;
+        }
+        if (!row) move({ 37: 'left', 38: 'up', 39: 'right', 40: 'down' }[k]); }
     }
     else if (k === 13 && document.activeElement && document.activeElement !== document.body && document.activeElement.tagName !== 'SELECT' && !typing) {
       if (solo) showUi();                                   // OK : active l'élément sélectionné (bouton, chaîne, affiche…)
       var qmb = document.getElementById('qualMenu').contains(document.activeElement), trb = document.activeElement.id === 'trackBtn';
       document.activeElement.click();
-      if (trb && !document.getElementById('trackMenu').hidden) setTimeout(function () { focusEl(document.querySelector('#trackMenu button')); }, 0);
+      if (trb && !document.getElementById('trackMenu').hidden) setTimeout(function () { focusEl(document.querySelector('#trackMenu button:not(.tveng)') || document.querySelector('#trackMenu button')); }, 0);
       if (qmb) { if (document.getElementById('qualMenu').hidden) { showUi(); focusEl(document.getElementById('qualBtn')); } else if (!document.getElementById('qualMenu').contains(document.activeElement)) focusQual(); }
     }
     else {
