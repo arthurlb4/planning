@@ -181,10 +181,17 @@ function TV_JS() { return String.raw`
   if (plm) new MutationObserver(function () { if (plm.classList.contains('open')) simpleSettings(); }).observe(plm, { attributes: true, attributeFilter: ['class'], subtree: true, childList: true });
   // Version simplifiée : jamais Films & séries ni Agenda (pages restées d'avant, raccourcis)
   var _shv = setHomeView;
-  setHomeView = function (on, mini, page) { if (page === 'vod' || page === 'agenda') page = undefined; return _shv(on, mini, page); };
+  setHomeView = function (on, mini, page) {
+    if (page === 'vod' || page === 'agenda') page = undefined;
+    var r = _shv(on, mini, page);
+    // lecteur de l'accueil agrandi (OK dessus) : plein écran, avec le son
+    if (!on && S.current) { document.body.classList.add('solo'); if (S.autoMuted) { video.muted = false; S.autoMuted = false; try { muteMark(); } catch (e) {} } showUi(); }
+    return r;
+  };
   // Lecture : toujours en plein écran sur la télé
   var _play = play;
-  play = function (c, alts) { var r = _play(c, alts); document.body.classList.remove('tvlist'); document.body.classList.add('solo'); showUi(); return r; };
+  // (sauf la lecture lancée seule dans le lecteur de l'accueil au démarrage : elle y reste, sans le son)
+  play = function (c, alts) { var r = _play(c, alts); if (S.autoHero) return r; document.body.classList.remove('tvlist'); document.body.classList.add('solo'); showUi(); return r; };
   // liste des chaînes par-dessus l'image (avec le programme en cours), la chaîne en cours sélectionnée
   function openList() {
     var b = document.body.classList; if (!S.current) return;
@@ -194,12 +201,12 @@ function TV_JS() { return String.raw`
   function openGuide() { if (!S.current) return; document.body.classList.add('solo'); showUi(); toggleSide(true, 'guide'); }
   // plein écran : la chaîne en cours, depuis l'accueil
   function full() { if (!S.current) return; var b = document.body.classList; b.remove('tvlist'); setHomeView(false); b.add('solo'); showUi(); }
-  // au lancement : l'accueil, la sélection sur le lecteur du haut (dernière chaîne regardée) ; OK la lance en plein écran
+  // au lancement : l'accueil, la dernière chaîne lue sans le son dans le lecteur du haut, sélectionné ; OK l'agrandit en plein écran
   // (l'accueil se redessine plusieurs fois au démarrage : sélection reposée tant qu'on n'a touché à rien, pendant 20 s)
   var t0 = Date.now(), touched = false, autoT = setInterval(function () {
-    if (touched || Date.now() - t0 > 20000 || document.body.classList.contains('playing')) { clearInterval(autoT); return; }
+    if (touched || Date.now() - t0 > 20000 || document.body.classList.contains('solo')) { clearInterval(autoT); return; }
     if (document.querySelector('.modal.open')) return;
-    var last = document.querySelector('#homeInner [data-last]'), a = document.activeElement;
+    var last = document.querySelector('#homeInner #heroSlot,#homeInner [data-last]'), a = document.activeElement;
     if (last && a !== last && (!a || a === document.body)) focusEl(last);
   }, 300);
   window.addEventListener('keydown', function () { touched = true; }, true);
