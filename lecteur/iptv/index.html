@@ -93,6 +93,7 @@ body.homeview.drawer #channels{display:flex!important;position:fixed;top:0;botto
 .dlbox{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
 .substprev{display:flex;align-items:flex-end;justify-content:center;height:120px;padding:14px;border-radius:14px;background:linear-gradient(135deg,#3a4a5c,#6b5a48 60%,#2c3a2e);text-align:center;line-height:1.3}
 .substprev span{padding:2px 8px;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.subsw{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.subsw .btn{padding:6px 14px}
 .subc{display:flex;align-items:center;gap:14px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(98,170,220,.12),var(--bg) 60%);border:.5px solid rgba(98,170,220,.45);margin-bottom:8px}
 .subc .st{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.subc .st b{font-size:16px}.subc small{color:var(--text3);font-size:13px;line-height:1.45}.subc small b{font-size:inherit;color:var(--text);font-weight:600}
 .subc .ok{color:#30d158}.subc .ko{color:#ff6961}.subc .sc{display:flex;gap:6px;flex:none}
@@ -9309,7 +9310,7 @@ function subCard() {
   box.innerHTML = `<div class="subc"><div class="st"><b>${esc(bp.name || 'Mon abonnement')}${on ? ' <small class="ok">· en cours</small>' : ''}</b>
     <small>Serveur : <b>${esc(host || '?')}</b></small>
     <small>${(bp.count || 0).toLocaleString('fr-FR')} chaînes · mise à jour le ${new Date(bp.updated || bp.added || Date.now()).toLocaleDateString('fr-FR')}</small>
-    <small id="subAcc">${acc}</small>${(bp.bv || 1) !== BUILTIN_V && LS.get('dev.builtinKeep', 0) !== BUILTIN_V ? '<small><a href="#" data-bupd>Nouvelle adresse disponible : mettre à jour</a></small>' : ''}</div>
+    <small id="subAcc">${acc}</small>${BUILTIN_MORE.length ? `<span class="subsw">${['Abonnement 1', ...BUILTIN_MORE.map(x => x.name)].map((n, i) => `<button class="btn${(bp.si || 0) === i ? ' primary' : ''}" data-subsw="${i}">${(bp.si || 0) === i ? '✓ ' : ''}${esc(n)}</button>`).join('')}</span>` : ''}${(bp.bv || 1) !== BUILTIN_V && LS.get('dev.builtinKeep', 0) !== BUILTIN_V ? '<small><a href="#" data-bupd>Nouvelle adresse disponible : mettre à jour</a></small>' : ''}</div>
     <div class="sc">${on ? '' : `<button class="btn primary" data-use="${bp.id}">Utiliser</button>`}<button class="btn icon" data-refresh="${bp.id}" title="Recharger la liste"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button><button class="btn icon" data-export="${bp.id}" title="Exporter la liste (fichier .m3u)"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></button><button class="btn icon danger" data-del="${bp.id}" title="Retirer de cet appareil"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div></div>`;
   if ((!A || Date.now() - A.at > 10 * 60e3) && !subCard.busy) {
     const x = xtreamParts(subHost(bp.url)); if (!x) { S.subAcc = { url: bp.url, at: Date.now(), txt: 'Compte : pas d\'informations (liste sans identifiants Xtream)' }; return subCard(); }
@@ -9890,7 +9891,7 @@ async function srvDiag() {
 }
 $('#diagBtn').onclick = srvDiag;
 async function subHostApply(quiet) {
-  const p = S.playlists.find(x => x.id === 'builtin'); if (!p || !p.url) return;
+  const p = S.playlists.find(x => x.id === 'builtin'); if (!p || !p.url || p.si) return;   // (autre abonnement choisi : serveur de remplacement sans objet)
   const url = subHost(p.url); if (url === p.url) return;
   const text = await fetchPlaylist(url);
   await savePlaylist(Object.assign({}, p, { url, text }));
@@ -9937,6 +9938,23 @@ $('#subHostBtn').onclick = async () => {
 // serveur changé sur un autre appareil (synchro) : appliqué ici aussi, une fois les listes chargées
 setTimeout(() => subHostApply(true).catch(() => {}), 15000);
 const unlockBuiltin = pass => decEnc(BUILTIN, pass).then(subHost);
+/* Autres abonnements dans « Mon abonnement » (même mot de passe) : nom affiché et adresse chiffrée (texte « MON-ABONNEMENT »
+   de Paramètres › Listes › Changer l'adresse). Choix dans la carte « Mon abonnement », gardé sur l'appareil. */
+const BUILTIN_MORE = [];
+async function subsUnlock(pass, main) { const l = [{ name: 'Abonnement 1', url: main }]; for (const e of BUILTIN_MORE) l.push({ name: e.name, url: await decEnc(e, pass) }); return l; }
+async function subSwitch(i) {
+  let p = S.playlists.find(x => x.id === 'builtin'); if (!p) return;
+  if (!p.subs || p.subs.length < BUILTIN_MORE.length + 1) {        // déverrouillé avant l'ajout des autres : mot de passe une fois
+    const pass = ((await askText('Mot de passe de « Mon abonnement »', { password: true })) || '').trim().toLowerCase(); if (!pass) return;
+    let main; try { main = await unlockBuiltin(pass); } catch (e) { return toastLong('Mot de passe incorrect.'); }
+    try { p = Object.assign({}, p, { subs: await subsUnlock(pass, main) }); } catch (e) { return toastLong('Abonnement illisible : ' + (e.message || e)); }
+  }
+  const s = p.subs[i]; if (!s) return;
+  toast('Chargement de « ' + s.name + ' »…');
+  try { const url = i ? s.url : subHost(s.url), text = await fetchPlaylist(url); stopAll(); await savePlaylist(Object.assign({}, p, { url, text, si: i })); S.subAcc = null; renderPlaylists(); toast('« ' + s.name + ' » en cours'); }
+  catch (e) { toastLong('« ' + s.name + ' » ne répond pas : ' + (e.message || e)); }
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-subsw]'); if (!b) return; e.preventDefault(); subSwitch(+b.dataset.subsw); });
 $('#bBtn').onclick = async () => {
   const b = $('#bBtn'), err = $('#bErr'), pass = $('#bPass').value.trim().toLowerCase();
   if (!pass) return;
@@ -9948,7 +9966,7 @@ $('#bBtn').onclick = async () => {
     b.textContent = 'Chargement de la liste…';
     const text = await fetchPlaylist(url);
     stopAll();
-    await savePlaylist({ id: 'builtin', name: 'Mon abonnement', url, text, added: 0, bv: BUILTIN_V });
+    await savePlaylist({ id: 'builtin', name: 'Mon abonnement', url, text, added: 0, bv: BUILTIN_V, si: 0, subs: BUILTIN_MORE.length ? await subsUnlock(pass, url).catch(() => undefined) : undefined });
     if (!LS.get('pref.ost', '')) useBuiltinOst(pass).catch(() => {});
   if (!LS.get('pref.bs', '')) useBuiltinBs(pass).catch(() => {});
   if (!LS.get('pref.trakt', '')) useBuiltinTrakt(pass).catch(() => {});        // BetaSeries aussi        // sous-titres OpenSubtitles activés du même coup

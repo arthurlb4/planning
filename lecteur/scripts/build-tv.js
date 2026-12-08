@@ -131,15 +131,15 @@ function TV_JS() { return String.raw`
     new MutationObserver(arReq).observe(document.body, { childList: true, subtree: true });
     addEventListener('resize', arReq); arReq(); setInterval(arReq, 2000);
   }
-  // accueil montré une fois ses images chargées (vignettes, grande affiche) : écran de chargement en attendant, 12 s au plus
+  // écran de chargement jusqu'à la chaîne lancée avec le guide et ses images (logos) chargées, 12 s au plus
   var boot = document.createElement('div'); boot.id = 'tvBoot'; boot.textContent = 'Chargement…'; document.body.appendChild(boot);
   var bootT0 = Date.now(), bootEnd = function () { if (!boot.parentNode) return; boot.style.opacity = '0'; setTimeout(function () { boot.remove(); }, 400); };
   var bootChk = function () {
     if (!boot.parentNode) return;
-    var el = Date.now() - bootT0, tiles = document.querySelectorAll('.tvc');
-    if (el > 12000 || document.body.classList.contains('solo')) return bootEnd();
-    if (!tiles.length && el < 8000) return setTimeout(bootChk, 200);       // vignettes pas encore construites (guide des programmes)
-    var ims = document.querySelectorAll('main img'), wait = 0;
+    var el = Date.now() - bootT0;
+    if (el > 12000 || document.querySelector('.modal.open')) return bootEnd();          // (Paramètres : abonnement à déverrouiller)
+    if (!document.body.classList.contains('solo')) return setTimeout(bootChk, 200);   // chaîne pas encore lancée avec le guide
+    var ims = document.querySelectorAll('img'), wait = 0;
     for (var i = 0; i < ims.length; i++) { var r = ims[i].getBoundingClientRect(); if (r.top < innerHeight && r.bottom > 0 && r.width && !ims[i].complete) wait++; }
     if (wait) return setTimeout(bootChk, 200);
     setTimeout(bootEnd, 150);
