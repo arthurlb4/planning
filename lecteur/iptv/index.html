@@ -4162,7 +4162,7 @@ async function play(c, alts) {
   const t = ++token;
   S.alts = alts || [];                                  // autres qualités de la même chaîne, essayées si celle-ci ne passe pas
   if (!S.retry) S.tries = [];                           // journal des essais (montré si rien ne passe)
-  const B0 = document.body.classList, stay = S.heroKeep || (S.retry && B0.contains('homeview') && B0.contains('mini'));   // essai d'une autre version depuis le mini lecteur ou le cadre de l'accueil : on y reste
+  const B0 = document.body.classList, stay = S.heroKeep || (S.retry && B0.contains('homeview') && !B0.contains('vod'));   // essai d'une autre version depuis le mini lecteur ou le cadre de l'accueil : on y reste
   S.retry = false;
   if (!stay) setHomeView(false); document.body.classList.remove('drawer');   // lecture lancée dans le cadre de l'accueil : l'accueil reste
   { const ae = document.activeElement; if (ae && ae !== document.body && !ae.matches('input,textarea')) ae.blur(); }   // clavier pour le lecteur (F, espace, flèches)
@@ -4342,7 +4342,7 @@ function fail(c) {
       if (S.vodCut.n++ < 3) { incident(c, 'coupure à ' + fmtDur(pos) + ' → reprise (' + S.vodCut.n + '/3)'); toast('Coupure : reprise à ' + fmtDur(pos) + '…'); S.vodOk = ''; setTimeout(() => { if (S.current === c) play(c); }, 1500); return; }
     }
   }
-  if ((S.tries || []).some(x => /EXTM3U|manifestParsingError/i.test(x.why || '')) && !S.retry2 && boxForce(c.url, 'réponse illisible (page de la box ?)')) { S.retry2 = true; return play(c, S.alts); }
+  if ((S.tries || []).some(x => /EXTM3U|manifestParsingError/i.test(x.why || '')) && !S.retry2 && boxForce(c.url, 'réponse illisible (page de la box ?)')) { S.retry2 = true; S.retry = true; return play(c, S.alts); }
   S.retry2 = false;
   if (S.alts && S.alts.length && !vLock(c)) {                       // chaîne verrouillée : pas d'autre version
     const n = S.alts[0]; toast('Ne passe pas : essai en ' + (QLBL[chInfo(n).q] || 'autre qualité'));
@@ -4421,6 +4421,8 @@ function noCreds(t) {
 }
 function failMsg(txt, extra, note) {
   txt = noCreds(txt); S.errText = txt; incident(S.current, 'échec : ' + String(txt).split('\n')[0].slice(0, 120));
+  // lancée depuis l'accueil (cadre du haut, mini lecteur) : on y reste, avec un message ; le détail est dans le lecteur
+  { const B = document.body.classList; if (B.contains('homeview') && !B.contains('vod') && S.current && !S.current.vod) toast('« ' + niceName(S.current) + ' » ne passe pas pour l\'instant'); }
   setStatus('msg', '<b style="color:var(--text)">Lecture impossible</b>' + (note ? '<div class="hint" id="failNote" style="margin-top:8px;max-width:520px;line-height:1.5">' + note + '</div>' : ''),
     '<button class="btn" onclick="play(S.current)">Réessayer</button><button class="btn" onclick="copyErr()">Copier le code d\'erreur</button>' + (extra || ''));
 }
@@ -7557,7 +7559,7 @@ async function mpvFail(c, why) {
   if (liveResume(c, why)) return;
   S.engine = ''; document.body.classList.remove('mpv', 'mpvlive');
   // serveur qui répond par une page de la box : relais de l'appli, même version, avant d'essayer les autres
-  { const t0 = token; if (await boxPage(c.url) && boxForce(c.url, why)) { if (t0 === token) play(c, S.alts); return; } if (t0 !== token) return; }
+  { const t0 = token; if (await boxPage(c.url) && boxForce(c.url, why)) { if (t0 === token) { S.retry = true; play(c, S.alts); } return; } if (t0 !== token) return; }
   let C = S.mpvChain; if (!C || Date.now() - C.at > 300e3 || !C.urls.has(c.url)) C = S.mpvChain = { first: c, all: [c].concat(S.alts || []), urls: new Set([c.url]), retried: false };
   C.at = Date.now();
   const nx = vLock(c) ? null : (S.alts || []).find(x => !C.urls.has(x.url));   // verrouillée : on reste sur cette version
@@ -7578,7 +7580,7 @@ async function playMpv(c, t) {
   await dnsCheck(c.url); if (t !== token) return;
   const r = await M.play({ wait: c.vod ? 4 : liveWait(c), url: pxUrl(c.url), title: c.vod ? c.name : niceName(c), live: !c.vod, replay: !!c.replayOf, iptv: !c.vod || !!c.replayOf || /\/(movie|series)\//.test(c.url), start, vol: video.muted ? 0 : video.volume, alang: LS.get('pref.audio', 'fr'), slang: LS.get('pref.sub', 'off'), rect: mpvRect(), under: NAT, subArgs: NAT ? mpvSubArgs() : [] }).catch(e => ({ error: e.message }));
   if (t !== token) return;
-  if (!r || r.error) { incident(c, 'mpv ne démarre pas : ' + ((r && r.error) || '?') + ' → lecteur de la page', 'mpv'); document.body.classList.remove('mpv', 'nat'); S.engine = ''; S.noMpv = c.url; S.noMpvAt = Date.now(); toast('Lecteur intégré indisponible (' + ((r && r.error) || '?') + ') : ancien lecteur'); return play(c); }
+  if (!r || r.error) { incident(c, 'mpv ne démarre pas : ' + ((r && r.error) || '?') + ' → lecteur de la page', 'mpv'); document.body.classList.remove('mpv', 'nat'); S.engine = ''; S.noMpv = c.url; S.noMpvAt = Date.now(); toast('Lecteur intégré indisponible (' + ((r && r.error) || '?') + ') : ancien lecteur'); S.retry = true; return play(c); }
   if (hwMode() !== 'auto-safe') mpvC(['set_property', 'hwdec', hwMode()]);
   /* torrent pas fini de télécharger : mpv lit loin devant (le téléchargement suit l'endroit lu) et, quand il rattrape le
      téléchargement, attend 10 s de réserve avant de repartir (au lieu de micro-coupures à la seconde) */
@@ -7655,7 +7657,7 @@ if (window.desktop && window.desktop.mpv) {
       }
       if (st.eof && c.next && c.it) { nextEpGo(); return; }                        // épisode suivant
       if (!c.vod && st.eof && liveResume(c, 'flux terminé par le serveur')) return;
-      if (!c.vod && st.eof) { incident(c, 'flux terminé par le serveur → reconnexion', 'mpv'); toast('Flux coupé : reconnexion…'); play(c, S.alts); return; }   // chaîne : on la relance
+      if (!c.vod && st.eof) { incident(c, 'flux terminé par le serveur → reconnexion', 'mpv'); toast('Flux coupé : reconnexion…'); S.retry = true; play(c, S.alts); return; }   // chaîne : on la relance
       // chaîne : mpv fermé de lui-même (flux refusé, option inconnue…) → lecteur de la page, jamais la page Films & séries
       if (!c.vod && st.exit) { mpvFail(c, 'mpv s\'est arrêté' + (S.mpvSt.pos > 0 ? ' en pleine lecture' : ' avant la première image')); return; }
       // film qui ne démarre pas du tout avec mpv : lecteur de la page en relais (plutôt que retour à la fiche sans rien)
@@ -8602,7 +8604,7 @@ setInterval(() => {
 }, 60000);
 function cutSwitch(c, stuck) {
   if (S.engine === 'mpv' && liveResume(c, stuck ? 'image figée' : 'coupures')) return;
-  if (vLock(c)) { CUT.cuts = []; CUT.wait = 0; incident(c, (stuck ? 'bloquée' : '4 coupures en 2 min') + ' → chaîne verrouillée : on reste sur cette version'); if (stuck) { toast('Flux bloqué : reconnexion (chaîne verrouillée)'); play(c, []); } CUT.okAt = Date.now(); return; }
+  if (vLock(c)) { CUT.cuts = []; CUT.wait = 0; incident(c, (stuck ? 'bloquée' : '4 coupures en 2 min') + ' → chaîne verrouillée : on reste sur cette version'); if (stuck) { toast('Flux bloqué : reconnexion (chaîne verrouillée)'); S.retry = true; play(c, []); } CUT.okAt = Date.now(); return; }
   const key = chInfo(c).canon + '|' + (chInfo(c).fr ? 'fr' : '');
   if (CUT.triedKey !== key) { CUT.triedKey = key; CUT.tried = new Set(); }
   CUT.tried.add(c.url);
@@ -8610,10 +8612,10 @@ function cutSwitch(c, stuck) {
   const next = variantsOf(c).find(x => x !== c && !CUT.tried.has(x.url) && !chInfo(x).ko);
   CUT.cuts = []; CUT.wait = 0;
   incident(c, (stuck ? 'bloquée plus de 10 s' : '4 coupures en 2 min') + (next ? ' → autre version : ' + qLabel(next) + ' · ' + (next.group || '') : ' → aucune autre version'));
-  if (!next) { if (stuck) { toast('Flux bloqué, aucune autre version : reconnexion…'); play(c, []); } CUT.okAt = Date.now(); return; }
+  if (!next) { if (stuck) { toast('Flux bloqué, aucune autre version : reconnexion…'); S.retry = true; play(c, []); } CUT.okAt = Date.now(); return; }
   CUT.okAt = 0;
   toast('Coupure : passage en ' + qLabel(next) + (next.group ? ' (' + next.group + ')' : ''));
-  play(next, variantsOf(next).filter(x => x !== next && !CUT.tried.has(x.url)));
+  S.retry = true; play(next, variantsOf(next).filter(x => x !== next && !CUT.tried.has(x.url)));
 }
 // une chaîne choisie par vous (et non par le changement automatique) repart avec toutes ses versions
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-hs],[data-hp],[data-hf],[data-play],[data-qv],[data-xch],[data-xev],[data-ev],.row')) CUT.triedKey = ''; }, true);
