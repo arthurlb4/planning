@@ -856,6 +856,25 @@ async function handle(request, env, ctx) {
       await env.PLANNING_DB.put('global:vacations', JSON.stringify(vacs));
       return resp({ ok: true });
     }
+    // Plusieurs vacations et grilles écrites en une fois : des écritures enchaînées sur la même clé KV se perdent
+    if (path === '/admin/bulk') {
+      if (!await verifyAdmin(request, env)) return resp({ error: 'Non autorise' }, 401);
+      var KEEP = ['label','deb','fin','dur','panier','mixte','primes','type','cycleIds','days','pools','from','to','cat','merged'];
+      var bv = body.vacations || {}, bc = body.cycles || {};
+      if (Object.keys(bv).length) {
+        var vacs = await env.PLANNING_DB.get('global:vacations', { type: 'json' }) || {};
+        Object.keys(bv).forEach(function(n){ var v = bv[n]; if (!n || !v || typeof v !== 'object') return; var o = {};
+          KEEP.forEach(function(k){ if (v[k] !== undefined && v[k] !== null && v[k] !== '') o[k] = v[k]; });
+          o.cycleIds = Array.isArray(o.cycleIds) ? o.cycleIds : []; vacs[n] = o; });
+        await env.PLANNING_DB.put('global:vacations', JSON.stringify(vacs));
+      }
+      if (Object.keys(bc).length) {
+        var cycles = await env.PLANNING_DB.get('global:cycles', { type: 'json' }) || [];
+        cycles.forEach(function(c){ if (Array.isArray(bc[c.id])) c.weeks = bc[c.id]; });
+        await env.PLANNING_DB.put('global:cycles', JSON.stringify(cycles));
+      }
+      return resp({ ok: true });
+    }
     if (path === '/admin/vacation/addcycle') {
       if (!await verifyAdmin(request, env)) return resp({ error: 'Non autorise' }, 401);
       var vacs = await env.PLANNING_DB.get('global:vacations', { type: 'json' }) || {};
