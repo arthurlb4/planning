@@ -1284,11 +1284,13 @@ function _payPageHtml(ym){
   // En-tête et total brut comme l'ancien onglet Paie ; la colonne bulletin s'ajoute à gauche
   var h='<div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 0 2px"><span style="flex:1"></span>'+(c?'<span class="pp-n">bulletin</span>':'')+'<span class="pp-v">app</span></div>'
     +'<div class="hd-card out"><div class="pp-r" style="padding:3px 0;margin-bottom:2px"><span style="flex:1;color:var(--text3)">total brut</span>'+(c?bul(c.status!=='ecart'||Math.abs(c.diff)<=0.05,b.brut,c.allIgn||null):'')+'<b style="font-size:15px;color:var(--gold-pay)">'+fe(P.total)+'</b></div>';
+  // Écart ligne par ligne (bulletin − app), sans les écarts ignorés : même calcul que la tuile « Écart paie »
+  var _EI=c?(c.items||[]).filter(function(i){return !i.ign&&Math.abs(i.d)>0.005;}):[],_EB=Math.round(_EI.reduce(function(t,i){return t+i.d;},0)*100)/100;
   if(c){var lt=c.later.map(function(f){return '<a onclick="_swipeGo('+(f>ym?1:-1)+',function(){openBulletinModal('+f+')})" style="color:inherit;text-decoration:underline;cursor:pointer">'+MC[f%12]+'</a>';}).join(', '),A=Math.abs(c.adj),msg;
     if(c.status==='ok')msg='✓ Conforme au calcul';
     else if(c.status==='later')msg='✓ Conforme, avec un rattrapage payé en '+lt;
     else if(c.status==='late')msg='✓ Conforme, avec des rattrapages d’anciens mois';
-    else if(A>0.1){var _T=Math.round((c.adj+(c.lateSum||0))*100)/100,_AT=Math.abs(_T);msg='⚠ '+(_T<0?'Il manque '+fmtEuro(_AT)+' sur le bulletin':'Le bulletin paie '+fmtEuro(_AT)+' de plus')+(c.paidLater?', après le rattrapage de '+lt:'');}
+    else if(Math.abs(_EB)>0.05){var _T=_EB;msg='⚠ Écart à vérifier : '+(_T<0?'−':'+')+fmtEuro(Math.abs(_T))+(c.paidLater?', après le rattrapage de '+lt:'');}
     else msg='⚠ Le total correspond, mais des lignes diffèrent';
     var ig=c.status==='ecart'&&_bulIgn(ym,c),nI=c.nIgn||0;
     var _iT=_bulIgnTxt(c);
@@ -1299,15 +1301,12 @@ function _payPageHtml(ym){
       +(c.status==='ecart'&&c.items.length?'<a style="font-weight:400;color:var(--blue);cursor:pointer;margin-left:auto;min-width:66px;text-align:right;flex-shrink:0;white-space:nowrap" onclick="event.stopPropagation();_openBulIgnMenu(this,'+ym+')">Ignorer…</a>':'')+'</div>'
     // Écarts ignorés en partie : combien et leur montant, sur une ligne à part
     // lignes que l'app ne calcule pas (indemnité, rattrapages…) : comprises dans le total ci-dessus, séparées ici
-    +(c.status==='ecart'&&!ig&&A>0.1&&Math.abs(c.lateSum||0)>0.1?'<div style="font-size:11px;color:var(--text3);margin:-2px 0 4px">dont '+fmtEuro(Math.abs(c.lateSum))+' de lignes que l’app ne calcule pas (plus bas) · écart à vérifier : '+(c.adj>0?'+':'−')+fmtEuro(A)+'</div>':'')
-    // remboursements hors brut (frais, mobilité) : versés en plus, mais pas comptés dans la comparaison du brut
-    +(b&&b.hb&&b.hb.length?(function(){var t=b.hb.reduce(function(x,y){return x+y.mt;},0);return Math.abs(t)>0.1?'<div style="font-size:11px;color:var(--text3);margin:-2px 0 4px">en plus, hors brut : '+fmtEuro(t)+' de remboursements (plus bas), non comptés ici</div>':'';})():'')
+    +(c.status==='ecart'&&!ig?_bulEcartHtml(c,b,_EI):'')
     // Montant des écarts ignorés dans la colonne bulletin (ligne à part si d'autres écarts restent)
     +(nI&&!ig&&!/écarts ignorés/.test(msg)?'<div class="pp-r" style="color:var(--text3)"><span class="pp-l">'+nI+' écart'+(nI>1?'s':'')+' ignoré'+(nI>1?'s':'')+'</span><span class="pp-n">'+_iT.replace(/\s*€/,'')+'</span><b></b></div>':'')
     // Ce que les lignes n'expliquent pas : visible ici aussi (pas seulement dans « Ignorer… »), avec où chercher
     +(function(){var R=c.status==='ecart'&&!ig&&c.items.filter(function(i){return i.id==='reste'&&!i.ign;})[0];if(!R)return '';
-      return '<div class="pp-r" style="color:var(--amber)"><span class="pp-l">Écart non expliqué (ligne non lue ?)</span><span class="pp-n">'+(R.d>0?'+':'−')+fmtEuro(Math.abs(R.d)).replace(/\s*€/,'')+'</span><b></b></div>'
-        +'<div style="font-size:11px;color:var(--text3);line-height:1.4;margin:-2px 0 4px">Écart du total brut qu’aucune ligne n’explique : une ligne du bulletin que l’app ne reconnaît pas, ou un montant mal lu. À comparer avec votre bulletin.</div>';})()
+      return '<div style="font-size:11px;color:var(--text3);line-height:1.4;margin:-2px 0 4px">Écart du total brut qu’aucune ligne n’explique : une ligne du bulletin que l’app ne reconnaît pas, ou un montant mal lu. À comparer avec votre bulletin.</div>';})()
     // Écart sur fériés, dimanches, RH ou HS dû au réglage de l'app → Vérification (le mail au gestionnaire est dans Suivi)
     if(c.status==='ecart'&&!ig){var _D=null;try{_D=_bulPayDiffs();}catch(e){}
       var _lk='color:var(--blue);cursor:pointer;margin-left:auto;padding-left:8px;white-space:nowrap',_W=ym-1;
@@ -1425,6 +1424,29 @@ function _bilanCount(y,toMonth,toDay){
   return c;
 }
 // Écart des bulletins, tous mois confondus (tuile Suivi et Vérification)
+// Détail de l'écart d'un bulletin : ce qui n'a pas été perçu, le trop perçu (ligne par ligne, avec les quantités), puis ce qui est hors écart
+var _ECL={antenne:'P. antenne',matin:'P. matin',reel:'P. réal',coord:'P. coord',nuit:'Nuit',hsLow:'HS ≤8h',hsHigh:'HS >8h',fer:'Fériés',dim:'Dimanche',rh:'Repos hebdo',panier:'Paniers',absResto:'Abs. restauration',cp:'Congés payés',autre:'Autre'};
+function _bulEcartHtml(c,b,IT){
+  var fe=function(x){return fmtEuro(Math.abs(x)).replace(/\s*€/,'');};
+  var lbl=function(i){
+    if(i.id==='reste')return 'Non expliqué';
+    if(i.row){var r=i.row,n=_ECL[r.k]||i.lbl,bq=(r.bq||0)+(r.rq||0),aq=r.aq||0,hr=/^(nuit|hsLow|hsHigh|fer|dim|rh)$/.test(r.k);
+      return n+(bq!==aq?' <span style="color:var(--text3)">· '+(hr?fmtMin(bq):bq)+' sur le bulletin, '+(hr?fmtMin(aq):aq)+' dans l’app</span>':'');}
+    if(i.fx&&i.lbl==='Absence non rémunérée')return Math.abs(i.fx.bm)<0.01?'Absence non retenue':Math.abs(i.fx.am)<0.01?'Absence retenue en plus':'Absence non rémunérée';
+    return _h(i.lbl);};
+  var grp=function(t,L,col){if(!L.length)return '';var s=L.reduce(function(x,i){return x+i.d;},0);
+    return '<div class="pp-r" style="padding:2px 0"><span class="pp-l" style="font-weight:600">'+t+'</span><span class="pp-n" style="color:'+col+';font-weight:600">'+(s<0?'−':'+')+fe(s)+'</span><b></b></div>'
+      +L.map(function(i){return '<div class="pp-r" style="padding:1px 0 1px 10px;font-size:12px"><span class="pp-l">'+lbl(i)+'</span><span class="pp-n" style="color:'+col+'">'+(i.d<0?'−':'+')+fe(i.d)+'</span><b></b></div>';}).join('');};
+  var N=IT.filter(function(i){return i.d<0;}),P=IT.filter(function(i){return i.d>0;});
+  var h=grp('Non perçu',N,'var(--red)')+grp('Trop perçu',P,'var(--green)');
+  if(N.length&&P.length){var s=IT.reduce(function(x,i){return x+i.d;},0);h+='<div class="pp-r" style="padding:2px 0;border-top:0.5px solid var(--border2);margin-top:2px"><span class="pp-l" style="font-weight:600">Solde</span><span class="pp-n" style="font-weight:600;color:'+(s<0?'var(--red)':'var(--green)')+'">'+(s<0?'−':'+')+fe(s)+'</span><b></b></div>';}
+  // hors écart : lignes que l'app ne calcule pas (comprises dans le brut) et remboursements hors brut
+  var x=[],ls=c.lateSum||0,hb=b&&b.hb?b.hb.reduce(function(t,y){return t+y.mt;},0):0;
+  if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de lignes que l’app ne calcule pas, dans le brut');
+  if(Math.abs(hb)>0.1)x.push(fmtEuro(hb)+' de remboursements, versés hors brut');
+  if(x.length){var tb=Math.round((c.adj+ls)*100)/100;h+='<div style="font-size:11px;color:var(--text3);line-height:1.45;margin:4px 0 4px">Hors écart (plus bas) : '+x.join(' · ')+'.'+(Math.abs(ls)>0.1&&Math.abs(tb)>0.1?' Total brut du bulletin : '+(tb<0?'−':'+')+fmtEuro(Math.abs(tb))+' par rapport à l’app.':'')+'</div>';}
+  return h?'<div style="margin:2px 0 6px">'+h+'</div>':'';
+}
 function _bulEcart(){
   var nB=0,nBad=0,nPb=0,nOld=0,nIg=0,neg=0,pos=0,last=null;Object.keys(S.bulletins||{}).forEach(function(k){var ym=+k,c;nB++;if(last==null||ym>last)last=ym;
     try{c=_bulCompare(S.bulletins[k]);}catch(e){return;}if(c.status!=='ecart')return;if(_bulIgn(ym,c)){nIg++;return;}
