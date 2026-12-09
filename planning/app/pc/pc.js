@@ -6,7 +6,13 @@ window.addEventListener('resize',function(){if(innerWidth<=720)location.replace(
 
 // fondu glissé sur place (le contenu change d'un coup, sans second calendrier à côté)
 function _pcFade(el,d){if(el&&el.animate)el.animate([{opacity:.25,transform:d?'translateX('+(d*22)+'px)':'scale(.985)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.25,.8,.25,1)'});}
-function _pcMonth(y,m,d){curY=y;curM=m;window._titleDir=d||0;_calNavDir=d||0;render();_pcFade(document.querySelector('#month-view .cal-wrap'),d);}
+function _pcMonth(y,m,d){curY=y;curM=m;window._titleDir=d||0;_calNavDir=d||0;render();_pcFade(document.querySelector('#month-view .cal-wrap'),d);_pcPanelMonth();}
+// Rendus, Congés, Contrôle ouverts dans le panneau : ils suivent le mois du calendrier
+function _pcPanelMonth(){if(window._pcSyncing||!document.querySelector('#modal-root #rcc-wrap'))return;window._rgYM=null;var b=document.getElementById('pc-body'),y=b?b.scrollTop:0;
+  window._pcSyncing=1;try{openMergedRenduCgModal(6,window._rcgShown!=null?window._rcgShown:0);}finally{window._pcSyncing=0;}if(b)b.scrollTop=y;}
+// … et leurs flèches de mois font suivre le calendrier
+(function(){var f=window._rgStep;if(typeof f!=='function')return;window._rgStep=function(d){f(d);var ym=window._rgYM;if(ym==null||ym===curY*12+curM)return;
+  var dir=ym>curY*12+curM?1:-1;window._pcSyncing=1;try{curY=Math.floor(ym/12);curM=ym%12;window._titleDir=dir;_calNavDir=dir;render();_pcFade(document.querySelector('#month-view .cal-wrap'),dir);}finally{window._pcSyncing=0;}};})();
 
 function navDir(d){
   if(annualOpen){curY+=d;renderAnnual();window._titleDir=d;_setTitle(document.getElementById('mtit'),String(curY));_pcFade(document.getElementById('ann-grid'),d);return;}
