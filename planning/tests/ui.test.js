@@ -304,7 +304,7 @@ function mockApi(route) {
         document.querySelector('.cal-wrap').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await w(150); out.set += '|' + !!document.querySelector('#modal-root .overlay');
         const k = [...document.querySelectorAll('#cal .dci[data-key]')][12].dataset.key; document.querySelector('#cal .dci[data-key="' + k + '"]').click(); await w(150);
         const ov = document.querySelector('#modal-root .overlay'), r2 = ov && ov.getBoundingClientRect();
-        out.day = !!(ov && ov.querySelector('.sheet.daymod') && r2.left >= pan.left - 2 && getComputedStyle(ov).position === 'static');
+        out.day = !!(ov && ov.querySelector('.sheet.daymod') && r2.left >= pan.left - 2 && r2.top < pan.top + 120 && getComputedStyle(ov).position === 'static' && !document.getElementById('side-v2').offsetHeight);
         out.cal = document.querySelectorAll('#cal .dci[data-key]').length;
         const t0 = document.getElementById('mtit').textContent; navDir(1); await w(50); out.month = [t0 !== document.getElementById('mtit').textContent, document.querySelectorAll('#month-view .cal-wrap').length];
         return out; });
