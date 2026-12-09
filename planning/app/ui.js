@@ -2282,7 +2282,7 @@ function _poseExcHtml(date){var excH='';{var _y=date.getFullYear(),_sel='width:1
     window._excYear=_y;}return excH;}
 // Page du jour : Modifier, ou poser des congés, des rendus, une absence sur un mini calendrier
 // Poser : ouvre le mode pose sur le mois de ce jour (congé, rendu, absence s'y choisissent)
-function _dayTab(t){if(t==='mod')return;var k=pendingKey;closeModal();_pmStart(k,t==='ab'?'absent':null);}
+function _dayTab(t){if(t==='mod')return;var k=pendingKey;closeModal();_pmStart(k,t==='ab'?'absent':null);var P=window._PM;if(P&&k&&_pmOk(k,P.type)){P.sel[k]=P.type;P.last=k;_pmPaint();}} // depuis la fiche : ce jour choisi d'emblée
 // jour qu'on peut poser : travaillé, pas déjà en congé, rendu ou absence
 function _psOk(k){var d=new Date(k+'T12:00:00'),g=getVac(d),c=(S.conges||{})[k];return !!(g.vac&&g.vac!=='RH'&&!g.absent&&!c);}
 // Ce que coûte la sélection : congés au décompte réel (semaine complète = 5 j…), rendus en heures, absences en jours
@@ -2318,7 +2318,7 @@ function _pmEnd(){window._PM=null;_pmPaint(true);if(window.pcSync)setTimeout(pcS
   setTimeout(function(){if(window._PM)return;B.classList.remove('pm-on','pm-leave');B.classList.add('pm-back');setTimeout(function(){B.classList.remove('pm-back');},400);},500);}
 // jour sélectionnable : à poser (travaillé, libre) ou, pour Retirer, déjà posé
 function _pmOk(k,t){return t==='del'?!!(S.conges||{})[k]:_psOk(k);}
-function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('pm-bar');if(!b){b=document.createElement('div');b.id='pm-bar';document.body.appendChild(b);}
+function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('pm-bar');if(!b){b=document.createElement('div');b.id='pm-bar';var pc=document.body.classList.contains('pc')&&document.getElementById('pc-body');if(pc)pc.insertBefore(b,pc.firstChild);else document.body.appendChild(b);} // PC : dans le panneau de droite
   if(!document.getElementById('pm-cap')){var c=document.createElement('div');c.id='pm-cap';c.innerHTML='<span class="pm-dot"></span>Mode pose<button type="button" onclick="_pmEnd()">Quitter</button>';document.body.appendChild(c);}
   b.innerHTML='<div class="pm-mo"><button type="button" onclick="_pmMonth(-1)" aria-label="Mois précédent">‹</button><b id="pm-mt">'+MC[curM]+' '+curY+'</b><button type="button" onclick="_pmMonth(1)" aria-label="Mois suivant">›</button></div>'
     +'<div class="cv-seg" id="pm-type">'+[['cg','Congé'],['rend','Rendu'],['absent','Absence'],['del','Retirer']].map(function(x){return '<button type="button" data-v="'+x[0]+'"'+(P.type===x[0]?' class="on"':'')+' onclick="_pmType(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'
@@ -8019,6 +8019,7 @@ async function gcalDisconnect(){
   function typing(e){var t=e.target;return t&&(t.isContentEditable||/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName));}
   document.addEventListener('keydown',function(e){
     if(e.metaKey||e.ctrlKey||e.altKey||typing(e))return;
+    if(e.key==='Escape'&&window._PM){_pmEnd();e.preventDefault();return;}
     if(e.key==='Escape'){if(document.getElementById('lp-menu')){_closeDayMenu();e.preventDefault();}else if(document.querySelector('#modal-root .overlay')){closeModal();e.preventDefault();}return;}
     if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!busy()){e.preventDefault();navDir(e.key==='ArrowLeft'?-1:1);}
   });
