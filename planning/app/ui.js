@@ -2286,11 +2286,12 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
   if(!S.conges)S.conges={};
   // pose simulée le temps du calcul (décompte réel, soldes au moment des jours posés), puis défaite
   var keep={};K.forEach(function(k){keep[k]=S.conges[k];});
-  var ys={};cg.forEach(function(k){ys[k.slice(0,4)]=1;});var b={};Object.keys(ys).forEach(function(y){b[y]=computeCongesRest(+y);});
+  var ys={};cg.forEach(function(k){ys[k.slice(0,4)]=1;});var b={},bu={},bd={};Object.keys(ys).forEach(function(y){b[y]=computeCongesRest(+y);bu[y]=calcCongesUsedForYear(+y);bd[y]=getCongesDroits(+y);});
   var def=rd.length?canPlaceRendu(rd):0;
   try{cg.forEach(function(k){S.conges[k]='cg';});rd.forEach(function(k){S.conges[k]='rend';});dl.forEach(function(k){delete S.conges[k];});
-    if(cg.length){var n=0,rest=[];Object.keys(ys).forEach(function(y){var a=computeCongesRest(+y);n+=b[y]-a;rest.push(a+' j'+(Object.keys(ys).length>1?' en '+y:''));});
-      out.push('<b style="color:var(--green)">Congés '+n+' j</b> <span style="color:var(--text3)">· reste '+rest.join(', ')+'</span>');}
+    // jours décomptés (semaine complète = 5 j…) et, à part, ceux qu'ils font gagner (fractionnement)
+    if(cg.length){var n=0,g=0,rest=[];Object.keys(ys).forEach(function(y){var a=computeCongesRest(+y);n+=calcCongesUsedForYear(+y)-bu[y];g+=getCongesDroits(+y)-bd[y];rest.push(a+' j'+(Object.keys(ys).length>1?' en '+y:''));});
+      out.push('<b style="color:var(--green)">Congés '+n+' j</b>'+(g>0?' <span style="color:var(--green)">· +'+g+' j de fractionnement</span>':'')+' <span style="color:var(--text3)">· reste '+rest.join(', ')+'</span>');}
     if(rd.length){var last=rd[rd.length-1],dl2=new Date(last+'T12:00:00'),dispo=calcDispoAtDate(dl2);
       out.push('<b style="color:var(--rend-text)">Rendus '+fmtMin(rd.reduce(function(t,k){return t+getDur(new Date(k+'T12:00:00'));},0))+'</b> <span style="color:'+(def>0?'var(--red)':'var(--text3)')+'">· '+(def>0?'manque '+fmtMin(def):'reste '+fmtMin(Math.max(0,dispo))+' au '+dl2.getDate()+' '+MCs[dl2.getMonth()])+'</span>');}
   }finally{K.forEach(function(k){if(keep[k]===undefined)delete S.conges[k];else S.conges[k]=keep[k];});}
@@ -8009,6 +8010,8 @@ async function gcalDisconnect(){
 // ── PC : clavier (← → changent de mois, Échap ferme), pavé tactile (glissé à deux doigts) et souris (glisser le calendrier) ──
 (function(){
   function busy(){return !!(document.querySelector('#modal-root .overlay')||document.getElementById('lp-menu')||document.getElementById('setup'));}
+  // mode pose : glisser à la souris choisit des jours, il ne change pas de mois (pavé tactile non plus) ; les flèches restent
+  function posing(){return !!window._PM;}
   function typing(e){var t=e.target;return t&&(t.isContentEditable||/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName));}
   document.addEventListener('keydown',function(e){
     if(e.metaKey||e.ctrlKey||e.altKey||typing(e))return;
@@ -8018,7 +8021,7 @@ async function gcalDisconnect(){
   // Glissé horizontal à deux doigts : un mois par geste (le geste se termine quand les événements s'arrêtent)
   var acc=0,fired=false,wT=0;
   document.addEventListener('wheel',function(e){
-    if(busy()||Math.abs(e.deltaX)<=Math.abs(e.deltaY))return;
+    if(busy()||posing()||Math.abs(e.deltaX)<=Math.abs(e.deltaY))return;
     var cal=document.getElementById('month-view'),ann=document.getElementById('ann-wrap');
     if(!((cal&&cal.contains(e.target))||(ann&&ann.contains(e.target))))return;
     e.preventDefault();clearTimeout(wT);wT=setTimeout(function(){acc=0;fired=false;},180);
@@ -8027,7 +8030,7 @@ async function gcalDisconnect(){
   // Souris : glisser le calendrier vers la gauche ou la droite (le clic qui termine le glissé n'ouvre pas le jour)
   var x0=null,y0=0,moved=false,eat=false;
   document.addEventListener('pointerdown',function(e){
-    if(e.pointerType!=='mouse'||e.button!==0||busy())return;
+    if(e.pointerType!=='mouse'||e.button!==0||busy()||posing())return;
     var cal=document.getElementById('month-view'),ann=document.getElementById('ann-wrap');
     if(!((cal&&cal.contains(e.target))||(ann&&ann.contains(e.target))))return;
     x0=e.clientX;y0=e.clientY;moved=false;
