@@ -247,7 +247,7 @@ select{padding:7px 30px 7px 12px;background:var(--btn) url("data:image/svg+xml,%
           <div class="field"><label>Début</label><input type="time" id="vf-deb" step="900" oninput="onVfTimeChange()" onchange="onVfTimeChange()"></div>
           <div class="field"><label>Fin</label><input type="time" id="vf-fin" step="900" oninput="onVfTimeChange()" onchange="onVfTimeChange()"></div>
           <div class="field"><label>Durée</label><input type="text" id="vf-dur" placeholder="7h30" oninput="onVfDurChange()"></div>
-          <div class="field"><label>Pause</label><input type="text" id="vf-pause" placeholder="0h00" oninput="onVfPauseChange()"></div>
+          <div class="field"><label title="Moins de 45 min : comptée comme temps de travail">Pause</label><input type="text" id="vf-pause" placeholder="0h00" oninput="onVfPauseChange()"></div>
         </div>
       </div>
 
@@ -620,6 +620,17 @@ function _vacRow(name, v, extra) {
     + `<div class="vt">${v.deb || '—'} → ${v.fin || '—'} · ${fmtVacDur(v.dur || 0)}${pause}</div><div>${_vacBadges(v)}${inc}</div></div>${extra || ''}</div>`;
 }
 function renderVacList() {
+  _renderVacList0();
+  const el = document.getElementById('vac-list'), bad = _shortPauseVacs();
+  if (el && bad.length) el.insertAdjacentHTML('afterbegin', `<div class="alert alert-orange" style="font-size:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">Pause de moins de 45 min retirée de la durée (elle compte comme travail) : ${bad.map(x => `<b>${_esc(x.n)}</b> ${fmtVacDur(x.d)} → ${fmtVacDur(x.s)}`).join(', ')}<button class="btn" style="margin-left:auto" onclick="fixShortPauses()">Corriger</button></div>`);
+}
+function _shortPauseVacs() { return Object.keys(_allVacs).filter(n => n !== 'RH').map(n => { const v = _allVacs[n], s = v && v.deb && v.fin ? calcDur(fmtTimeToHHMM(v.deb), fmtTimeToHHMM(v.fin)) : 0; return { n, d: v && v.dur || 0, s }; }).filter(x => x.s && x.d && x.d < x.s && x.s - x.d < 45); }
+async function fixShortPauses() {
+  const bad = _shortPauseVacs(); if (!bad.length || !confirm(`Compter la pause comme travail pour ${bad.length} vacation${bad.length > 1 ? 's' : ''} ?\n\n` + bad.map(x => `${x.n} : ${fmtVacDur(x.d)} → ${fmtVacDur(x.s)}`).join('\n'))) return;
+  for (const x of bad) { const vacation = Object.assign({ name: x.n }, _allVacs[x.n], { dur: x.s }); try { await fetch(API + '/admin/vacation/save', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ vacation }) }); } catch (e) {} }
+  loadVacations();
+}
+function _renderVacList0() {
   const el = document.getElementById('vac-list');
   const byDeb = (a, b) => (_toMinAdmin((_allVacs[a] || {}).deb) || 9999) - (_toMinAdmin((_allVacs[b] || {}).deb) || 9999);
   const H = t => `<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);margin:14px 0 4px">${t}</div>`;
@@ -707,6 +718,8 @@ function fmtHHMMToH(t) {
   if (!t) return '';
   return t.replace(':', 'h');
 }
+// Repas de moins de 45 min : compté comme temps de travail (accord, horaires variables et cycliques) ; il n'est retiré de la durée qu'à partir de 45 min
+function _pauseDec(p) { return p >= 45 ? p : 0; }
 function calcDur(deb, fin) {
   if (!deb || !fin) return 0;
   const [dh,dm] = deb.split(':').map(Number);
@@ -767,14 +780,14 @@ function onVfDurChange() {
 function onVfPauseChange() {
   const total = _vfTotal(); if (total === null) return;
   const pause = parseVacDur(document.getElementById('vf-pause').value);
-  if (pause !== null) document.getElementById('vf-dur').value = fmtVacDur(Math.max(0, total - pause));
+  if (pause !== null) document.getElementById('vf-dur').value = fmtVacDur(Math.max(0, total - _pauseDec(pause)));
   _updatePanierFromForm();
 }
 function onVfTimeChange() {
   // Horaires changés : la pause reste, la durée suit (pause vide = sans pause)
   const total = _vfTotal(); if (total === null) return;
   const pause = parseVacDur(document.getElementById('vf-pause').value) || 0;
-  document.getElementById('vf-dur').value = fmtVacDur(Math.max(0, total - pause));
+  document.getElementById('vf-dur').value = fmtVacDur(Math.max(0, total - _pauseDec(pause)));
   if (!document.getElementById('vf-pause').value) document.getElementById('vf-pause').value = '0h00';
   _updatePanierFromForm();
 }
@@ -869,7 +882,9 @@ async function saveVac() {
   const errEl = document.getElementById('vf-err');
   if (!name || !deb || !fin) { errEl.textContent = 'Nom, début et fin requis.'; return; }
   const parsedDur = durInput ? parseVacDur(durInput) : null;
-  const dur = parsedDur !== null ? parsedDur : calcDur(deb, fin);
+  const _span = calcDur(deb, fin);
+  let dur = parsedDur !== null ? parsedDur : _span;
+  if (_span && dur < _span && _span - dur < 45) dur = _span; // pause de moins de 45 min : comptée comme travail
   if (!dur) { errEl.textContent = 'Durée invalide.'; return; }
   const vacation = { name, ...(label ? {label} : {}), cat, deb: fmtHHMMToH(deb), fin: fmtHHMMToH(fin), dur, panier, mixte: mixte || false, primes, type, ...(days.length ? {days} : {}) };
 
@@ -2028,7 +2043,7 @@ function _parsePDFVacations(allItems, rows, dayColX, colSpacing, stopY = Infinit
           const val = bot[0].h * 60 + bot[0].min;
           const base = (finItem.h*60 + finItem.min) - (debItem.h*60 + debItem.min);
           const baseAdj = base < 0 ? base + 1440 : base;
-          dur = val < baseAdj / 2 ? baseAdj - val : val;
+          dur = val < baseAdj / 2 ? baseAdj - _pauseDec(val) : val;
         }
       } else {
         dur = (finItem.h*60 + finItem.min) - (debItem.h*60 + debItem.min);
