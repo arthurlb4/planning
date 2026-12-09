@@ -30,6 +30,7 @@ function _unlockBodyScroll(){document.body.classList.remove('modal-open');}
 // onglets du panneau : Soldes (colonne de l'accueil), Poser (mode pose sur le calendrier), Contrôle, Rendus, Congés
 function pcTab(p){
   if(p==='pose'){if(window._PM)_pmEnd();else{if(document.querySelector('#modal-root .overlay'))pcTab('home');_pmStart(null);}pcSync();return;}
+  if(window._PM)_pmEnd(); // un autre onglet ferme le mode pose
   if(p==='home'){if(document.querySelector('#modal-root .overlay')){window._modalBack=null;closeModal();if(document.querySelector('#modal-root .overlay')){document.getElementById('modal-root').innerHTML='';_unlockBodyScroll();}}}
   else if(p==='suivi')openMergedRenduCgModal(6,2);
   else if(p==='rendus')openMergedRenduCgModal(6,0);

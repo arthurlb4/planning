@@ -299,7 +299,7 @@ function mockApi(route) {
         const on = () => [...document.querySelectorAll('#pc-tabs .on')].map(b => b.dataset.p).join();
         out.tabs = [];for (const t of ['suivi', 'rendus', 'conges', 'set', 'home']) { pcTab(t); await w(120); out.tabs.push(on() + (document.querySelector('#modal-root .overlay') ? '+' : '-')); }
         // Poser : onglet qui ouvre le mode pose ; Réglages : menu déroulant sous le bouton de l'en-tête, fermé par un clic à côté
-        pcTab('pose'); await w(80); out.pose = [on(), document.body.classList.contains('pm-on')].join(); pcTab('pose'); await w(700); out.pose += '|' + document.body.classList.contains('pm-on');
+        pcTab('pose'); await w(80); out.pose = [on(), document.body.classList.contains('pm-on')].join(); pcTab('pose'); await w(700); out.pose += '|' + document.body.classList.contains('pm-on'); pcTab('pose'); await w(80); pcTab('suivi'); await w(700); out.pose += '|' + document.body.classList.contains('pm-on') + ',' + !!document.getElementById('pm-bar'); pcTab('home'); await w(100);
         pcSettings(); await w(150); const so = document.querySelector('#modal-root .overlay'); out.set = [!!(so && so.querySelector('#stc-0')), so && getComputedStyle(so).position, document.body.classList.contains('pc-set')].join();
         document.querySelector('.cal-wrap').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await w(150); out.set += '|' + !!document.querySelector('#modal-root .overlay');
         const k = [...document.querySelectorAll('#cal .dci[data-key]')][12].dataset.key; document.querySelector('#cal .dci[data-key="' + k + '"]').click(); await w(150);
@@ -310,7 +310,7 @@ function mockApi(route) {
         return out; });
       ok('PC : panneau à droite du calendrier, calendrier entier à l’écran', r.side && r.fits, JSON.stringify(r));
       ok('PC : onglets du panneau (Contrôle, Rendus, Congés, Soldes)', r.tabs.slice(0, 3).join() === 'suivi+,rendus+,conges+' && r.tabs[4] === 'home-', r.tabs.join());
-      ok('PC : onglet Poser (mode pose) et Réglages en menu déroulant', r.pose === 'pose,true|false' && r.set === 'true,fixed,true|false', r.pose + ' ' + r.set);
+      ok('PC : onglet Poser (mode pose) et Réglages en menu déroulant', r.pose === 'pose,true|false|false,false' && r.set === 'true,fixed,true|false', r.pose + ' ' + r.set);
       ok('PC : fiche du jour dans le panneau', r.day, JSON.stringify(r));
       ok('PC : mois suivant sur place (un seul calendrier)', r.month[0] && r.month[1] === 1, JSON.stringify(r.month));
       await ctx.close(); }
