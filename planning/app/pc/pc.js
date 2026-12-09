@@ -21,8 +21,9 @@ function goToday(){var y=NOW.getFullYear(),m=NOW.getMonth();
 function _lockBodyScroll(){document.body.classList.add('modal-open');}
 function _unlockBodyScroll(){document.body.classList.remove('modal-open');}
 
-// onglets du panneau : Soldes (colonne de l'accueil), Contrôle, Rendus, Congés, Réglages
+// onglets du panneau : Soldes (colonne de l'accueil), Poser (mode pose sur le calendrier), Contrôle, Rendus, Congés
 function pcTab(p){
+  if(p==='pose'){if(window._PM)_pmEnd();else{if(document.querySelector('#modal-root .overlay'))pcTab('home');_pmStart(null);}pcSync();return;}
   if(p==='home'){if(document.querySelector('#modal-root .overlay')){window._modalBack=null;closeModal();if(document.querySelector('#modal-root .overlay')){document.getElementById('modal-root').innerHTML='';_unlockBodyScroll();}}}
   else if(p==='suivi')openMergedRenduCgModal(6,2);
   else if(p==='rendus')openMergedRenduCgModal(6,0);
@@ -32,7 +33,12 @@ function pcTab(p){
 // onglet allumé : celui de la page affichée (aucun pour une autre page : fiche du jour, Modifier, Échanges…)
 function pcSync(){var ov=document.querySelector('#modal-root .overlay'),p='home';
   if(ov)p=ov.querySelector('#rcc-wrap')?({2:'suivi',0:'rendus',1:'conges'}[window._rcgShown]||'suivi'):ov.querySelector('#stc-0')?'set':'';
+  if(window._PM)p='pose';document.body.classList.toggle('pc-set',!!(ov&&ov.querySelector('#stc-0')));
   document.querySelectorAll('#pc-tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.p===p);});}
+// Réglages : menu déroulant sous le bouton de l'en-tête (un second appui, Échap ou un clic à côté le ferme)
+function pcSettings(){if(document.body.classList.contains('pc-set')){closeModal();pcSync();return;}openSettingsModal(window._stLast||0);pcSync();}
+document.addEventListener('mousedown',function(e){if(!document.body.classList.contains('pc-set'))return;var t=e.target;
+  if(t.closest&&(t.closest('#modal-root .overlay .sheet')||t.closest('#pc-set-btn')||t.closest('#ask')||t.closest('#lp-menu')))return;closeModal();pcSync();},true);
 (function(){var r=document.getElementById('modal-root');if(r&&window.MutationObserver)new MutationObserver(function(){pcSync();}).observe(r,{childList:true,subtree:true});
   var t0=window.rcgTab;if(typeof t0==='function')window.rcgTab=function(){var x=t0.apply(this,arguments);pcSync();return x;};})();
 

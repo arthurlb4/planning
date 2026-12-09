@@ -2305,12 +2305,12 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
 // Toucher des jours (ou glisser pour une période), au type choisi dans la barre du bas ; « Retirer » enlève des jours déjà posés.
 // Entrée : bouton Poser de la barre d'onglets, appui long sur un jour, ou Congé · Rendu / Absence dans la page du jour.
 function _pmStart(k,type,stay){if(document.querySelector('#modal-root .overlay'))closeModal();if(annualOpen&&typeof toggleAnnual==='function')toggleAnnual();
-  var P=window._PM={type:type||(window._PM0||'cg'),sel:{},last:k||null};if(k&&_pmOk(k,P.type))P.sel[k]=P.type;
+  var P=window._PM={type:type||(window._PM0||'cg'),sel:{},last:null}; // aucun jour choisi d'avance : le jour ne sert qu'à montrer son mois
   if(k&&!stay){var d=new Date(k+'T12:00:00');if(d.getMonth()!==curM||d.getFullYear()!==curY){curY=d.getFullYear();curM=d.getMonth();render();}}
   ['pm-bar','pm-cap'].forEach(function(id){var e=document.getElementById(id);if(e&&e.classList.contains('out'))e.remove();}); // sortie encore en cours : repart de zéro
-  document.body.classList.remove('pm-leave','pm-back');document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();}
+  document.body.classList.remove('pm-leave','pm-back');document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();if(window.pcSync)pcSync();}
 // sortie animée : la barre redescend, le bandeau remonte, le liseré s'efface, puis la barre d'onglets revient
-function _pmEnd(){window._PM=null;_pmPaint(true);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
+function _pmEnd(){window._PM=null;_pmPaint(true);if(window.pcSync)setTimeout(pcSync,0);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
   if(!B.classList.contains('pm-on')){els.forEach(function(e){e.remove();});return;}
   B.classList.add('pm-leave');els.forEach(function(e){e.classList.add('out');});
   setTimeout(function(){els.forEach(function(e){e.remove();});},230);

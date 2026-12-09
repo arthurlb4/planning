@@ -199,15 +199,15 @@ function mockApi(route) {
       ok('Page du jour : la note s’affiche (texte brut), aussi après un redessin', r[0] === 'Réunion <b>2h</b>' && r[1] === r[0], JSON.stringify(r)); }
     // Mode pose sur le grand calendrier : depuis la page du jour (Congé · Rendu), congé puis rendu (le type ne change que les jours suivants), totaux et soldes, Valider ; puis Retirer
     { const r = await p.evaluate(async () => { const k = [...document.querySelectorAll('#cal .dci[data-key]')].map(e => e.dataset.key).find(k => k > dk(NOW) && _psOk(k));
-        openDay(k); const tabs = [...document.querySelectorAll('#d-tabs [data-t]')].map(b => b.textContent).join('|'); _dayTab('cr');
-        const on = document.body.classList.contains('pm-on') && !!document.getElementById('pm-bar') && !!document.getElementById('pm-cap') && !document.querySelector('#modal-root .overlay');
+        openDay(k); const tabs = [...document.querySelectorAll('#d-tabs [data-t]')].map(b => b.textContent).join('|'); _dayTab('cr'); const pre = Object.keys(window._PM.sel).length; window._PM.sel[k] = 'cg';
+        const on = pre === 0 && document.body.classList.contains('pm-on') && !!document.getElementById('pm-bar') && !!document.getElementById('pm-cap') && !document.querySelector('#modal-root .overlay');
         const e = new Date(k + 'T12:00:00'); let k2 = null; for (let i = 1; i < 10 && !k2; i++) { e.setDate(e.getDate() + 1); if (_psOk(dk(e))) k2 = dk(e); }
         _pmType('rend'); window._PM.sel[k2] = 'rend'; _pmPaint(); const sum = document.getElementById('pm-sum').textContent, types = [window._PM.sel[k], window._PM.sel[k2]].join();
         await _pmGo(); await new Promise(r => setTimeout(r, 650)); const posed = [S.conges[k], S.conges[k2]], off = !document.body.classList.contains('pm-on');
         _pmStart(null); const m0 = curM; _pmMonth(1); for (let i = 0; i < 30 && curM === m0; i++) await new Promise(r => setTimeout(r, 100)); const m1 = curM, y1 = curY, mt = document.getElementById('pm-mt').textContent; _pmMonth(-1); await new Promise(r => setTimeout(r, 700)); if (m1 === m0 || mt.indexOf(String(y1)) < 0) return ['mois'];
         _pmType('del'); window._PM.sel[k] = 'del'; window._PM.sel[k2] = 'del'; await _pmGo(); const gone = !S.conges[k] && !S.conges[k2];
         render(); return [tabs, on, types, /Congés \d+ j · reste \d+ j/.test(sum) && /Rendus \d+h\d\d · (reste|manque)/.test(sum), posed[0] === 'cg' && /rend/.test(posed[1] || ''), off, gone]; });
-      ok('Mode pose : ouvert depuis la page du jour, congé et rendu posés ensemble (types gardés, totaux et soldes), puis retirés', r[0] === 'Modifier|Congé · Rendu|Absence' && r[1] && r[2] === 'cg,rend' && r[3] && r[4] && r[5] && r[6], JSON.stringify(r)); }
+      ok('Mode pose : ouvert depuis la page du jour (aucun jour choisi d’avance), congé et rendu posés ensemble (types gardés, totaux et soldes), puis retirés', r[0] === 'Modifier|Congé · Rendu|Absence' && r[1] && r[2] === 'cg,rend' && r[3] && r[4] && r[5] && r[6], JSON.stringify(r)); }
     // Jour de mixte : rien de pré-choisi, « Autres » (toutes les équipes) fermé, comme pour une vacation classique
     { const r = await p.evaluate(() => { const p0 = S.profile.pool, l0 = S.profile.line; let out = null; S.profile.pool = 'cadre';
         for (let L = 1; L <= 6 && !out; L++) { S.profile.line = L; for (let i = 0; i < 60 && !out; i++) { const d = new Date(NOW); d.setDate(d.getDate() + i); const c = getCycleVac(d).cycleVac, V = getVAC(d)[c]; if (V && V.mixte && !(S.overrides || {})[dk(d)]) out = dk(d); } }
@@ -298,6 +298,10 @@ function mockApi(route) {
         out.side = pan.left > cal.right && Math.abs(pan.top - cal.top) < 80; out.fits = cal.bottom <= innerHeight;
         const on = () => [...document.querySelectorAll('#pc-tabs .on')].map(b => b.dataset.p).join();
         out.tabs = [];for (const t of ['suivi', 'rendus', 'conges', 'set', 'home']) { pcTab(t); await w(120); out.tabs.push(on() + (document.querySelector('#modal-root .overlay') ? '+' : '-')); }
+        // Poser : onglet qui ouvre le mode pose ; Réglages : menu déroulant sous le bouton de l'en-tête, fermé par un clic à côté
+        pcTab('pose'); await w(80); out.pose = [on(), document.body.classList.contains('pm-on')].join(); pcTab('pose'); await w(700); out.pose += '|' + document.body.classList.contains('pm-on');
+        pcSettings(); await w(150); const so = document.querySelector('#modal-root .overlay'); out.set = [!!(so && so.querySelector('#stc-0')), so && getComputedStyle(so).position, document.body.classList.contains('pc-set')].join();
+        document.querySelector('.cal-wrap').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await w(150); out.set += '|' + !!document.querySelector('#modal-root .overlay');
         const k = [...document.querySelectorAll('#cal .dci[data-key]')][12].dataset.key; document.querySelector('#cal .dci[data-key="' + k + '"]').click(); await w(150);
         const ov = document.querySelector('#modal-root .overlay'), r2 = ov && ov.getBoundingClientRect();
         out.day = !!(ov && ov.querySelector('.sheet.daymod') && r2.left >= pan.left - 2 && getComputedStyle(ov).position === 'static');
@@ -305,7 +309,8 @@ function mockApi(route) {
         const t0 = document.getElementById('mtit').textContent; navDir(1); await w(50); out.month = [t0 !== document.getElementById('mtit').textContent, document.querySelectorAll('#month-view .cal-wrap').length];
         return out; });
       ok('PC : panneau à droite du calendrier, calendrier entier à l’écran', r.side && r.fits, JSON.stringify(r));
-      ok('PC : onglets du panneau (Contrôle, Rendus, Congés, Réglages, Soldes)', r.tabs.join() === 'suivi+,rendus+,conges+,set+,home-', r.tabs.join());
+      ok('PC : onglets du panneau (Contrôle, Rendus, Congés, Soldes)', r.tabs.slice(0, 3).join() === 'suivi+,rendus+,conges+' && r.tabs[4] === 'home-', r.tabs.join());
+      ok('PC : onglet Poser (mode pose) et Réglages en menu déroulant', r.pose === 'pose,true|false' && r.set === 'true,fixed,true|false', r.pose + ' ' + r.set);
       ok('PC : fiche du jour dans le panneau', r.day, JSON.stringify(r));
       ok('PC : mois suivant sur place (un seul calendrier)', r.month[0] && r.month[1] === 1, JSON.stringify(r.month));
       await ctx.close(); }
