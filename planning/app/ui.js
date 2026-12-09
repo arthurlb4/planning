@@ -1677,7 +1677,7 @@ function openDay(key){
   // horaires différents, heures sup, et Congé · Rendu · Absence en bas
   if(!hasCg&&!absent){
     window._cvDay={k:key,head:_dayBox.replace(' onclick="openCustomVacModal()" style="cursor:pointer;',' style="').replace(/<button class="adj-pill"[^>]*onclick="event\.stopPropagation\(\);openCustomVacModal\(\)">Modifier<\/button>/,'')+(key?_ruleHtml(key):'')+_excDayLine(key),act:'',sub:0};
-    window._cvDay.act='';window._cvDay.tabs=vac&&vac!=='RH'?'<div class="cv-seg dtabs" id="d-tabs">'+[['mod','Modifier'],['cr','Congé · Rendu'],['ab','Absence']].map(function(x){return '<button type="button" data-t="'+x[0]+'"'+(x[0]==='mod'?' class="on"':'')+' onclick="_dayTab(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>':'';
+    window._cvDay.act='';window._cvDay.tabs=vac&&vac!=='RH'?'<div class="cv-seg dtabs" id="d-tabs">'+[['mod','Modifier'],['pose','Poser']].map(function(x){return '<button type="button" data-t="'+x[0]+'"'+(x[0]==='mod'?' class="on"':'')+' onclick="_dayTab(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>':'';
     openCustomVacModal();
     var _sh=document.querySelector('#modal-root .sheet');if(_sh)_sh.classList.add('daymod');
     if(_note){var _ns=document.querySelector('#modal-root .dbox .ti-note');if(_ns&&_ns.nextElementSibling)_ns.nextElementSibling.textContent=_note;} // texte de la note posé après coup (jamais interprété comme du HTML)
@@ -2281,7 +2281,8 @@ function _poseExcHtml(date){var excH='';{var _y=date.getFullYear(),_sel='width:1
       +'<span class="bpseg" id="_exc-r" data-v="work" style="display:flex">'+['work','rend'].map(function(v,i){return '<span style="flex:1;text-align:center"'+(i?'':' class="on"')+' onclick="var g=this.parentNode;g.dataset.v=\''+v+'\';[].forEach.call(g.children,function(c){c.classList.toggle(\'on\',c===this);},this)">'+(v==='work'?'travaillée':'en rendus')+'</span>';}).join('')+'</span></div>';
     window._excYear=_y;}return excH;}
 // Page du jour : Modifier, ou poser des congés, des rendus, une absence sur un mini calendrier
-function _dayTab(t){if(t==='mod')return;var k=pendingKey;closeModal();_pmStart(k,t==='ab'?'absent':'cg');}
+// Poser : ouvre le mode pose sur le mois de ce jour (congé, rendu, absence s'y choisissent)
+function _dayTab(t){if(t==='mod')return;var k=pendingKey;closeModal();_pmStart(k,t==='ab'?'absent':null);}
 // jour qu'on peut poser : travaillé, pas déjà en congé, rendu ou absence
 function _psOk(k){var d=new Date(k+'T12:00:00'),g=getVac(d),c=(S.conges||{})[k];return !!(g.vac&&g.vac!=='RH'&&!g.absent&&!c);}
 // Ce que coûte la sélection : congés au décompte réel (semaine complète = 5 j…), rendus en heures, absences en jours

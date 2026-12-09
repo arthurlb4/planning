@@ -176,12 +176,12 @@ function mockApi(route) {
 
     // Page du jour unifiée : fiche en tête, motif (échange par défaut), vacation faite dans la grille, toggle heures sup, Congé · Rendu · Absence
     { const r = await p.evaluate(() => { const k = [...document.querySelectorAll('#cal .dci[data-key]')].map(e => e.dataset.key).find(k => k > dk(NOW) && !(S.overrides || {})[k] && !(S.conges || {})[k] && getVac(new Date(k + 'T12:00:00')).vac && getVac(new Date(k + 'T12:00:00')).vac !== 'RH');
-        openDay(k); const m = document.getElementById('modal-root'), out = [window._cvMotif, !!m.querySelector('.dbox'), !!m.querySelector('#cv-exg [data-exv]'), /Congé/.test(m.textContent) && /Absence/.test(m.textContent) && !m.querySelector('.cv-days') && _cvHsM() === 'duree'];
+        openDay(k); const m = document.getElementById('modal-root'), out = [window._cvMotif, !!m.querySelector('.dbox'), !!m.querySelector('#cv-exg [data-exv]'), !!m.querySelector('#d-tabs [data-t="pose"]') && !m.querySelector('.cv-days') && _cvHsM() === 'duree'];
         confirmCustomVac(); out.push(!(S.overrides || {})[k]); // rien changé : rien enregistré
         openDay(k); _cvSetMotif('autre'); const b = [...document.querySelectorAll('#cv-exg [data-exv]')].find(x => x.dataset.exv !== window._cvW.exVac); _cvPickExVac(b);
         const h0 = _cvHsM(); _cvSetHsM('hor'); confirmCustomVac(); const o = (S.overrides || {})[k];
         out.push(!!o && o.vac === b.dataset.exv && o.hsM === 'hor' && h0 === 'duree' && !document.querySelector('#modal-root .overlay')); delete S.overrides[k]; render(); return out; });
-      ok('Page du jour : échange par défaut, grille, Congé · Absence ; valider sans rien changer n’enregistre rien', r[0] === 'echange' && r[1] && r[2] && r[3] && r[4], JSON.stringify(r));
+      ok('Page du jour : échange par défaut, grille, bouton Poser ; valider sans rien changer n’enregistre rien', r[0] === 'echange' && r[1] && r[2] && r[3] && r[4], JSON.stringify(r));
       ok('Page du jour : autre vacation, heures sup en durée par défaut, « hors horaires » enregistré', r[5], JSON.stringify(r)); }
     // Motif « Horaires modifiés » : le toggle du même nom s'active, avec les horaires de la vacation choisie
     { const r = await p.evaluate(() => { const k = [...document.querySelectorAll('#cal .dci[data-key]')].map(e => e.dataset.key).find(k => k > dk(NOW) && !(S.overrides || {})[k] && !(S.conges || {})[k] && getVac(new Date(k + 'T12:00:00')).vac && getVac(new Date(k + 'T12:00:00')).vac !== 'RH');
@@ -199,7 +199,7 @@ function mockApi(route) {
       ok('Page du jour : la note s’affiche (texte brut), aussi après un redessin', r[0] === 'Réunion <b>2h</b>' && r[1] === r[0], JSON.stringify(r)); }
     // Mode pose sur le grand calendrier : depuis la page du jour (Congé · Rendu), congé puis rendu (le type ne change que les jours suivants), totaux et soldes, Valider ; puis Retirer
     { const r = await p.evaluate(async () => { const k = [...document.querySelectorAll('#cal .dci[data-key]')].map(e => e.dataset.key).find(k => k > dk(NOW) && _psOk(k));
-        openDay(k); const tabs = [...document.querySelectorAll('#d-tabs [data-t]')].map(b => b.textContent).join('|'); _dayTab('cr'); const pre = Object.keys(window._PM.sel).length; window._PM.sel[k] = 'cg';
+        openDay(k); const tabs = [...document.querySelectorAll('#d-tabs [data-t]')].map(b => b.textContent).join('|'); _dayTab('pose'); const pre = Object.keys(window._PM.sel).length; window._PM.sel[k] = 'cg';
         const on = pre === 0 && document.body.classList.contains('pm-on') && !!document.getElementById('pm-bar') && !!document.getElementById('pm-cap') && !document.querySelector('#modal-root .overlay');
         const e = new Date(k + 'T12:00:00'); let k2 = null; for (let i = 1; i < 10 && !k2; i++) { e.setDate(e.getDate() + 1); if (_psOk(dk(e))) k2 = dk(e); }
         _pmType('rend'); window._PM.sel[k2] = 'rend'; _pmPaint(); const sum = document.getElementById('pm-sum').textContent, types = [window._PM.sel[k], window._PM.sel[k2]].join();
@@ -207,7 +207,7 @@ function mockApi(route) {
         _pmStart(null); const m0 = curM; _pmMonth(1); for (let i = 0; i < 30 && curM === m0; i++) await new Promise(r => setTimeout(r, 100)); const m1 = curM, y1 = curY, mt = document.getElementById('pm-mt').textContent; _pmMonth(-1); await new Promise(r => setTimeout(r, 700)); if (m1 === m0 || mt.indexOf(String(y1)) < 0) return ['mois'];
         _pmType('del'); window._PM.sel[k] = 'del'; window._PM.sel[k2] = 'del'; await _pmGo(); const gone = !S.conges[k] && !S.conges[k2];
         render(); return [tabs, on, types, /Congés \d+ j · reste \d+ j/.test(sum) && /Rendus \d+h\d\d · (reste|manque)/.test(sum), posed[0] === 'cg' && /rend/.test(posed[1] || ''), off, gone]; });
-      ok('Mode pose : ouvert depuis la page du jour (aucun jour choisi d’avance), congé et rendu posés ensemble (types gardés, totaux et soldes), puis retirés', r[0] === 'Modifier|Congé · Rendu|Absence' && r[1] && r[2] === 'cg,rend' && r[3] && r[4] && r[5] && r[6], JSON.stringify(r)); }
+      ok('Mode pose : ouvert depuis la page du jour (aucun jour choisi d’avance), congé et rendu posés ensemble (types gardés, totaux et soldes), puis retirés', r[0] === 'Modifier|Poser' && r[1] && r[2] === 'cg,rend' && r[3] && r[4] && r[5] && r[6], JSON.stringify(r)); }
     // Jour de mixte : rien de pré-choisi, « Autres » (toutes les équipes) fermé, comme pour une vacation classique
     { const r = await p.evaluate(() => { const p0 = S.profile.pool, l0 = S.profile.line; let out = null; S.profile.pool = 'cadre';
         for (let L = 1; L <= 6 && !out; L++) { S.profile.line = L; for (let i = 0; i < 60 && !out; i++) { const d = new Date(NOW); d.setDate(d.getDate() + i); const c = getCycleVac(d).cycleVac, V = getVAC(d)[c]; if (V && V.mixte && !(S.overrides || {})[dk(d)]) out = dk(d); } }
