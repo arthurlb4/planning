@@ -547,7 +547,7 @@ async function loadVacations() {
     // Onglet par défaut : cycle en cours de l'équipe affichée
     const cur = _allCycles.find(c => c.id === _vacActiveTab);
     if (_vacHors) _vacActiveTab = 'none';
-    else if (_vacActiveTab !== 'byname' && (_vacActiveTab === null || _vacActiveTab === 'none' || !cur || _poolOf(cur) !== _admPool)) _vacActiveTab = _pickPoolCycle();
+    else if (_vacActiveTab === null || _vacActiveTab === 'none' || !cur || _poolOf(cur) !== _admPool) _vacActiveTab = _pickPoolCycle();
     renderPoolBars();
     renderVacTabs();
     renderVacList();
@@ -563,7 +563,6 @@ function renderVacTabs() {
     const active = _vacActiveTab === c.id;
     return `<div class="tab${active?' active':''}" onclick="switchVacTab('${c.id}')" style="font-size:12px;padding:5px 10px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${c.name||c.id}">${c.name||c.id}</div>`;
   });
-  tabs.push(`<div class="tab${_vacActiveTab === 'byname' ? ' active' : ''}" onclick="switchVacTab('byname')" style="font-size:12px;padding:5px 10px">Par nom</div>`);
   el.innerHTML = tabs.join('');
 }
 
@@ -624,27 +623,47 @@ function _vacRow(name, v, extra) {
 }
 function renderVacList() {
   _renderVacList0();
-  const el = document.getElementById('vac-list'), bad = _shortPauseVacs(), dup = _dupGroups();
-  if (el && dup.length) el.insertAdjacentHTML('afterbegin', `<div class="alert alert-orange" style="font-size:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">Versions identiques : ${dup.map(g => `<b>${_esc(_vacNm(g[0]))}</b> ×${g.length}`).join(', ')} (mêmes horaires, primes et jours)<button class="btn" style="margin-left:auto" onclick="mergeDups()">Fusionner</button></div>`);
+  const el = document.getElementById('vac-list'), bad = _shortPauseVacs(), sh = _sharedCodes();
+  if (el && sh.length) el.insertAdjacentHTML('afterbegin', `<div class="alert alert-orange" style="font-size:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span>${sh.length} vacation${sh.length > 1 ? 's sont partagées' : ' est partagée'} entre plusieurs cycles (${sh.slice(0, 8).map(n => '<b>' + _esc(_vacNm(n)) + '</b>').join(', ')}${sh.length > 8 ? '…' : ''}) : en modifier une change aussi les autres cycles.</span><button class="btn" style="margin-left:auto" onclick="splitShared()">Séparer par cycle</button></div>`);
   if (el && bad.length) el.insertAdjacentHTML('afterbegin', `<div class="alert alert-orange" style="font-size:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">Pause de moins de 45 min retirée de la durée (elle compte comme travail) : ${bad.map(x => `<b>${_esc(x.n)}</b> ${fmtVacDur(x.d)} → ${fmtVacDur(x.s)}`).join(', ')}<button class="btn" style="margin-left:auto" onclick="fixShortPauses()">Corriger</button></div>`);
 }
-// Versions identiques d'une même vacation (même nom, mêmes horaires, primes, jours) : regroupées par nom
-function _dupGroups() { const g = {}; Object.keys(_allVacs).filter(n => n !== 'RH' && !_allVacs[n].merged).forEach(n => { const k = _vacNm(n).toUpperCase() + '|' + _vacSig(_allVacs[n]); (g[k] = g[k] || []).push(n); }); return Object.values(g).filter(x => x.length > 1); }
-// Fusion : la version la plus utilisée reste ; les autres sont remplacées dans les grilles, puis masquées (les jours déjà posés gardent leurs horaires)
-async function mergeDups() {
-  const groups = _dupGroups(); if (!groups.length) return;
-  const plan = groups.map(g => { const keep = g.slice().sort((a, b) => _cycUsing(b).length - _cycUsing(a).length || a.length - b.length || a.localeCompare(b))[0]; return { keep, drop: g.filter(n => n !== keep) }; });
-  if (!confirm('Fusionner les versions identiques ?\n\n' + plan.map(p => _vacNm(p.keep) + ' : ' + p.drop.length + ' en double').join('\n') + '\n\nLes grilles des cycles sont mises à jour ; rien ne change pour les utilisateurs.')) return;
-  const rep = {}; plan.forEach(p => p.drop.forEach(d => rep[d] = p.keep));
-  try {
-    for (const c of _allCycles) { if (!(c.weeks || []).some(w => (w || []).some(x => rep[x]))) continue;
-      const weeks = c.weeks.map(w => (w || []).map(x => rep[x] || x));
-      await fetch(API + '/admin/cycle/update', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ cycle: { id: c.id, weeks } }) });
-      for (const k of new Set(c.weeks.flat().filter(x => rep[x]).map(x => rep[x]))) await fetch(API + '/admin/vacation/addcycle', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ name: k, cycleId: c.id }) }); }
-    for (const d of Object.keys(rep)) {
-      for (const id of (_allVacs[d].cycleIds || [])) await fetch(API + '/admin/vacation/removecycle', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ name: d, cycleId: id }) });
-      await fetch(API + '/admin/vacation/save', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ vacation: { name: d, merged: rep[d], pools: [] } }) }); }
-  } catch (e) { alert('Erreur réseau'); }
+// ── Une vacation = un cycle : chaque cycle a ses propres vacations, modifiables sans toucher aux autres ──
+async function _reloadVC() {
+  const [v, c] = await Promise.all([
+    fetch(API + '/admin/vacations', { method: 'POST', headers: adminHeaders(), body: '{}' }).then(r => r.json()),
+    fetch(API + '/admin/cycles', { method: 'POST', headers: adminHeaders(), body: '{}' }).then(r => r.json())]);
+  _allVacs = v.vacations || {}; _allCycles = (c.cycles || []).sort((a, b) => a.startDate < b.startDate ? -1 : 1);
+}
+const _vacPOST = (p, b) => fetch(API + p, { method: 'POST', headers: adminHeaders(), body: JSON.stringify(b) });
+function _freeCode(base, taken) { base = String(base).replace(/\s+/g, '') || 'V'; if (!taken.has(base)) return base; for (const x of 'bcdefghijklmnopqrstuvwxyz') if (!taken.has(base + x)) return base + x; let i = 2; while (taken.has(base + i)) i++; return base + i; }
+// Utilisée ailleurs : dans la grille d'un autre cycle, ou vacation hors grille (proposée aux équipes)
+function _vacShared(code, cycId) { return _allCycles.some(c => c.id !== cycId && (c.weeks || []).some(w => (w || []).includes(code))) || Array.isArray((_allVacs[code] || {}).pools); }
+function _sharedCodes() { const n = {}; _allCycles.forEach(c => new Set((c.weeks || []).flat()).forEach(x => { if (x && x !== 'RH' && _allVacs[x]) n[x] = (n[x] || 0) + 1; })); return Object.keys(n).filter(x => n[x] > 1).sort((a, b) => _vacNm(a).localeCompare(_vacNm(b), 'fr', { numeric: true })); }
+// Copie d'une vacation pour un cycle (mêmes horaires, primes, panier, jours) sous un nouveau code
+async function _copyVac(code, taken) {
+  const src = _allVacs[code], nc = _freeCode(_vacNm(code), taken); taken.add(nc);
+  const vacation = { name: nc, label: _vacNm(code), deb: src.deb || '', fin: src.fin || '', dur: src.dur || 0, panier: !!src.panier, mixte: !!src.mixte, primes: src.primes || { antenne: false, reel: false, coord: false }, type: src.type || 'week', ...(src.days && src.days.length ? { days: src.days } : {}), ...(src.cat ? { cat: src.cat } : {}) };
+  await _vacPOST('/admin/vacation/save', { vacation }); _allVacs[nc] = Object.assign({}, vacation, { cycleIds: [] });
+  return nc;
+}
+// Le cycle reçoit ses propres vacations : celles de sa grille encore utilisées ailleurs sont copiées pour lui, la grille est mise à jour
+async function _ownCycleVacs(cycId) {
+  const cyc = _allCycles.find(c => c.id === cycId); if (!cyc) return;
+  const taken = new Set(Object.keys(_allVacs)), rp = {};
+  for (const code of new Set((cyc.weeks || []).flat().filter(x => x && x !== 'RH' && _allVacs[x]))) if (_vacShared(code, cycId)) rp[code] = await _copyVac(code, taken);
+  if (Object.keys(rp).length) { cyc.weeks = cyc.weeks.map(w => (w || []).map(x => rp[x] || x)); await _vacPOST('/admin/cycle/update', { cycle: { id: cycId, weeks: cyc.weeks } }); }
+  const own = new Set(cyc.weeks.flat().filter(x => x && x !== 'RH' && _allVacs[x]));
+  for (const n of own) if (!(_allVacs[n].cycleIds || []).includes(cycId)) { await _vacPOST('/admin/vacation/addcycle', { name: n, cycleId: cycId }); _allVacs[n].cycleIds = (_allVacs[n].cycleIds || []).concat(cycId); }
+  // rattachées à ce cycle mais dans la grille d'un autre : ce sont les vacations de l'autre cycle
+  for (const n of Object.keys(_allVacs)) { const v = _allVacs[n]; if (!own.has(n) && (v.cycleIds || []).includes(cycId) && _cycUsing(n).length) { await _vacPOST('/admin/vacation/removecycle', { name: n, cycleId: cycId }); v.cycleIds = v.cycleIds.filter(i => i !== cycId); } }
+}
+// Séparation des vacations partagées : le cycle le plus ancien garde la sienne, les suivants reçoivent leur copie (horaires identiques : rien ne change pour les utilisateurs)
+async function splitShared() {
+  const sh = _sharedCodes(); if (!sh.length) return;
+  if (!confirm(`Donner à chaque cycle ses propres vacations ?\n\n${sh.length} vacation(s) partagée(s) : ${sh.map(_vacNm).join(', ')}.\n\nChaque cycle aura sa copie, avec les mêmes horaires : rien ne change pour les utilisateurs, et modifier une vacation ne touchera plus que son cycle.`)) return;
+  const el = document.getElementById('vac-list'); if (el) el.innerHTML = '<p style="color:var(--text3);font-size:12px;padding:8px 0">Séparation en cours…</p>';
+  try { await _reloadVC(); for (const c of _allCycles.slice().sort((a, b) => a.startDate < b.startDate ? 1 : -1)) await _ownCycleVacs(c.id); }
+  catch (e) { alert('Erreur réseau : relancer la séparation'); }
   loadVacations();
 }
 function _shortPauseVacs() { return Object.keys(_allVacs).filter(n => n !== 'RH').map(n => { const v = _allVacs[n], s = v && v.deb && v.fin ? calcDur(fmtTimeToHHMM(v.deb), fmtTimeToHHMM(v.fin)) : 0; return { n, d: v && v.dur || 0, s }; }).filter(x => x.s && x.d && x.d < x.s && x.s - x.d < 45); }
@@ -673,15 +692,6 @@ function _renderVacList0() {
       + `<div class="alert alert-blue" style="font-size:12px">Vacations qui ne sont dans aucune grille : cocher les équipes qui peuvent la choisir. Les vacations des grilles, elles, sont déjà proposées automatiquement aux autres équipes, dans « Autres ».</div>`
       + H('Réalisation · pas de grille fixe') + (real.length ? real.map(n => _vacRow(n, _allVacs[n], chips(n))).join('') : '<p style="color:var(--text3);font-size:12px">—</p>')
       + H('Autres') + (rest.length ? rest.map(n => _vacRow(n, _allVacs[n], chips(n))).join('') : '<p style="color:var(--text3);font-size:12px">—</p>');
-    return;
-  }
-  if (_vacActiveTab === 'byname') {
-    // Chaque vacation sous son nom, avec ses versions et les cycles de l'équipe qui utilisent chacune
-    const mineC = _allCycles.filter(c => _poolOf(c) === _admPool), g = {};
-    Object.keys(_allVacs).filter(n => n !== 'RH' && !_allVacs[n].merged && mineC.some(c => (c.weeks || []).some(w => (w || []).includes(n)))).forEach(n => { (g[_vacNm(n)] = g[_vacNm(n)] || []).push(n); });
-    const names = Object.keys(g).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
-    el.innerHTML = `<div style="font-size:12px;color:var(--text3);margin-bottom:4px">Chaque vacation avec ses versions ; sous chacune, les cycles qui l'utilisent. Modifier une version depuis l'onglet d'un cycle propose de la changer pour ce cycle seulement.</div>`
-      + (names.map(nm => H(nm + (g[nm].length > 1 ? ' · ' + g[nm].length + ' versions' : '')) + g[nm].sort(byDeb).map(n => _vacRow(n, _allVacs[n], `<div class="vx"><span class="vper">${_cycUsing(n).filter(c => _poolOf(c) === _admPool).map(c => _esc(c.name || c.id)).join(' · ')}</span></div>`)).join('')).join('') || '<p style="color:var(--text3);font-size:12px">—</p>');
     return;
   }
   const cyc = _allCycles.find(c => c.id === _vacActiveTab);
@@ -824,6 +834,9 @@ function onVfTimeChange() {
   _updatePanierFromForm();
 }
 
+// Formulaire ouvert depuis la fenêtre d'un cycle : il passe au-dessus, puis la liste des horaires du cycle est rafraîchie
+function _vacFormDone() { document.getElementById('vac-modal-bg').style.zIndex = ''; if (document.getElementById('cyc-ver')) refreshCycleGrid(); }
+function cycEditVac(code) { const c = _allCycles.find(x => x.id === window._editingCycleId); if (c) { _vacHors = false; _vacActiveTab = c.id; } showVacForm(code, _allVacs[code]); document.getElementById('vac-modal-bg').style.zIndex = 120; }
 function closeVacForm() {
   document.getElementById('vac-modal-bg').style.display = 'none';
 }
@@ -832,7 +845,7 @@ function showVacForm(name, v) {
   _editingVac = name || null;
   window._vfCodeTouched = false;
   document.getElementById('vac-modal-bg').style.display = 'flex';
-  document.getElementById('vac-form-title').textContent = name ? `Modifier ${name}` : 'Nouvelle vacation';
+  document.getElementById('vac-form-title').textContent = name ? `Modifier ${_vacNm(name)}` : 'Nouvelle vacation';
   document.getElementById('vf-name').value = name || '';
   document.getElementById('vf-name').disabled = !!name;
   document.getElementById('vf-label').value = v ? (v.label || name || '') : ''; // nom affiché = code s'il n'a pas de nom
@@ -928,25 +941,20 @@ async function saveVac(scope) {
     vacation.from = (document.getElementById('vf-from') || {}).value || ''; vacation.to = (document.getElementById('vf-to') || {}).value || ''; }
   // Nouvelle vacation : ne jamais écraser une vacation existante portant le même code
   if (!_editingVac && _allVacs[name]) { errEl.textContent = `Le code « ${name} » existe déjà : choisissez-en un autre (ex. ${incrementVacCode(name)}).`; return; }
-  // Modifiée depuis un cycle alors que d'autres cycles l'utilisent : demander si le changement vaut pour ce cycle seulement
+  // Vacation encore partagée avec d'autres cycles : la modification ne vaut que pour ce cycle (copie)
   const cyc = !_vacHors && _allCycles.find(c => c.id === _vacActiveTab), old = _editingVac && _allVacs[_editingVac];
   if (cyc && old && (cyc.weeks || []).some(w => (w || []).includes(_editingVac)) && _vacSig(old) !== _vacSig(vacation)) {
-    const others = _cycUsing(_editingVac).filter(c => c.id !== cyc.id);
-    if (others.length && !scope) {
-      errEl.innerHTML = `<div style="color:var(--text);font-weight:400;line-height:1.45">« ${_esc(_vacNm(_editingVac))} » sert aussi dans ${others.map(c => '<b>' + _esc(c.name || c.id) + '</b>').join(', ')}. Ce changement vaut pour :</div>`
-        + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-green" onclick="saveVac('cycle')">« ${_esc(cyc.name || cyc.id)} » seulement</button><button class="btn" onclick="saveVac('all')">Tous ces cycles</button></div>`;
-      return;
-    }
+    if (_vacShared(_editingVac, cyc.id)) scope = 'cycle';
     if (scope === 'cycle') {
       // nouvelle version pour ce cycle (code créé ici, jamais affiché) ; les autres cycles gardent l'ancienne
-      const code = incrementVacCode(_editingVac); vacation.name = code; if (!vacation.label) vacation.label = _vacNm(_editingVac);
+      const code = _freeCode(_vacNm(_editingVac), new Set(Object.keys(_allVacs))); vacation.name = code; if (!vacation.label) vacation.label = _vacNm(_editingVac);
       try {
         await fetch(API + '/admin/vacation/save', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ vacation }) });
         const weeks = (cyc.weeks || []).map(w => (w || []).map(x => x === _editingVac ? code : x));
         await fetch(API + '/admin/cycle/update', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ cycle: { id: cyc.id, weeks } }) });
         await fetch(API + '/admin/vacation/addcycle', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ name: code, cycleId: cyc.id }) });
         await fetch(API + '/admin/vacation/removecycle', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ name: _editingVac, cycleId: cyc.id }) });
-        closeVacForm(); loadVacations();
+        closeVacForm(); await loadVacations(); _vacFormDone();
       } catch (e) { errEl.textContent = 'Erreur réseau'; }
       return;
     }
@@ -957,7 +965,7 @@ async function saveVac(scope) {
     const data = await res.json();
     if (!res.ok) { errEl.textContent = data.error || 'Erreur'; return; }
     closeVacForm();
-    loadVacations();
+    await loadVacations(); _vacFormDone();
   } catch(e) { errEl.textContent = 'Erreur réseau'; }
 }
 
@@ -1224,12 +1232,9 @@ function duplicateCycle(idx) {
 
 async function showCreateCycle(prefillData) {
   // Load global vacations first
-  let globalVacs = {};
-  try {
-    const res = await fetch(API + '/admin/vacations', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({}) });
-    const d = await res.json();
-    globalVacs = d.vacations || {};
-  } catch(e) {}
+  if (!(prefillData && prefillData._imp)) window._impPending = null;
+  try { await _reloadVC(); } catch(e) {}
+  const globalVacs = _allVacs;
   // All vacation codes including custom
   const BASE_VACS = ['null','RH','A1','A2','A3','B1','C1','C2','D1','D2','P423','As1','As2','As3','Cs','Es','Fs','Ad1','Ad2','Ad3','Cd','Ed','Fd',
     'M','S','Pj','Pv','B2V','C3V','P422V','MIXTE','Ds','Dd','BsV','BdV']; // + coordination et pool cadre
@@ -1293,9 +1298,10 @@ function _cycPick(name, di, weeks) {
   const inGrid = _cycGridCodes(weeks), cycId = window._editingCycleId;
   const L = Object.keys(_allVacs).filter(n => n !== 'RH' && !_allVacs[n].merged && _vacNm(n) === name && _cycOkDay(n, di));
   const last = n => _cycUsing(n).reduce((m, c) => c.startDate > m ? c.startDate : m, '');
-  return L.sort((a, b) => (inGrid.has(b) - inGrid.has(a)) || ((((_allVacs[b].cycleIds || []).includes(cycId)) - ((_allVacs[a].cycleIds || []).includes(cycId)))) || (last(b) > last(a) ? 1 : last(b) < last(a) ? -1 : 0) || a.length - b.length || a.localeCompare(b))[0];
+  const hg = n => Array.isArray(_allVacs[n].pools);
+  return L.sort((a, b) => (inGrid.has(b) - inGrid.has(a)) || (hg(a) - hg(b)) || ((((_allVacs[b].cycleIds || []).includes(cycId)) - ((_allVacs[a].cycleIds || []).includes(cycId)))) || (last(b) > last(a) ? 1 : last(b) < last(a) ? -1 : 0) || a.length - b.length || a.localeCompare(b))[0];
 }
-function _cycHours(n) { const v = _allVacs[n] || {}; return v.deb && v.fin ? v.deb + ' → ' + v.fin : 'sans horaires'; }
+function _cycHours(n) { const v = ((window._impPending || {}).vacs || {})[n] || _allVacs[n] || {}; return v.deb && v.fin ? v.deb + ' → ' + v.fin : 'sans horaires'; }
 function _buildCycleGridHtml(weeks) {
   const inGrid = _cycGridCodes(weeks), cycId = window._editingCycleId;
   const names = [...new Set(Object.keys(_allVacs || {}).filter(n => n !== 'RH' && !_allVacs[n].merged).map(_vacNm))].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
@@ -1304,13 +1310,14 @@ function _buildCycleGridHtml(weeks) {
     const sel = n => val === n ? ' selected' : '';
     const opt = nm => {
       // le même nom avec deux horaires dans la grille : les deux restent proposés, avec leurs horaires
-      const here = [...inGrid].filter(n => _vacNm(n) === nm && (_cycOkDay(n, di) || n === val));
+      const here = [...inGrid].filter(n => _allVacs[n] && _vacNm(n) === nm && (_cycOkDay(n, di) || n === val));
       if (here.length > 1) return here.map(n => `<option value="${n}"${sel(n)}>${_esc(nm)} · ${_esc(_cycHours(n))}</option>`).join('');
       const code = val && _vacNm(val) === nm ? val : (here[0] || _cycPick(nm, di, weeks));
       return code ? `<option value="${code}"${sel(code)}>${_esc(nm)}</option>` : '';
     };
     const a = names.filter(nm => usedNames.has(nm)).map(opt).join(''), b = names.filter(nm => !usedNames.has(nm)).map(opt).join('');
-    return `<option value="null"${val === null || val === 'null' ? ' selected' : ''}>—</option><option value="RH"${val === 'RH' ? ' selected' : ''}>RH</option>`
+    const pend = val && val !== 'RH' && val !== 'null' && !_allVacs[val] ? `<option value="${_esc(val)}" selected>${_esc(val)}</option>` : '';
+    return `<option value="null"${val === null || val === 'null' ? ' selected' : ''}>—</option><option value="RH"${val === 'RH' ? ' selected' : ''}>RH</option>` + pend
       + (a ? `<optgroup label="Dans ce cycle">${a}</optgroup>` : '') + (b ? `<optgroup label="Autres">${b}</optgroup>` : '');
   }
   const DAYS = ['Lu','Ma','Me','Je','Ve','Sa','Di'];
@@ -1332,22 +1339,14 @@ function _cycVerHtml(weeks) {
   if (!codes.length) return '';
   const cycId = window._editingCycleId;
   const row = code => {
-    const nm = _vacNm(code), ty = (_allVacs[code] || {}).type || 'week';
-    const vers = Object.keys(_allVacs).filter(n => _vacNm(n) === nm && n !== 'RH' && (!_allVacs[n].merged || n === code) && (((_allVacs[n].type || 'week') === ty) || n === code));
-    const also = n => { const o = _cycUsing(n).filter(c => c.id !== cycId).map(c => c.name || c.id); return o.length ? ' · aussi ' + o.join(', ') : ''; };
-    const ctl = vers.length > 1
-      ? `<select onchange="cycSwapVer('${code}',this.value)" title="Plusieurs horaires existent pour ${_esc(nm)}" style="font-size:12px;padding:3px 6px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg2);color:var(--text);width:100%;min-width:0">${vers.sort((a, b) => (_toMinAdmin(_allVacs[a].deb) || 0) - (_toMinAdmin(_allVacs[b].deb) || 0)).map(n => `<option value="${n}" title="${_esc(also(n))}"${n === code ? ' selected' : ''}>${_esc(_cycHours(n))}${n === code ? '' : _esc(also(n))}</option>`).join('')}</select>`
-      : `<span style="font-size:12px">${_esc(_cycHours(code))}</span>`;
-    return `<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 30px;align-items:center;gap:6px;min-width:0;min-height:26px"><b style="font-size:12px">${_esc(nm)}</b>${ctl}<span style="font-size:11px;color:var(--text3);text-align:right">${cnt[code]} j</span></div>`;
+    // modifiable ici si la vacation est déjà celle de ce cycle ; sinon sa copie est créée à l'enregistrement du cycle
+    const mine = cycId && _allVacs[code] && !_vacShared(code, cycId);
+    const ctl = mine ? `<button class="btn btn-sm btn-ghost" style="padding:2px 8px;font-size:11px" onclick="syncCycleWeeksFromDOM();cycEditVac('${code}')">Modifier</button>` : `<span style="font-size:10px;color:var(--text3)" title="Copiée pour ce cycle à l'enregistrement">nouvelle</span>`;
+    return `<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 30px auto;align-items:center;gap:6px;min-width:0;min-height:26px"><b style="font-size:12px">${_esc(_vacNm(code))}</b><span style="font-size:12px">${_esc(_cycHours(code))}</span><span style="font-size:11px;color:var(--text3);text-align:right">${cnt[code]} j</span>${ctl}</div>`;
   };
   return `<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);margin-bottom:6px">Horaires dans ce cycle</div>`
     + `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 20px">${codes.map(row).join('')}</div>`
-    + `<div style="font-size:11px;color:var(--text3);margin-top:6px">Changer un horaire ici le change dans toutes les cases du cycle. D'autres horaires pour une vacation : onglet Vacations, depuis l'onglet de ce cycle.</div>`;
-}
-function cycSwapVer(from, to) {
-  syncCycleWeeksFromDOM();
-  window._cycleWeeks = window._cycleWeeks.map(w => w.map(x => x === from ? to : x));
-  refreshCycleGrid();
+    + `<div style="font-size:11px;color:var(--text3);margin-top:6px">Chaque cycle a ses propres vacations : modifier un horaire change toutes ses cases dans ce cycle, et aucun autre cycle.</div>`;
 }
 function refreshCycleGrid() {
   const wrap = document.getElementById('cyc-grid-wrap');
@@ -1409,27 +1408,23 @@ async function doSaveCycle(existingId) {
   const data = await res.json();
   if (res.ok) {
     closeModal();
-    // If duplicating, copy vacation links from source cycle to new cycle sequentially
-    const srcId = window._duplicatingFromCycleId;
-    const newId = data.cycle && data.cycle.id;
-    if (!existingId && srcId && newId) {
-      window._duplicatingFromCycleId = null;
-      const linked = Object.entries(_allVacs).filter(([, v]) => (v.cycleIds||[]).includes(srcId));
-      for (const [name] of linked) {
-        await fetch(API + '/admin/vacation/addcycle', { method:'POST', headers:adminHeaders(), body:JSON.stringify({ name, cycleId: newId }) });
-        if (_allVacs[name]) _allVacs[name].cycleIds = [...(_allVacs[name].cycleIds||[]), newId];
+    const srcId = window._duplicatingFromCycleId, cycId = existingId || (data.cycle && data.cycle.id);
+    window._duplicatingFromCycleId = null;
+    try {
+      // import ouvert dans l'éditeur : ses vacations sont créées pour ce cycle
+      const imp = window._impPending; window._impPending = null;
+      if (imp && !existingId && cycId) {
+        await _reloadVC();
+        const { rename } = await _resolveVacRename(imp.vacs);
+        await _saveVacationsAndLink(cycId, imp.vacs, rename, {}, pool);
+        await _vacPOST('/admin/cycle/update', { cycle: { id: cycId, weeks: weeks.map(w => w.map(c => (c && rename[c]) || c)) } });
       }
-    } else {
-      window._duplicatingFromCycleId = null;
-    }
-    // nouveau cycle : les vacations de sa grille qui existent déjà y sont rattachées
-    if (!existingId && newId && !srcId) {
-      try {
-        const all = ((await (await fetch(API + '/admin/vacations', { method: 'POST', headers: adminHeaders(), body: '{}' })).json()).vacations) || {};
-        const codes = [...new Set(weeks.flat().filter(c => c && c !== 'RH' && all[c]))];
-        for (const name of codes) await fetch(API + '/admin/vacation/addcycle', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ name, cycleId: newId }) });
-      } catch (e) {}
-    }
+      await _reloadVC();
+      // cycle dupliqué : il reprend aussi les vacations hors grille rattachées à l'original
+      if (srcId && cycId) for (const [n, v] of Object.entries(_allVacs)) if ((v.cycleIds || []).includes(srcId) && !_cycUsing(n).length) await _vacPOST('/admin/vacation/addcycle', { name: n, cycleId: cycId });
+      // ses propres vacations : celles de la grille encore utilisées par un autre cycle sont copiées pour lui
+      if (cycId) await _ownCycleVacs(cycId);
+    } catch (e) { alert('Cycle enregistré, mais ses vacations n\'ont pas toutes été créées (erreur réseau) : le rouvrir et l\'enregistrer à nouveau.'); }
     if (pool !== _admPool) { _admPool = pool; try { localStorage.setItem("adm_pool", pool); } catch(e) {} }
     loadCycles();
   } else { errEl.textContent = data.error || 'Erreur'; }
@@ -2218,22 +2213,19 @@ function _showPDFPreview(result) {
   window._pdfWeeks = weeks.length > 0 ? weeks : null;
 }
 
-// Step 1: compute rename map (no side effects)
+// Import : chaque vacation lue devient une vacation du nouveau cycle (code libre, jamais partagé)
 async function _resolveVacRename(vacs) {
   if (!vacs || !Object.keys(vacs).length) return { rename: {}, existing: {} };
-  const existing = ((await (await fetch(API+'/admin/vacations',{method:'POST',headers:adminHeaders(),body:'{}'})).json()).vacations)||{};
-  const rename = {}, allNames = new Set(Object.keys(existing)), sfx = 'bcdefghijklmnopqrstuvwxyz'.split('');
-  for (const [vname, v] of Object.entries(vacs)) {
-    const ex = existing[vname];
-    if (!ex) { rename[vname] = vname; allNames.add(vname); continue; }
-    if (ex.deb === v.deb && ex.fin === v.fin) { rename[vname] = vname; continue; }
-    const base = vname.replace(/[b-z]$/i, '');
-    let found = null;
-    for (const s of sfx) { if (!allNames.has(base+s)) { found = base+s; break; } }
-    if (!found) found = vname + '_new';
-    rename[vname] = found; allNames.add(found);
-  }
-  return { rename, existing };
+  await _reloadVC();
+  const taken = new Set(Object.keys(_allVacs)), rename = {};
+  for (const vname of Object.keys(vacs)) { rename[vname] = _freeCode(vname, taken); taken.add(rename[vname]); }
+  return { rename, existing: {} };
+}
+// Vacation du même nom dans le cycle le plus récent (de l'équipe d'abord) : ses réglages sont repris
+function _tplFor(name, pool) {
+  const cs = _allCycles.slice().sort((a, b) => a.startDate < b.startDate ? 1 : -1);
+  const pick = L => { for (const c of L) { const n = [...new Set((c.weeks || []).flat())].find(x => x && x !== 'RH' && _allVacs[x] && _vacNm(x).toUpperCase() === String(name).toUpperCase()); if (n) return n; } return null; };
+  return pick(cs.filter(c => _poolOf(c) === pool)) || pick(cs);
 }
 function _toMin(t) {
   const m = /^(\d{1,2})h(\d{2})$/.exec((t || '').trim());
@@ -2255,21 +2247,22 @@ function _calcPanier(deb, fin, dur_min) {
   return (d < 690 && f > 870 && pause < 45) ||   // covers 11h30–14h30
          (d < 1110 && f > 1290 && pause < 45);   // covers 18h30–21h30
 }
-// Step 2: save new vacations + link all to cycle
-async function _saveVacationsAndLink(cycleId, vacs, rename, existing) {
-  const renamed = [];
+// Crée les vacations du nouveau cycle ; renvoie les changements par rapport au cycle précédent
+async function _saveVacationsAndLink(cycleId, vacs, rename, existing, pool) {
+  const changed = [], added = [];
   for (const [vname, v] of Object.entries(vacs)) {
-    const fn = rename[vname];
-    if (!existing[fn]) {
-      const vacLabel = fn !== vname ? vname : fn;
-      const defaultPrimes = { antenne: vacLabel !== 'P423', reel: false, coord: false };
-      await fetch(API+'/admin/vacation/save', { method:'POST', headers:adminHeaders(),
-        body: JSON.stringify({ vacation: { name:fn, ...(fn!==vname?{label:vname}:{}), deb:v.deb||'', fin:v.fin||'', dur:v.dur||0, panier:_calcPanier(v.deb,v.fin,v.dur), primes:defaultPrimes, type:v.type||'week' } }) });
-    }
-    await fetch(API+'/admin/vacation/addcycle', { method:'POST', headers:adminHeaders(), body: JSON.stringify({ name:fn, cycleId }) });
-    if (fn !== vname) renamed.push(vname + ' → ' + fn);
+    const fn = rename[vname], tc = _tplFor(vname, pool), t = tc && _allVacs[tc];
+    const same = t && t.deb === (v.deb || '') && t.fin === (v.fin || '');
+    const vacation = { name: fn, label: vname, deb: v.deb || '', fin: v.fin || '', dur: v.dur || 0,
+      panier: same ? !!t.panier : _calcPanier(v.deb, v.fin, v.dur), mixte: !!(t && t.mixte),
+      primes: t && t.primes ? t.primes : { antenne: vname !== 'P423', reel: false, coord: false }, type: v.type || (t && t.type) || 'week',
+      ...(t && t.days && t.days.length ? { days: t.days } : {}), ...(t && t.cat ? { cat: t.cat } : {}) };
+    await _vacPOST('/admin/vacation/save', { vacation });
+    await _vacPOST('/admin/vacation/addcycle', { name: fn, cycleId });
+    if (!t) added.push(vname + ' (' + (v.deb || '?') + ' → ' + (v.fin || '?') + ')');
+    else if (!same || (t.dur || 0) !== (v.dur || 0)) changed.push(vname + ' : ' + t.deb + ' → ' + t.fin + ' devient ' + (v.deb || '?') + ' → ' + (v.fin || '?'));
   }
-  return renamed;
+  return { changed, added };
 }
 
 function _pdfOpenInEditor() {
@@ -2278,7 +2271,8 @@ function _pdfOpenInEditor() {
   const endDate = document.getElementById('pdf-cyc-end').value || null;
   const pool = document.getElementById('pdf-cyc-pool').value;
   closeModal();
-  setTimeout(() => showCreateCycle({ name, startDate, endDate, pool, weeks: window._pdfWeeks || [] }), 80);
+  window._impPending = Object.keys(window._pdfVacations || {}).length ? { vacs: window._pdfVacations } : null;
+  setTimeout(() => showCreateCycle({ name, startDate, endDate, pool, weeks: window._pdfWeeks || [], _imp: 1 }), 80);
 }
 
 async function _pdfSaveDirect() {
@@ -2301,13 +2295,14 @@ async function _pdfSaveDirect() {
     const data = await res.json();
     if (!res.ok) { err.textContent = data.error || 'Erreur'; if (btn) { btn.disabled = false; btn.textContent = 'Créer le cycle'; } return; }
     const cycleId = data.cycle && data.cycle.id;
-    const renamed = Object.keys(vacs).length ? await _saveVacationsAndLink(cycleId, vacs, rename, existing) : [];
     const pool = document.getElementById('pdf-cyc-pool').value;
+    const diff = Object.keys(vacs).length ? await _saveVacationsAndLink(cycleId, vacs, rename, existing, pool) : { changed: [], added: [] };
     if (pool !== _admPool) { _admPool = pool; try { localStorage.setItem('adm_pool', pool); } catch(e) {} }
     closeModal(); loadCycles();
     var msg = 'Cycle "' + name + '" créé' + (Object.keys(vacs).length ? ' avec ' + Object.keys(vacs).length + ' vacation(s).' : '.');
-    if (renamed.length) msg += '\n\nVacations renommées :\n' + renamed.join('\n');
-    if (Object.keys(vacs).length) msg += '\n\nPenser à vérifier le panier repas dans l\'onglet Vacations.';
+    if (diff.changed.length) msg += '\n\nHoraires changés par rapport au cycle précédent :\n' + diff.changed.join('\n');
+    if (diff.added.length) msg += '\n\nNouvelles vacations (primes et panier à vérifier) :\n' + diff.added.join('\n');
+    if (Object.keys(vacs).length) msg += '\n\nPrimes, panier et jours sont repris du cycle précédent. Les vacations de ce cycle se modifient sans toucher aux autres cycles.';
     alert(msg);
   } catch(e) { err.textContent = 'Erreur : ' + e.message; if (btn) { btn.disabled = false; btn.textContent = 'Créer le cycle'; } }
 }

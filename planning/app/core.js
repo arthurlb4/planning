@@ -247,6 +247,8 @@ function getVAC(date){
           cycVacs[name]=v;
         }
       });
+      // vacation posée ce jour-là qui n'est plus celle du cycle (cycles séparés après coup) : toujours relue avec ses horaires
+      const _ov=(S.overrides||{})[key];if(_ov)[_ov.vac,_ov.exBase].forEach(function(n){if(n&&!cycVacs[n]&&_globalVacs[n])cycVacs[n]=_globalVacs[n];});
       return{...VAC_STD,...cycVacs,...(S.customVacs||{})};
     }
   }
