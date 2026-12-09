@@ -418,12 +418,15 @@ function _setTitle(el,txt){
 }
 // Lance le changement de titre au début d'un glissement (en même temps que le calendrier)
 function _titleTo(txt,d){var el=document.getElementById('mtit');if(!el)return;window._titleDir=d;_setTitle(el,txt);}
+// Nom de l'en-tête : celui du profil, sinon celui du compte ; gardé sur l'appareil pour s'afficher dès le chargement
+function _hdrName(){var n=S&&S.profile&&S.profile.name;if(!n){try{n=(JSON.parse(localStorage.getItem('auth_user')||'{}')||{}).name;}catch(e){}}n=n?capitalize(n):'';
+  if(n){try{localStorage.setItem('pl_hdr_name',n);}catch(e){}}return n||'Profil';}
 function render(){
   _startMigrate();
   if(S.matelasKeys&&Object.keys(S.matelasKeys).length)recalcAllMatelas();
   autoReportEph();
   applyTheme();
-  const _hpn2=document.getElementById('hdr-profile-name');if(_hpn2)_hpn2.textContent=capitalize((S.profile&&S.profile.name)||'Profil');
+  const _hpn2=document.getElementById('hdr-profile-name');if(_hpn2)_hpn2.textContent=_hdrName();
   const el_ml=document.getElementById('mtit'),el_heads=document.getElementById('heads'),el_cal=document.getElementById('cal');
   if(!el_ml)return;
   if(annualOpen){_fitAnnual();_setTitle(el_ml,String(curY));}
@@ -5455,7 +5458,7 @@ function saveProfileFromDD(pid){
   const _pfamens=document.getElementById('ps-pfamens');if(_pfamens)pr.profile.pfaMensuelle=_pfamens.checked;
   const newLine=pr.profile.anchorLine;
   _profs[pid]=pr;if(pid===_aid)S=pr;saveState();render();
-  const _hpn=document.getElementById('hdr-profile-name');if(_hpn&&S.profile)_hpn.textContent=S.profile.name||'Profil';
+  const _hpn=document.getElementById('hdr-profile-name');if(_hpn&&S.profile)_hpn.textContent=_hdrName();
 }
 
 
@@ -5758,7 +5761,7 @@ function applySettingsFromDD(pid,el){
   const oldLine=_profs[pid]&&_profs[pid].profile&&_profs[pid].profile.anchorLine;
   const newLine=pr.profile.anchorLine;
   _profs[pid]=pr;if(pid===_aid)S=pr;saveState();render();gcalUpdateBtn();
-  const _hpn=document.getElementById('hdr-profile-name');if(_hpn&&S.profile)_hpn.textContent=S.profile.name||'Profil';
+  const _hpn=document.getElementById('hdr-profile-name');if(_hpn&&S.profile)_hpn.textContent=_hdrName();
   // If line changed and Google connected, clear calendar then re-sync
   if(gcalTokens&&oldLine!==undefined&&oldLine!==newLine){
     _ask('La ligne a changé.\n\nVider le calendrier Google et le re-synchroniser ?',{ok:'Re-synchroniser',cancel:'Plus tard'}).then(function(ok){if(ok)gcalClear(true).then(function(){setTimeout(gcalHandleClick,500);});});
@@ -6504,7 +6507,7 @@ function init(){
     _lineSoon();
     var _vt0=Date.now();setTimeout(function(){_verCheck().then(function(){_verNow(_vt0);});},1500); // nouvelle version : rechargée tout de suite si rien n'a encore été touché
     const hpn=document.getElementById('hdr-profile-name');
-    if(hpn&&S&&S.profile)hpn.textContent=S.profile.name||'Profil';
+    if(hpn&&S&&S.profile)hpn.textContent=_hdrName();
     // inscription pas terminée (présentation, ligne et heures, paie) : on y revient, avant tout le reste ; terminée ailleurs : on la ferme
     if(S&&S.profile&&S.profile.setupPending)_suOpen();
     else if(document.getElementById('setup')){document.getElementById('setup').remove();SU=null;document.body.classList.remove('su-on');}
@@ -7108,7 +7111,7 @@ async function cloudRefresh(){
   _profs[pid]=cloud;S=cloud;_us=[];_rs=[];if(window._clLast&&window._clLast.pid===pid)_cbase[pid]={rev:window._clLast.rev,str:window._clLast.str};
   try{localStorage.setItem('pl_v8',JSON.stringify({p:_profs,a:_aid,u:_plU()}));localStorage.setItem(sigKey,cloudSig);}catch(e){}
   applyTheme();render();updateUrBtns();
-  var hpn=document.getElementById('hdr-profile-name');if(hpn&&S.profile)hpn.textContent=S.profile.name||'Profil';
+  var hpn=document.getElementById('hdr-profile-name');if(hpn&&S.profile)hpn.textContent=_hdrName();
   setSyncStatus('ok');
 }
 
