@@ -1260,6 +1260,7 @@ async function showCreateCycle(prefillData) {
     + '<div class="flex1 field"><label>Date de début</label><input type="date" id="cyc-start" value="' + (prefillData ? prefillData.startDate||'' : '') + '"></div>'
     + '<div class="flex1 field"><label>Date de fin (optionnel)</label><input type="date" id="cyc-end" value="' + (prefillData&&prefillData.endDate ? prefillData.endDate : '') + '"></div>'
     + '<div class="flex1 field"><label>Équipe</label><select id="cyc-pool">' + Object.keys(POOL_L).map(k => '<option value="' + k + '"' + (((prefillData && prefillData.pool) || _admPool) === k ? ' selected' : '') + '>' + POOL_L[k] + '</option>').join('') + '</select></div></div>'
+    + '<div id="cyc-ver" style="margin:0 0 14px;padding:12px 14px;border-radius:14px;border:0.5px solid var(--border)">' + _cycVerHtml(window._cycleWeeks) + '</div>'
     + '<div class="field"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><label id="cyc-grid-lbl">Grille du cycle (' + window._cycleWeeks.length + ' semaines × 7 jours)</label>'
     + '<div style="display:flex;gap:4px"><button class="btn btn-sm btn-ghost" onclick="addCycleWeek()">+ Semaine</button><button class="btn btn-sm btn-ghost" onclick="removeCycleWeek()">- Semaine</button></div></div>'
     + '<div style="overflow-x:auto" id="cyc-grid-wrap">' + gridHtml + '</div></div>'
@@ -1283,38 +1284,77 @@ function _vacGridLbl(code) {
   const v = _allVacs[code]; if (!v) return code;
   return _vacNm(code) + (v.deb && v.fin ? ' · ' + v.deb + '–' + v.fin : '');
 }
+// Grille : on choisit le NOM de la vacation ; ses horaires se règlent une seule fois pour tout le cycle (panneau au-dessus)
+const _cycDayKind = di => di === 5 ? 'sat' : di === 6 ? 'sun' : 'week';
+function _cycOkDay(n, di) { const ts = ((_allVacs[n] || {}).type || 'week').split(','); return ts.includes('all') || ts.includes(_cycDayKind(di)); }
+function _cycGridCodes(weeks) { return new Set(weeks.flat().filter(v => v && v !== 'null' && v !== 'RH')); }
+// Version retenue pour un nom posé un jour donné : celle déjà dans la grille, sinon rattachée au cycle, sinon celle du cycle le plus récent
+function _cycPick(name, di, weeks) {
+  const inGrid = _cycGridCodes(weeks), cycId = window._editingCycleId;
+  const L = Object.keys(_allVacs).filter(n => n !== 'RH' && !_allVacs[n].merged && _vacNm(n) === name && _cycOkDay(n, di));
+  const last = n => _cycUsing(n).reduce((m, c) => c.startDate > m ? c.startDate : m, '');
+  return L.sort((a, b) => (inGrid.has(b) - inGrid.has(a)) || ((((_allVacs[b].cycleIds || []).includes(cycId)) - ((_allVacs[a].cycleIds || []).includes(cycId)))) || (last(b) > last(a) ? 1 : last(b) < last(a) ? -1 : 0) || a.length - b.length || a.localeCompare(b))[0];
+}
+function _cycHours(n) { const v = _allVacs[n] || {}; return v.deb && v.fin ? v.deb + ' → ' + v.fin : 'sans horaires'; }
 function _buildCycleGridHtml(weeks) {
-  const cycId = window._editingCycleId;
-  // Toutes les versions de chaque vacation, sous leur nom et leurs horaires (le code reste caché) : celles du cycle d'abord
-  const inGrid = new Set(weeks.flat().filter(v => v && v !== 'null'));
-  const mine = n => inGrid.has(n) || (cycId && ((_allVacs[n] || {}).cycleIds || []).includes(cycId));
-  const byName = (a, b) => _vacNm(a).localeCompare(_vacNm(b), 'fr', { numeric: true }) || (_toMinAdmin(_allVacs[a].deb) || 9999) - (_toMinAdmin(_allVacs[b].deb) || 9999);
-  const codes = Object.keys(_allVacs || {}).filter(n => n !== 'RH' && (!_allVacs[n].merged || inGrid.has(n)));
-  const dayKind = di => di === 5 ? 'sat' : di === 6 ? 'sun' : 'week';
-  const okDay = (n, di) => { const ts = (_allVacs[n].type || 'week').split(','); return ts.includes('all') || ts.includes(dayKind(di)); };
+  const inGrid = _cycGridCodes(weeks), cycId = window._editingCycleId;
+  const names = [...new Set(Object.keys(_allVacs || {}).filter(n => n !== 'RH' && !_allVacs[n].merged).map(_vacNm))].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
+  const usedNames = new Set([...inGrid].map(_vacNm));
   function makeOpts(val, di) {
-    const o = n => `<option value="${n}"${val === n ? ' selected' : ''}>${_esc(_vacGridLbl(n))}</option>`;
-    const L = codes.filter(n => okDay(n, di) || n === val), a = L.filter(mine).sort(byName), b = L.filter(n => !mine(n)).sort(byName);
+    const sel = n => val === n ? ' selected' : '';
+    const opt = nm => {
+      // le même nom avec deux horaires dans la grille : les deux restent proposés, avec leurs horaires
+      const here = [...inGrid].filter(n => _vacNm(n) === nm && (_cycOkDay(n, di) || n === val));
+      if (here.length > 1) return here.map(n => `<option value="${n}"${sel(n)}>${_esc(nm)} · ${_esc(_cycHours(n))}</option>`).join('');
+      const code = val && _vacNm(val) === nm ? val : (here[0] || _cycPick(nm, di, weeks));
+      return code ? `<option value="${code}"${sel(code)}>${_esc(nm)}</option>` : '';
+    };
+    const a = names.filter(nm => usedNames.has(nm)).map(opt).join(''), b = names.filter(nm => !usedNames.has(nm)).map(opt).join('');
     return `<option value="null"${val === null || val === 'null' ? ' selected' : ''}>—</option><option value="RH"${val === 'RH' ? ' selected' : ''}>RH</option>`
-      + (a.length ? `<optgroup label="Ce cycle">${a.map(o).join('')}</optgroup>` : '') + (b.length ? `<optgroup label="Autres versions">${b.map(o).join('')}</optgroup>` : '');
+      + (a ? `<optgroup label="Dans ce cycle">${a}</optgroup>` : '') + (b ? `<optgroup label="Autres">${b}</optgroup>` : '');
   }
   const DAYS = ['Lu','Ma','Me','Je','Ve','Sa','Di'];
-  const SEL_STYLE = 'font-size:10px;padding:2px;border:0.5px solid var(--border);border-radius:3px;background:var(--bg2);color:var(--text);width:112px';
+  const SEL_STYLE = 'font-size:11px;padding:3px 2px;border:0.5px solid var(--border);border-radius:4px;background:var(--bg2);color:var(--text);width:96px';
   let h = `<table id="cyc-grid-table" style="border-collapse:collapse;font-size:11px"><tr><th style="padding:3px 6px;color:var(--text3)">S</th>${DAYS.map(d=>`<th style="padding:3px 8px;color:var(--text3)">${d}</th>`).join('')}<th></th></tr>`;
   weeks.forEach((week, wi) => {
     h += `<tr><td style="padding:3px 6px;color:var(--text3);font-weight:600">S${wi+1}</td>`;
     week.forEach((vac, di) => {
-      h += `<td style="padding:2px"><select data-w="${wi}" data-d="${di}" style="${SEL_STYLE}" title="${vac?_vacGridLbl(vac):''}" onchange="this.title=this.options[this.selectedIndex].text">${makeOpts(vac, di)}</select></td>`;
+      h += `<td style="padding:2px"><select data-w="${wi}" data-d="${di}" style="${SEL_STYLE}" title="${vac && vac !== 'RH' ? _esc(_cycHours(vac)) : ''}" onchange="syncCycleWeeksFromDOM();refreshCycleGrid()">${makeOpts(vac, di)}</select></td>`;
     });
     h += `<td><button onclick="removeCycleWeek(${wi})" style="font-size:10px;padding:1px 4px;border:0.5px solid var(--border);border-radius:3px;background:transparent;color:var(--text3);cursor:pointer">✕</button></td></tr>`;
   });
   return h + '</table>';
+}
+// Horaires de chaque vacation du cycle : un seul choix, appliqué à toutes ses cases
+function _cycVerHtml(weeks) {
+  const cnt = {}; weeks.flat().forEach(n => { if (n && n !== 'null' && n !== 'RH') cnt[n] = (cnt[n] || 0) + 1; });
+  const codes = Object.keys(cnt).sort((a, b) => _vacNm(a).localeCompare(_vacNm(b), 'fr', { numeric: true }) || (_toMinAdmin((_allVacs[a] || {}).deb) || 9999) - (_toMinAdmin((_allVacs[b] || {}).deb) || 9999));
+  if (!codes.length) return '';
+  const cycId = window._editingCycleId;
+  const row = code => {
+    const nm = _vacNm(code), ty = (_allVacs[code] || {}).type || 'week';
+    const vers = Object.keys(_allVacs).filter(n => _vacNm(n) === nm && n !== 'RH' && (!_allVacs[n].merged || n === code) && (((_allVacs[n].type || 'week') === ty) || n === code));
+    const also = n => { const o = _cycUsing(n).filter(c => c.id !== cycId).map(c => c.name || c.id); return o.length ? ' · aussi ' + o.join(', ') : ''; };
+    const ctl = vers.length > 1
+      ? `<select onchange="cycSwapVer('${code}',this.value)" title="Plusieurs horaires existent pour ${_esc(nm)}" style="font-size:12px;padding:3px 6px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg2);color:var(--text);width:100%;min-width:0">${vers.sort((a, b) => (_toMinAdmin(_allVacs[a].deb) || 0) - (_toMinAdmin(_allVacs[b].deb) || 0)).map(n => `<option value="${n}" title="${_esc(also(n))}"${n === code ? ' selected' : ''}>${_esc(_cycHours(n))}${n === code ? '' : _esc(also(n))}</option>`).join('')}</select>`
+      : `<span style="font-size:12px">${_esc(_cycHours(code))}</span>`;
+    return `<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 30px;align-items:center;gap:6px;min-width:0;min-height:26px"><b style="font-size:12px">${_esc(nm)}</b>${ctl}<span style="font-size:11px;color:var(--text3);text-align:right">${cnt[code]} j</span></div>`;
+  };
+  return `<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text3);margin-bottom:6px">Horaires dans ce cycle</div>`
+    + `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 20px">${codes.map(row).join('')}</div>`
+    + `<div style="font-size:11px;color:var(--text3);margin-top:6px">Changer un horaire ici le change dans toutes les cases du cycle. D'autres horaires pour une vacation : onglet Vacations, depuis l'onglet de ce cycle.</div>`;
+}
+function cycSwapVer(from, to) {
+  syncCycleWeeksFromDOM();
+  window._cycleWeeks = window._cycleWeeks.map(w => w.map(x => x === from ? to : x));
+  refreshCycleGrid();
 }
 function refreshCycleGrid() {
   const wrap = document.getElementById('cyc-grid-wrap');
   const lbl = document.getElementById('cyc-grid-lbl');
   if (!wrap) return;
   wrap.innerHTML = _buildCycleGridHtml(window._cycleWeeks);
+  const ver = document.getElementById('cyc-ver'); if (ver) ver.innerHTML = _cycVerHtml(window._cycleWeeks);
   if (lbl) lbl.textContent = `Grille du cycle (${window._cycleWeeks.length} semaines × 7 jours)`;
 }
 function addCycleWeek() {
