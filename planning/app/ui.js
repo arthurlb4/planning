@@ -5053,7 +5053,7 @@ function _exWeekHtml(mon){
 function _exOtherWeek(){var key=pendingKey||_lpk,mon=getMonday(new Date(key+'T12:00:00')),sun=new Date(mon);sun.setDate(mon.getDate()+6);
   var JS=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'],rows='';
   for(var i=0;i<7;i++){var d=new Date(mon);d.setDate(mon.getDate()+i);var k=dk(d),VAC=getVAC(d),g=getVac(d),cur=g.absent?null:(g.vac&&g.vac!=='RH'&&!(g.echange&&!g.ecSelf)?g.vac:'');
-    var ns=_cycleVacList(d)||Object.keys(VAC).filter(function(n){return VAC_STD[n]||_globalVacs[n];});
+    var ns=_cycleVacList(d)||Object.keys(VAC).filter(function(n){return VAC_STD[n]||(_globalVacs[n]&&!_globalVacs[n].merged);});
     if(cur&&ns.indexOf(cur)<0)ns=[cur].concat(ns);
     // Rangées par catégorie (Son, Cadre, Coord, Réal), puis par heure de début, avec un séparateur par catégorie
     var _ok=ns.filter(function(n){var v=VAC[n];return v&&!v.mixte&&v.dur>0&&n!=='RH'&&n!=='SV';}),opts='<option value="">Repos</option>';

@@ -235,8 +235,8 @@ select{padding:7px 30px 7px 12px;background:var(--btn) url("data:image/svg+xml,%
       <!-- Vacation : nom, catégorie, code -->
       <div class="vf-sec" style="margin-top:4px">
         <div class="vf-g3">
-          <div class="field"><label>Nom affiché</label><input type="text" id="vf-label" placeholder="A1" oninput="_vfSyncCode()"></div>
-          <div class="field"><label>Code</label><input type="text" id="vf-name" placeholder="= nom" oninput="window._vfCodeTouched=true"></div>
+          <div class="field"><label>Nom</label><input type="text" id="vf-label" placeholder="A1" oninput="_vfSyncCode()"></div>
+          <div class="field" style="display:none"><label>Code</label><input type="text" id="vf-name" placeholder="= nom" oninput="window._vfCodeTouched=true"></div>
           <div class="field"><label>Catégorie</label><select id="vf-cat"><option value="">Auto</option><option>Général</option><option>Coordination</option><option>Réal</option><option>Cadre</option></select></div>
         </div>
       </div>
@@ -545,7 +545,7 @@ async function loadVacations() {
     // Onglet par défaut : cycle en cours de l'équipe affichée
     const cur = _allCycles.find(c => c.id === _vacActiveTab);
     if (_vacHors) _vacActiveTab = 'none';
-    else if (_vacActiveTab === null || _vacActiveTab === 'none' || !cur || _poolOf(cur) !== _admPool) _vacActiveTab = _pickPoolCycle();
+    else if (_vacActiveTab !== 'byname' && (_vacActiveTab === null || _vacActiveTab === 'none' || !cur || _poolOf(cur) !== _admPool)) _vacActiveTab = _pickPoolCycle();
     renderPoolBars();
     renderVacTabs();
     renderVacList();
@@ -561,6 +561,7 @@ function renderVacTabs() {
     const active = _vacActiveTab === c.id;
     return `<div class="tab${active?' active':''}" onclick="switchVacTab('${c.id}')" style="font-size:12px;padding:5px 10px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${c.name||c.id}">${c.name||c.id}</div>`;
   });
+  tabs.push(`<div class="tab${_vacActiveTab === 'byname' ? ' active' : ''}" onclick="switchVacTab('byname')" style="font-size:12px;padding:5px 10px">Par nom</div>`);
   el.innerHTML = tabs.join('');
 }
 
@@ -616,13 +617,33 @@ function _vacRow(name, v, extra) {
   const pause = v.dur && total > v.dur ? ' · pause ' + fmtVacDur(total - v.dur) : '';
   const inc = (!v.mixte && (!(v.dur > 0) || !v.deb || !v.fin) ? '<span class="vbdg w">incomplète</span>' : '')
     + (_vacHors && (!_vacPools(v).length || ((p => p.to && p.to < new Date().toISOString().slice(0, 10))(_vacPeriod(v)))) ? '<span class="vbdg w">proposée à personne</span>' : '');
-  return `<div class="vrow" onclick="editVac('${name}')"><div class="vm"><div class="vn">${_esc(v.label || name)}${v.label && v.label !== name ? `<small>${_esc(name)}</small>` : ''}</div>`
+  return `<div class="vrow" onclick="editVac('${name}')"><div class="vm"><div class="vn">${_esc(v.label || name)}</div>`
     + `<div class="vt">${v.deb || '—'} → ${v.fin || '—'} · ${fmtVacDur(v.dur || 0)}${pause}</div><div>${_vacBadges(v)}${inc}</div></div>${extra || ''}</div>`;
 }
 function renderVacList() {
   _renderVacList0();
-  const el = document.getElementById('vac-list'), bad = _shortPauseVacs();
+  const el = document.getElementById('vac-list'), bad = _shortPauseVacs(), dup = _dupGroups();
+  if (el && dup.length) el.insertAdjacentHTML('afterbegin', `<div class="alert alert-orange" style="font-size:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">Versions identiques : ${dup.map(g => `<b>${_esc(_vacNm(g[0]))}</b> ×${g.length}`).join(', ')} (mêmes horaires, primes et jours)<button class="btn" style="margin-left:auto" onclick="mergeDups()">Fusionner</button></div>`);
   if (el && bad.length) el.insertAdjacentHTML('afterbegin', `<div class="alert alert-orange" style="font-size:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">Pause de moins de 45 min retirée de la durée (elle compte comme travail) : ${bad.map(x => `<b>${_esc(x.n)}</b> ${fmtVacDur(x.d)} → ${fmtVacDur(x.s)}`).join(', ')}<button class="btn" style="margin-left:auto" onclick="fixShortPauses()">Corriger</button></div>`);
+}
+// Versions identiques d'une même vacation (même nom, mêmes horaires, primes, jours) : regroupées par nom
+function _dupGroups() { const g = {}; Object.keys(_allVacs).filter(n => n !== 'RH' && !_allVacs[n].merged).forEach(n => { const k = _vacNm(n).toUpperCase() + '|' + _vacSig(_allVacs[n]); (g[k] = g[k] || []).push(n); }); return Object.values(g).filter(x => x.length > 1); }
+// Fusion : la version la plus utilisée reste ; les autres sont remplacées dans les grilles, puis masquées (les jours déjà posés gardent leurs horaires)
+async function mergeDups() {
+  const groups = _dupGroups(); if (!groups.length) return;
+  const plan = groups.map(g => { const keep = g.slice().sort((a, b) => _cycUsing(b).length - _cycUsing(a).length || a.length - b.length || a.localeCompare(b))[0]; return { keep, drop: g.filter(n => n !== keep) }; });
+  if (!confirm('Fusionner les versions identiques ?\n\n' + plan.map(p => _vacNm(p.keep) + ' : ' + p.drop.length + ' en double').join('\n') + '\n\nLes grilles des cycles sont mises à jour ; rien ne change pour les utilisateurs.')) return;
+  const rep = {}; plan.forEach(p => p.drop.forEach(d => rep[d] = p.keep));
+  try {
+    for (const c of _allCycles) { if (!(c.weeks || []).some(w => (w || []).some(x => rep[x]))) continue;
+      const weeks = c.weeks.map(w => (w || []).map(x => rep[x] || x));
+      await fetch(API + '/admin/cycle/update', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ cycle: { id: c.id, weeks } }) });
+      for (const k of new Set(c.weeks.flat().filter(x => rep[x]).map(x => rep[x]))) await fetch(API + '/admin/vacation/addcycle', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ name: k, cycleId: c.id }) }); }
+    for (const d of Object.keys(rep)) {
+      for (const id of (_allVacs[d].cycleIds || [])) await fetch(API + '/admin/vacation/removecycle', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ name: d, cycleId: id }) });
+      await fetch(API + '/admin/vacation/save', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ vacation: { name: d, merged: rep[d], pools: [] } }) }); }
+  } catch (e) { alert('Erreur réseau'); }
+  loadVacations();
 }
 function _shortPauseVacs() { return Object.keys(_allVacs).filter(n => n !== 'RH').map(n => { const v = _allVacs[n], s = v && v.deb && v.fin ? calcDur(fmtTimeToHHMM(v.deb), fmtTimeToHHMM(v.fin)) : 0; return { n, d: v && v.dur || 0, s }; }).filter(x => x.s && x.d && x.d < x.s && x.s - x.d < 45); }
 async function fixShortPauses() {
@@ -637,7 +658,7 @@ function _renderVacList0() {
   if (_vacHors) {
     // Hors de toute grille : proposées dans « Autres » aux équipes cochées
     const g = _allGridCodes();
-    const list = Object.keys(_allVacs).filter(n => n !== 'RH' && !g.has(n)).sort(byDeb);
+    const list = Object.keys(_allVacs).filter(n => n !== 'RH' && !g.has(n) && !_allVacs[n].merged).sort(byDeb);
     const chips = n => { const ps = _vacPools(_allVacs[n]), pd = _vacPeriod(_allVacs[n]); return '<div class="vx" onclick="event.stopPropagation()">' + Object.keys(POOL_L).map(k =>
       `<label class="vchip sm" style="padding:3px 7px"><input type="checkbox" ${ps.includes(k) ? 'checked' : ''} onchange="setVacPool('${n}','${k}',this.checked)">${POOL_L[k]}</label>`).join('') + `<span class="vper">${_periodTxt(pd)}</span></div>`; };
     // Réalisation : pas d'équipe ni de grille fixe, ses vacations restent ici ; puis les autres vacations hors grille
@@ -650,6 +671,15 @@ function _renderVacList0() {
       + `<div class="alert alert-blue" style="font-size:12px">Vacations qui ne sont dans aucune grille : cocher les équipes qui peuvent la choisir. Les vacations des grilles, elles, sont déjà proposées automatiquement aux autres équipes, dans « Autres ».</div>`
       + H('Réalisation · pas de grille fixe') + (real.length ? real.map(n => _vacRow(n, _allVacs[n], chips(n))).join('') : '<p style="color:var(--text3);font-size:12px">—</p>')
       + H('Autres') + (rest.length ? rest.map(n => _vacRow(n, _allVacs[n], chips(n))).join('') : '<p style="color:var(--text3);font-size:12px">—</p>');
+    return;
+  }
+  if (_vacActiveTab === 'byname') {
+    // Chaque vacation sous son nom, avec ses versions et les cycles de l'équipe qui utilisent chacune
+    const mineC = _allCycles.filter(c => _poolOf(c) === _admPool), g = {};
+    Object.keys(_allVacs).filter(n => n !== 'RH' && !_allVacs[n].merged && mineC.some(c => (c.weeks || []).some(w => (w || []).includes(n)))).forEach(n => { (g[_vacNm(n)] = g[_vacNm(n)] || []).push(n); });
+    const names = Object.keys(g).sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
+    el.innerHTML = `<div style="font-size:12px;color:var(--text3);margin-bottom:4px">Chaque vacation avec ses versions ; sous chacune, les cycles qui l'utilisent. Modifier une version depuis l'onglet d'un cycle propose de la changer pour ce cycle seulement.</div>`
+      + (names.map(nm => H(nm + (g[nm].length > 1 ? ' · ' + g[nm].length + ' versions' : '')) + g[nm].sort(byDeb).map(n => _vacRow(n, _allVacs[n], `<div class="vx"><span class="vper">${_cycUsing(n).filter(c => _poolOf(c) === _admPool).map(c => _esc(c.name || c.id)).join(' · ')}</span></div>`)).join('')).join('') || '<p style="color:var(--text3);font-size:12px">—</p>');
     return;
   }
   const cyc = _allCycles.find(c => c.id === _vacActiveTab);
@@ -860,7 +890,10 @@ function editVac(name) { showVacForm(name, _allVacs[name]); }
 
 // Bandeau « Remplacer dans la grille » (copie rattachée, grille encore sur l'original)
 
-async function saveVac() {
+// Ce qui fait une version de vacation (horaires, durée, panier, primes, jours) : deux versions identiques se fusionnent
+function _vacSig(v) { const p = v.primes || {}; return JSON.stringify([v.deb || '', v.fin || '', v.dur || 0, !!v.panier, !!v.mixte, !!p.antenne, !!p.reel, !!p.coord, v.type || 'week', (v.days || []).join()]); }
+function _cycUsing(code) { return _allCycles.filter(c => (c.weeks || []).some(w => (w || []).includes(code))); }
+async function saveVac(scope) {
   // Code vide : on reprend le nom affiché
   const name = document.getElementById('vf-name').value.trim() || document.getElementById('vf-label').value.trim();
   const deb = document.getElementById('vf-deb').value;
@@ -893,6 +926,29 @@ async function saveVac() {
     vacation.from = (document.getElementById('vf-from') || {}).value || ''; vacation.to = (document.getElementById('vf-to') || {}).value || ''; }
   // Nouvelle vacation : ne jamais écraser une vacation existante portant le même code
   if (!_editingVac && _allVacs[name]) { errEl.textContent = `Le code « ${name} » existe déjà : choisissez-en un autre (ex. ${incrementVacCode(name)}).`; return; }
+  // Modifiée depuis un cycle alors que d'autres cycles l'utilisent : demander si le changement vaut pour ce cycle seulement
+  const cyc = !_vacHors && _allCycles.find(c => c.id === _vacActiveTab), old = _editingVac && _allVacs[_editingVac];
+  if (cyc && old && (cyc.weeks || []).some(w => (w || []).includes(_editingVac)) && _vacSig(old) !== _vacSig(vacation)) {
+    const others = _cycUsing(_editingVac).filter(c => c.id !== cyc.id);
+    if (others.length && !scope) {
+      errEl.innerHTML = `<div style="color:var(--text);font-weight:400;line-height:1.45">« ${_esc(_vacNm(_editingVac))} » sert aussi dans ${others.map(c => '<b>' + _esc(c.name || c.id) + '</b>').join(', ')}. Ce changement vaut pour :</div>`
+        + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-green" onclick="saveVac('cycle')">« ${_esc(cyc.name || cyc.id)} » seulement</button><button class="btn" onclick="saveVac('all')">Tous ces cycles</button></div>`;
+      return;
+    }
+    if (scope === 'cycle') {
+      // nouvelle version pour ce cycle (code créé ici, jamais affiché) ; les autres cycles gardent l'ancienne
+      const code = incrementVacCode(_editingVac); vacation.name = code; if (!vacation.label) vacation.label = _vacNm(_editingVac);
+      try {
+        await fetch(API + '/admin/vacation/save', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ vacation }) });
+        const weeks = (cyc.weeks || []).map(w => (w || []).map(x => x === _editingVac ? code : x));
+        await fetch(API + '/admin/cycle/update', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ cycle: { id: cyc.id, weeks } }) });
+        await fetch(API + '/admin/vacation/addcycle', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ name: code, cycleId: cyc.id }) });
+        await fetch(API + '/admin/vacation/removecycle', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ name: _editingVac, cycleId: cyc.id }) });
+        closeVacForm(); loadVacations();
+      } catch (e) { errEl.textContent = 'Erreur réseau'; }
+      return;
+    }
+  }
 
   try {
     const res = await fetch(API + '/admin/vacation/save', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ vacation }) });
@@ -1219,34 +1275,29 @@ function syncCycleWeeksFromDOM() {
     }
   });
 }
+// Nom d'une vacation (celui que voient les utilisateurs) ; dans les grilles : nom et horaires, pour distinguer ses versions
+function _vacNm(code) { const v = _allVacs[code]; return (v && v.label) || code; }
 function _vacGridLbl(code) {
-  const l = _allVacs[code] && _allVacs[code].label;
-  return l && l !== code ? `${l} (${code})` : code;
+  const v = _allVacs[code]; if (!v) return code;
+  return _vacNm(code) + (v.deb && v.fin ? ' · ' + v.deb + '–' + v.fin : '');
 }
 function _buildCycleGridHtml(weeks) {
   const cycId = window._editingCycleId;
-  // Only vacations linked to this cycle (+ always RH + any code already in grid)
+  // Toutes les versions de chaque vacation, sous leur nom et leurs horaires (le code reste caché) : celles du cycle d'abord
   const inGrid = new Set(weeks.flat().filter(v => v && v !== 'null'));
-  const linked = Object.entries(_allVacs||{})
-    .filter(([n, v]) => n === 'RH' || inGrid.has(n) || (cycId && (v.cycleIds||[]).includes(cycId)))
-    .sort((a, b) => (_toMinAdmin(a[1].deb)||9999) - (_toMinAdmin(b[1].deb)||9999));
-  // di 0-4 = weekday, 5 = saturday, 6 = sunday
+  const mine = n => inGrid.has(n) || (cycId && ((_allVacs[n] || {}).cycleIds || []).includes(cycId));
+  const byName = (a, b) => _vacNm(a).localeCompare(_vacNm(b), 'fr', { numeric: true }) || (_toMinAdmin(_allVacs[a].deb) || 9999) - (_toMinAdmin(_allVacs[b].deb) || 9999);
+  const codes = Object.keys(_allVacs || {}).filter(n => n !== 'RH' && (!_allVacs[n].merged || inGrid.has(n)));
   const dayKind = di => di === 5 ? 'sat' : di === 6 ? 'sun' : 'week';
-  function vacsForDay(di) {
-    const kind = dayKind(di);
-    return ['null', 'RH', ...linked
-      .filter(([n, v]) => n !== 'RH' && (() => { const ts=(v.type||'week').split(','); return ts.includes('all')||ts.includes(kind); })())
-      .map(([n]) => n)];
-  }
+  const okDay = (n, di) => { const ts = (_allVacs[n].type || 'week').split(','); return ts.includes('all') || ts.includes(dayKind(di)); };
   function makeOpts(val, di) {
-    return vacsForDay(di).map(v => {
-      // Label (nom vu par les utilisateurs) + code interne entre parenthèses : A3 et sa copie A3b partagent le label A3
-      const lbl = v === 'null' ? '—' : _vacGridLbl(v);
-      return `<option value="${v}"${(val===null&&v==='null')||(val===v)?' selected':''}>${lbl}</option>`;
-    }).join('');
+    const o = n => `<option value="${n}"${val === n ? ' selected' : ''}>${_esc(_vacGridLbl(n))}</option>`;
+    const L = codes.filter(n => okDay(n, di) || n === val), a = L.filter(mine).sort(byName), b = L.filter(n => !mine(n)).sort(byName);
+    return `<option value="null"${val === null || val === 'null' ? ' selected' : ''}>—</option><option value="RH"${val === 'RH' ? ' selected' : ''}>RH</option>`
+      + (a.length ? `<optgroup label="Ce cycle">${a.map(o).join('')}</optgroup>` : '') + (b.length ? `<optgroup label="Autres versions">${b.map(o).join('')}</optgroup>` : '');
   }
   const DAYS = ['Lu','Ma','Me','Je','Ve','Sa','Di'];
-  const SEL_STYLE = 'font-size:10px;padding:2px;border:0.5px solid var(--border);border-radius:3px;background:var(--bg2);color:var(--text);width:80px';
+  const SEL_STYLE = 'font-size:10px;padding:2px;border:0.5px solid var(--border);border-radius:3px;background:var(--bg2);color:var(--text);width:112px';
   let h = `<table id="cyc-grid-table" style="border-collapse:collapse;font-size:11px"><tr><th style="padding:3px 6px;color:var(--text3)">S</th>${DAYS.map(d=>`<th style="padding:3px 8px;color:var(--text3)">${d}</th>`).join('')}<th></th></tr>`;
   weeks.forEach((week, wi) => {
     h += `<tr><td style="padding:3px 6px;color:var(--text3);font-weight:600">S${wi+1}</td>`;

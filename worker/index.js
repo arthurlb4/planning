@@ -849,7 +849,9 @@ async function handle(request, env, ctx) {
         ...(vac.from !== undefined ? (vac.from ? { from: vac.from } : {}) : existing.from ? { from: existing.from } : {}),
         ...(vac.to !== undefined ? (vac.to ? { to: vac.to } : {}) : existing.to ? { to: existing.to } : {}),
         // cat '' = revenir à la catégorie automatique
-        ...(vac.cat !== undefined ? (vac.cat ? { cat: vac.cat } : {}) : existing.cat ? { cat: existing.cat } : {})
+        ...(vac.cat !== undefined ? (vac.cat ? { cat: vac.cat } : {}) : existing.cat ? { cat: existing.cat } : {}),
+        // version fusionnée dans une autre (masquée ; gardée pour les jours déjà posés)
+        ...(vac.merged !== undefined ? (vac.merged ? { merged: String(vac.merged) } : {}) : existing.merged ? { merged: existing.merged } : {})
       };
       await env.PLANNING_DB.put('global:vacations', JSON.stringify(vacs));
       return resp({ ok: true });

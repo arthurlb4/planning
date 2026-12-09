@@ -242,7 +242,8 @@ function getVAC(date){
       // vacations de la grille du cycle : reconnues même sans être rattachées au cycle dans l'admin
       (activeCycle.weeks||[]).forEach(function(w){(w||[]).forEach(function(x){if(x)mine[x]=1;});});
       Object.entries(_globalVacs).forEach(function([name,v]){
-        if(Array.isArray(v.pools)?(mine[name]||othC[name]||(v.pools.indexOf(_poolAt(date))>=0&&(!v.from||v.from<=key)&&(!v.to||v.to>=key))):(!v.cycleIds||!v.cycleIds.length||v.cycleIds.includes(activeCycle.id)||mine[name]||v.cycleIds.some(function(id){return oth[id];})||othC[name])){
+        // version fusionnée dans une autre : gardée pour relire les jours déjà posés, jamais proposée
+        if(v.merged||(Array.isArray(v.pools)?(mine[name]||othC[name]||(v.pools.indexOf(_poolAt(date))>=0&&(!v.from||v.from<=key)&&(!v.to||v.to>=key))):(!v.cycleIds||!v.cycleIds.length||v.cycleIds.includes(activeCycle.id)||mine[name]||v.cycleIds.some(function(id){return oth[id];})||othC[name]))){
           cycVacs[name]=v;
         }
       });
@@ -1680,7 +1681,7 @@ function _dayVacRows(date,VAC){
     if(dw===6){rows=[['As1','As2','As3'],['Cs','Es','Fs'],['SV','Autre']];}
     else if(dw===0){rows=[['Ad1','Ad2','Ad3'],['Cd','Ed','Fd'],['SV','Autre']];}
     else{rows=[['A1','A2','A3','B1'],['C1','C2','D1','D2'],['P423'],['SV','Autre']];}
-    var customVacs=Object.keys(VAC).filter(v=>!VAC_STD[v]&&v!=='SV'&&!(S.customVacs&&S.customVacs[v]&&S.customVacs[v].hidden));
+    var customVacs=Object.keys(VAC).filter(v=>!VAC_STD[v]&&v!=='SV'&&!(_globalVacs[v]&&_globalVacs[v].merged)&&!(S.customVacs&&S.customVacs[v]&&S.customVacs[v].hidden));
     customVacs.forEach(function(cv){var found=false;rows.forEach(function(r){if(r.includes(cv))found=true;});if(!found)rows[rows.length-1].unshift(cv);});
   }
   return{rows:rows,sched:_scheduledVacs,acc:_accessibleVacs};
@@ -2807,7 +2808,7 @@ function _autreVacHtml(k,ex){
     const dt=dw===6?'sat':dw===0?'sun':'week',inGrid=new Set((window._cycleVacsShown||[])),key=dk(date),col=(dw+6)%7,me=_poolAt(date);
     const PL={antenne:'Antenne',cadre:'Cadre',coord:'Coordination'},has={},seen=new Set(),out=[];
     (window._cycleVacsShown||[]).forEach(function(n){var v=_globalVacs[n]||VAC[n];if(v)seen.add(String(v.label||n).toLowerCase());});
-    const ok=function(n){var v=_globalVacs[n];return v&&n!=='RH'&&n!=='SV'&&!v.mixte&&v.dur>0&&!inGrid.has(n);};
+    const ok=function(n){var v=_globalVacs[n];return v&&!v.merged&&n!=='RH'&&n!=='SV'&&!v.mixte&&v.dur>0&&!inGrid.has(n);};
     const add=function(cat,n){var l=String(_globalVacs[n].label||n).toLowerCase();if(seen.has(l))return;seen.add(l);_oc[n]=cat;out.push(n);};
     Object.keys(POOLS).forEach(function(p){if(p===me)return;var ac=_activeCycleOf(p,key);if(!ac)return;has[p]=1;
       ac.weeks.forEach(function(w){var c=w&&w[col];if(c&&ok(c))add(PL[p],c);});});
