@@ -792,6 +792,9 @@ function getState(date){
   // Échange: ec=rouge (I work it), ec2=grey (colleague covers)
   if(echange){
     if(!ecSelf)return FERIES.has(key)?'ec2-fer':'ec2';
+    // jour d'échange que je fais, posé en congé ou en rendu : l'affichage du congé ou du rendu l'emporte
+    if(c==='cg')return FERIES.has(key)?'cg-fer':'cg';
+    if(c==='rend'||c==='rend-hist')return FERIES.has(key)?'rend-fer':'rend';
     if(FERIES.has(key))return'ec-fer';
     return'ec';
   }

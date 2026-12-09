@@ -409,6 +409,10 @@ function situation(opts) {
     var k=dk(d),cv=getCycleVac(d).cycleVac,VAC=getVAC(d),m0=calcPrimesMois(2026,8).matin,late=Object.keys(VAC).filter(function(c){return VAC[c].deb&&_toMinApp(VAC[c].deb)>=480&&VAC[c].dur>0;})[0];
     S.overrides[k]={vac:late,echange:false,motif:'syndic'};var r=[getPayVac(d)===cv,calcPrimesMois(2026,8).matin===m0-1];S.overrides[k].vac=cv;r.push(calcPrimesMois(2026,8).matin===m0);delete S.overrides[k];return r;})()`), [true, true, true]); }
 
+// Jour d'échange posé en rendu ou en congé : affiché comme un rendu ou un congé (plus en rouge d'échange)
+{ const a = load('2026-10-11');
+  eq('Échange posé en rendu : affiché en rendu', a.run(`(function(){var k='2026-10-14',g=getVac;getVac=function(d){return dk(d)===k?{vac:'A1',echange:true,ecSelf:true,absent:false}:g(d);};S.conges={};var r=[getState(new Date(k+'T12:00:00'))];S.conges[k]='rend';r.push(getState(new Date(k+'T12:00:00')));S.conges[k]='cg';r.push(getState(new Date(k+'T12:00:00')));getVac=g;S.conges={};return r;})()`), ['ec', 'rend', 'cg']); }
+
 // Échange « Heures sup · demande de la direction » : la vacation faite compte en heures sup ; sans, les heures prévues comptent
 { const a = load('2026-10-11');
   eq('Échange avec ou sans heures sup demandées', a.run(`(function(){var mon=getMonday(new Date(2026,8,14,12)),rest=null,work=null;for(var i=0;i<7;i++){var d=new Date(mon);d.setDate(mon.getDate()+i);var c=getCycleVac(d).cycleVac;if(!c||c==='RH'){if(!rest)rest=dk(d);}else if(!work)work=dk(d);}
