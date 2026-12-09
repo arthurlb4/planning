@@ -2296,8 +2296,9 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
     // jours décomptés (semaine complète = 5 j…) et, à part, ceux qu'ils font gagner (fractionnement)
     if(cg.length){var n=0,g=0,rest=[];Object.keys(ys).forEach(function(y){var a=computeCongesRest(+y);n+=calcCongesUsedForYear(+y)-bu[y];g+=getCongesDroits(+y)-bd[y];rest.push(a+' j'+(Object.keys(ys).length>1?' en '+y:''));});
       out.push('<b style="color:var(--green)">Congés '+n+' j</b>'+(g>0?' <span style="color:var(--green)">· +'+g+' j de fractionnement</span>':'')+' <span style="color:var(--text3)">· reste '+rest.join(', ')+'</span>');}
-    if(rd.length){var last=rd[rd.length-1],dl2=new Date(last+'T12:00:00'),dispo=calcDispoAtDate(dl2);
-      out.push('<b style="color:var(--rend-text)">Rendus '+fmtMin(rd.reduce(function(t,k){return t+getDur(new Date(k+'T12:00:00'));},0))+'</b> <span style="color:'+(def>0?'var(--red)':'var(--text3)')+'">· '+(def>0?'manque '+fmtMin(def):'reste '+fmtMin(Math.max(0,dispo))+' au '+dl2.getDate()+' '+MCs[dl2.getMonth()])+'</span>');}
+    // reste : le même calcul que la case « Dispo » des soldes, pour le mois du dernier rendu choisi
+    if(rd.length){var last=rd[rd.length-1],lym=+last.slice(0,4)*12+(+last.slice(5,7)-1),dispo=calcTrueDispo(lym).total;
+      out.push('<b style="color:var(--rend-text)">Rendus '+fmtMin(rd.reduce(function(t,k){return t+getDur(new Date(k+'T12:00:00'));},0))+'</b> <span style="color:'+(def>0?'var(--red)':'var(--text3)')+'">· '+(def>0?'manque '+fmtMin(def):'reste '+fmtMin(Math.max(0,dispo))+' '+_deMois(lym).replace(/^d[e’']\s?/,'en ')+(Math.floor(lym/12)!==NOW.getFullYear()?' '+Math.floor(lym/12):''))+'</span>');}
   }finally{K.forEach(function(k){if(keep[k]===undefined)delete S.conges[k];else S.conges[k]=keep[k];});}
   if(ab.length)out.push('<b>Absence '+ab.length+' j</b>');
   if(dl.length)out.push('<b style="color:var(--red)">Retirer '+dl.length+' j</b>');
