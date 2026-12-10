@@ -3924,6 +3924,9 @@ function openMergedRenduCgModal(limit,tab){
     (function(){
       // restants / droits pour chaque type (jours posés répartis par type : choisi, sinon principaux d'abord)
       var A=_cgAlloc(nowY),n={};Object.keys(A).forEach(function(k){n[A[k]]=(n[A[k]]||0)+1;});
+      // jours mis au CET et jours décomptés en plus des jours posés (semaine complète…) : pris sur les principaux, puis ancienneté, fractionnés, flottants
+      var DR={cpp:soldeNow,anc:ancNow,fra:fractTotal,flo:flottants},ex=Math.max(0,usedNow-Object.keys(A).length)+cet;
+      ['cpp','anc','fra','flo'].forEach(function(t){var tk=Math.min(ex,Math.max(0,DR[t]-(n[t]||0)));n[t]=(n[t]||0)+tk;ex-=tk;});if(ex>0)n.cpp+=ex;
       var rd=function(t,dr){var r=dr-(n[t]||0);return `<span style="color:${r<0?'var(--red)':r>0?'var(--green)':'var(--text3)'}">${r}</span><span style="color:var(--text3);font-weight:400"> / ${dr} j</span>`;};
       var row=function(l,t,dr){return `<div class="recap-row"><span style="color:var(--text3)">${l}</span><b>${rd(t,dr)}</b></div>`;};
       var hd=t=>`${t}<span style="float:right;text-transform:none;letter-spacing:0;font-weight:400">restants / droits</span>`;
