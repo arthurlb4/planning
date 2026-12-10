@@ -1331,6 +1331,8 @@ function _payPageHtml(ym){
       if(c.paniers&&Math.abs(Number(c.paniers.bq)-Number(c.paniers.aq))<0.01)_pn='<span class="pp-n" style="color:var(--green)">+'+_e2(c.panUsed)+' <span class="tk">✓</span></span>';}
     _pl='<span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+_pl+'</span>';
     h+=row(_pl,v.supPaniers,null,c?(_pn||(c.paniers?bul(Math.abs(Number(c.paniers.bq)-Number(c.paniers.aq))<0.01,c.paniers.bm,'r:panier'):bul(false,0))):null);}
+  // Remboursements hors brut (mobilité, frais) : à côté des paniers, versés par le bulletin, absents de l'app (comptés dans l'écart)
+  if(c&&b&&b.hb)b.hb.forEach(function(x){h+='<div class="pp-r"><span class="pp-l"><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+_h(x.lbl.charAt(0)+x.lbl.slice(1).toLowerCase())+'</span></span>'+bul(false,x.mt,'h:'+x.lbl)+'<b style="color:var(--text3);font-weight:400">—</b></div>';});
   // Cumul depuis janvier : estimé de l'app ; colonne bulletin = brut des bulletins importés
   (function(){var cum=0,paid=0,nb=0;for(var mm=0;mm<=m;mm++){var pp=calcPayeMois(y,mm);if(pp&&pp.configured)cum+=pp.total;var bb=(S.bulletins||{})[y*12+mm];if(bb){paid+=bb.brut||0;nb++;}}
     h+='<div class="pp-r" style="padding:3px 0"><span class="pp-l">Depuis janvier</span>'+(c?'<span class="pp-n" style="color:var(--text3)">'+(nb?fe(paid):'')+'</span>':'')+'<b style="color:var(--gold-pay)">'+fe(cum)+'</b></div>';})();
@@ -1361,8 +1363,7 @@ function _payPageHtml(ym){
   if(P.greveRet>0||fixBy['Absence non rémunérée'])h+=tit('Absences non rémunérées')
     +P.greveDays.map(function(g,i){var d=new Date(g.k+'T12:00:00');return row(d.getDate()+' '+MCs[d.getMonth()]+' · '+(g.m==='greve'?'grève ':'')+(g.g==='h'?'1 heure':g.g==='dj'?'½ journée':'journée'),-g.r,null,i===P.greveDays.length-1?fn('Absence non rémunérée',-P.greveRet):null);}).join('')
     +(!P.greveDays.length?row('Absence non rémunérée',0,null,fn('Absence non rémunérée',0)):'');
-  // Hors brut, lus sur le bulletin (remboursements de frais, mobilité…) : versés en plus du salaire, sans effet sur le brut
-  if(b&&b.hb&&b.hb.length)h+=tit('Autres éléments de paie')+b.hb.map(function(x){return '<div class="pp-r"><span class="pp-l">'+_h(x.lbl.charAt(0)+x.lbl.slice(1).toLowerCase())+'<span style="display:block;font-size:11px;font-style:italic;color:var(--text3)">hors brut : versé en plus, compté dans l’écart (plus haut)</span></span><span class="pp-n">'+fmtEuro(x.mt).replace(/\s*€/,'')+'</span><b></b></div>';}).join('');
+  // Hors brut (remboursements de frais, mobilité…) : affichés en haut, sous les paniers
   if(c&&c.late.length)h+=tit('Rattrapages et autres lignes')+c.late.map(function(l){return '<div class="pp-r"><span class="pp-l">'+_h(l.lbl)+(l.q!=null?' ('+(_BUL_H[l.k]?fmtMin(Math.round(l.q*60)):l.q)+')':'')+'<span style="display:block;font-size:11px;font-style:italic">'+(l.info?'sans effet sur la comparaison':l.ym!=null&&l.ym<_calcStartYM()?'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+' : avant le début de la vérification, non vérifié':'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+((S.bulletins||{})[l.ym+1]?', manquait sur le <a onclick="event.stopPropagation();_swipeGo(-1,function(){openBulletinModal('+(l.ym+1)+')})" style="color:var(--blue);cursor:pointer;font-style:normal">bulletin '+_deMois(l.ym+1)+'</a>':''))+'</span></span><span class="pp-n" style="color:var(--text2)">'+fe(l.mt)+'</span><b style="color:var(--text3)">—</b></div>';}).join('');
   // Alerte demi-heure des HS : grisée, sans ⚠, quand l'écart HS correspondant est ignoré
   if(c){var _hsI=c.items.filter(function(i){return i.id==='a:hs'||i.id==='r:hsLow'||i.id==='r:hsHigh';}),_aIg=_hsI.length>0&&_hsI.every(function(i){return i.ign;});
