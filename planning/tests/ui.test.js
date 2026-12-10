@@ -310,7 +310,7 @@ function mockApi(route) {
         return out; });
       ok('PC : panneau à droite du calendrier, calendrier entier à l’écran', r.side && r.fits, JSON.stringify(r));
       ok('PC : onglets du panneau (Contrôle, Rendus, Congés, Soldes)', r.tabs.slice(0, 3).join() === 'suivi+,rendus+,conges+' && r.tabs[4] === 'home-', r.tabs.join());
-      ok('PC : onglet Poser (mode pose) et Réglages en menu déroulant', r.pose === 'pose,true|false|false,false' && r.set === 'true,fixed,true|false', r.pose + ' ' + r.set);
+      ok('PC : onglet Poser (mode pose) et Réglages en menu déroulant', r.pose === 'pose,true|true|false,false' && r.set === 'true,fixed,true|false', r.pose + ' ' + r.set);
       ok('PC : fiche du jour dans le panneau', r.day, JSON.stringify(r));
       ok('PC : mois suivant sur place (un seul calendrier)', r.month[0] && r.month[1] === 1, JSON.stringify(r.month));
       await ctx.close(); }

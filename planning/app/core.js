@@ -2746,11 +2746,13 @@ function _cvFKey(){var W=window._cvW||{},k=pendingKey;return W.when==='other'&&W
 // Sélecteurs du haut : Prévue (ce jour / un autre jour / semaine) ; pour un autre jour : rôle de ce jour et choix de l'autre jour (‹ › pour changer de semaine)
 // Rangée des jours (‹ › : autre semaine). Le jour ouvert = ce jour ; un autre jour = déplacement ou échange.
 // Sens déduit du jour ouvert : jour travaillé → « Fait le » (il est cédé) ; repos → « Vacation prévue le » (il est fait à la place)
-function _cvWhenHtml(key,W){var mon=getMonday(new Date(key+'T12:00:00'));mon.setDate(mon.getDate()+7*(W.wOff||0));
+// interrupteur « Un autre jour », sur la ligne du motif
+function _cvAutreTg(W){var on=W.ad||W.when==='other';return '<label style="display:flex;align-items:center;gap:8px;flex:none;font-size:13px;cursor:pointer" title="Échange ou déplacement avec un autre jour">Un autre jour<span class="tgl" style="display:inline-block"><input type="checkbox"'+(on?' checked':'')+' onchange="_cvAutreJour(this.checked)"><span class="tgl-s"></span></span></label>';}
+function _cvWhenHtml(key,W,inl){var mon=getMonday(new Date(key+'T12:00:00'));mon.setDate(mon.getDate()+7*(W.wOff||0));
   // « Un autre jour » (échange ou déplacement avec un autre jour de la semaine) : la frise des jours n'apparaît qu'une fois activé
   var on=W.ad||W.when==='other',tg='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 2px '+(on?'8px':'14px')+'"><span style="font-size:13px">Un autre jour <span style="font-size:11px;color:var(--text3)">échange ou déplacement</span></span>'
     +'<label class="tgl"><input type="checkbox"'+(on?' checked':'')+' onchange="_cvAutreJour(this.checked)"><span class="tgl-s"></span></label></div>';
-  if(!on)return tg;
+  if(inl)tg='';if(!on)return tg;
 
   var h=tg+'<div style="display:flex;align-items:baseline;justify-content:space-between;margin:0 2px 6px"><div style="font-size:11px;color:var(--text3)">'+(W.role==='give'?'Jour travaillé à la place':'Jour cédé en échange')+'</div>'
     +(W.wOff?'<span style="font-size:11px;color:var(--text)">semaine du '+mon.getDate()+' '+MCs[mon.getMonth()]+'</span>':'')+'</div>'

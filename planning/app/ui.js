@@ -6163,8 +6163,8 @@ function openCustomVacModal(){
   var mB=function(k,l){return '<option value="'+k+'"'+(motif===k?' selected':'')+'>'+l+'</option>';};
   // « Pourquoi ce changement ? » : chaque choix montre directement ce qu'il implique pour les primes
   if(key&&W.when==='other'&&motif==='autre'){motif='echange';window._cvMotif=motif;}
-  var opts=(key?'<div class="cv-sec">Motif</div><div id="cv-motif" style="margin-bottom:14px"><select id="cv-motif-sel" onchange="_cvSetMotif(this.value)" style="width:100%;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--r);font-size:15px;background:var(--bg2);color:var(--text);font-family:var(--font);-webkit-appearance:none">'
-      +(W.when==='other'?'':mB('autre','Horaires modifiés'))+mB('echange','Échange')+mB('forme','Formation suivie')+mB('formateur','Formateur')+mB('detache','Détachement')+mB('syndic','Délégation syndicale')+'</select></div>':'')
+  var opts=(key?'<div class="cv-sec">Motif</div><div id="cv-motif" style="display:flex;align-items:center;gap:12px;margin-bottom:'+(W.ad||W.when==='other'?'8px':'14px')+'"><select id="cv-motif-sel" onchange="_cvSetMotif(this.value)" style="flex:1;min-width:0;width:auto;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--r);font-size:15px;background:var(--bg2);color:var(--text);font-family:var(--font);-webkit-appearance:none">'
+      +(W.when==='other'?'':mB('autre','Horaires modifiés'))+mB('echange','Échange')+mB('forme','Formation suivie')+mB('formateur','Formateur')+mB('detache','Détachement')+mB('syndic','Délégation syndicale')+'</select>'+_cvAutreTg(W)+'</div>':'')
     ;
   window._cvCalcRef=cI?{n:cN,dur:cI.dur||0,nuit:calcNuitMinShift(cI),deb:cI.deb,fin:cI.fin}:{n:'',dur:0}; // mixte comprise : ses bornes servent au calcul « hors bornes »
   var dO='<option value="0">—</option>';for(var d=15;d<=600;d+=15)dO+='<option value="'+d+'"'+(x&&x.dur===d?' selected':'')+'>'+fmtMin(d)+'</option>';
@@ -6180,7 +6180,7 @@ function openCustomVacModal(){
     +(key?'<div style="font-size:11px;color:var(--text3);margin-bottom:12px">'+fmtDate(date)+'</div>':''))
     +(key&&(S.overrides||{})[key]&&(S.overrides||{})[key].echange?_exCurHtml(key):'')
     +(key&&window._cvDay&&window._cvDay.k===key?(window._cvDay.tabs||'')+'<div id="cv-modif">':'')
-    +(key?opts+_cvWhenHtml(key,W):'')
+    +(key?opts+_cvWhenHtml(key,W,1):'')
     // Quoi : horaires (ou vacation de l'échange) ; jour déjà modifié (hors échange) : retour à la vacation prévue au cycle
     +(key?'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="cv-sec">Vacation</div>'
       +(ov.vac&&!ov.echange?'<button type="button" class="adj-pill" style="width:auto;padding:0 12px;height:26px;font-size:13px;margin-bottom:6px" onclick="_cvRevert()">Revenir à l’original</button>':'')+'</div>':'')
