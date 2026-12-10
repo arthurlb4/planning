@@ -1315,12 +1315,13 @@ function _payPageHtml(ym){
     else msg='⚠ Le total correspond, mais des lignes diffèrent';
     var ig=c.status==='ecart'&&_bulIgn(ym,c),nI=c.nIgn||0;
     var _iT=_bulIgnTxt(c);
+    if(c.status==='ecart'&&!ig&&_EI.length)msg=c.paidLater?'Écart compté après le rattrapage payé en '+lt:''; // l'écart est en tête du détail ; ici ne reste que « Ignorer… »
     if(ig)msg=ym<_calcVerifYM()?'Avant le début du calcul : écarts non comptés':'Écarts ignorés';else if(c.status==='ecart'&&!(A>0.1)&&!c.badList.length)msg='✓ Conforme, écarts ignorés';
-    var _ML='<div style="font-size:'+(c.status==='ecart'&&!ig?12:11)+'px;font-weight:600;margin:'+(c.status==='ecart'&&!ig?'-4px 0 8px':'4px 0 4px')+';display:flex;align-items:baseline;gap:8px;color:'+(ig?'var(--text3)':c.status==='ecart'&&c.badList.length?'var(--amber)':'var(--green)')+'"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+msg+'</span>'
+    var _MLn='<div style="font-size:'+(c.status==='ecart'&&!ig?12:11)+'px;font-weight:600;margin:'+(c.status==='ecart'&&!ig?'-4px 0 8px':'4px 0 4px')+';display:flex;align-items:baseline;gap:8px;color:'+(ig?'var(--text3)':c.status==='ecart'&&c.badList.length?'var(--amber)':'var(--green)')+'"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+msg+'</span>'
       // tout ignoré (ou le reste conforme) : le montant ignoré dans la colonne bulletin
       +(/cart?s? ignorés/i.test(msg)&&_iT?'<span class="pp-n" style="font-weight:400;color:var(--text3)">'+_iT.replace(/\s*€/,'')+'</span>':'')
       +(c.status==='ecart'&&c.items.length?'<a style="font-weight:400;color:var(--blue);cursor:pointer;margin-left:auto;min-width:66px;text-align:right;flex-shrink:0;white-space:nowrap" onclick="event.stopPropagation();_openBulIgnMenu(this,'+ym+')">Ignorer…</a>':'')+'</div>';
-    h+=(c.status==='ecart'&&!ig?_bulEcartHtml(c,b,_EI)+_ML:_ML)
+    h+=(c.status==='ecart'&&!ig?_bulEcartHtml(c,b,_EI)+_MLn:_MLn)
     // Écarts ignorés en partie : combien et leur montant, sur une ligne à part
     // lignes que l'app ne calcule pas (indemnité, rattrapages…) : comprises dans le total ci-dessus, séparées ici
     // Montant des écarts ignorés dans la colonne bulletin (ligne à part si d'autres écarts restent)
@@ -1469,11 +1470,12 @@ function _bulEcartHtml(c,b,IT){
   var ln=function(L,sub,n,p,b,pad){return '<div class="ec-g" style="'+G+'padding:'+(pad||'3px 0')+'"><span style="min-width:0;line-height:1.3'+(b?';font-weight:600':';color:var(--text2)')+'">'+L+(sub?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sub+'</span>':'')+'</span>'+cell(n,'var(--red)',b)+cell(p,'var(--green)',b)+'</div>';};
   var N=IT.filter(function(i){return i.d<0;}),P=IT.filter(function(i){return i.d>0;}),sn=N.reduce(function(x,i){return x+i.d;},0),sp=P.reduce(function(x,i){return x+i.d;},0),s=sn+sp;
   if(!IT.length)var h='';else{
-  var h='<div class="ec-g" style="'+G+'font-size:11px;color:var(--text3);padding-bottom:2px"><span></span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
-    +N.concat(P).map(function(i){var q=lbl(i);return ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0);}).join('');
-  if(IT.length>1)h+='<div style="border-top:0.5px solid var(--border2);margin-top:4px">'+ln('Total','',sn,sp,1,'5px 0 1px')+'</div>';
-  // écart : dans la colonne de son signe
-  h+=ln('Écart','',s<0?s:0,s>0?s:0,1,'2px 0 0');}
+  // 1. l'écart, mis en valeur (montant dans la colonne de son signe) ; 2. total manque / trop perçu ; 3. détail des lignes
+  var big=function(v,col){return '<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:700;font-size:17px;color:'+col+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
+  var h='<div class="ec-g" style="padding:2px 0 6px;align-items:center"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b><span style="display:block;font-size:11px;color:var(--text3)">'+(Math.abs(s)<0.005?'le total correspond, des lignes diffèrent':s<0?'il manque '+fe(s)+' sur le bulletin':'le bulletin paie '+fe(s)+' de plus')+'</span></span>'+big(s<0?s:0,'var(--red)')+big(s>0?s:0,'var(--green)')+'</div>'
+    +'<div class="ec-g" style="'+G+'font-size:11px;color:var(--text3);padding:6px 0 2px;border-top:0.5px solid var(--border2)"><span></span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
+    +(IT.length>1?ln('Total','',sn,sp,1,'2px 0 6px'):'')
+    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+N.concat(P).map(function(i){var q=lbl(i);return ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0);}).join('')+'</div>';}
   // hors écart : rattrapages d'autres mois (comptés dans leur mois)
   var x=[],ls=c.lateSum||0;
   if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de rattrapages d’autres mois, comptés dans leur mois');
