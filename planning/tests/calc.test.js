@@ -512,5 +512,12 @@ function situation(opts) {
     var kept=all();w.forEach(function(k){S.excInfo[k]={m:'autre'};});var none=all();w.forEach(function(k){delete S.overrides[k];delete S.conges[k];});S.excInfo={};
     return [JSON.stringify(kept)===JSON.stringify(before),none.every(function(v,i){return v<=before[i];})&&none.some(function(v,i){return v<before[i];}),before.some(function(v){return v>0;})];})()`), [true, true, true]); }
 
+// Jours de fractionnement : seuls les congés principaux (CPP) comptent, pris en premier dans l'ordre des dates
+{ const a = load('2026-12-01');
+  eq('Fractionnement : 5 CPP en hiver et en automne ; au-delà des 25 CPP, les congés ne comptent plus', a.run(`(function(){var sv=S.conges,sp=S.profile.congesParAnnee;S.conges={};
+    ['2026-01-19','2026-01-20','2026-01-21','2026-01-22','2026-01-23','2026-09-21','2026-09-22','2026-09-23','2026-09-24','2026-09-25'].forEach(function(k){S.conges[k]='cg';});
+    var f1=getFractionnes(2026);S.profile.congesParAnnee={2026:7};var f2=getFractionnes(2026);S.conges=sv;S.profile.congesParAnnee=sp;
+    return [f1.hiver,f1.automne,f2.hiver,f2.automne,f2.cgAutumn];})()`), [1, 1, 1, 0, 2]); }
+
 console.log('\n' + (count - fails) + '/' + count + ' contrôles réussis');
 if (fails) process.exit(1);

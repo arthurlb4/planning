@@ -3898,7 +3898,8 @@ function openMergedRenduCgModal(limit,tab){
     +_rr('Jours d’ancienneté',ancNow+' j','var(--green)'))
     +_card('Fractionnés',`<div class="recap-row"><span style="color:var(--text3)">Forfait ancienneté</span><b style="color:${fractForfait?'var(--green)':'var(--text3)'}">${fractBase} j</b></div>`
     +`<div class="recap-row"><span style="color:var(--text3)">Hiver ${_per('15/01–15/03')} <span style="color:${cgWinter>=5?'var(--rend-text)':'var(--red)'};font-size:10px">${cgWinter}/5 j</span></span><b style="color:${fractHiver?'var(--green)':'var(--text3)'};">${fractHiver} j</b></div>`
-    +`<div class="recap-row"><span style="color:var(--text3)">Automne ${_per('15/09–30/11')} <span style="color:${cgAutumn>=5?'var(--rend-text)':'var(--red)'};font-size:10px">${cgAutumn}/5 j</span></span><b style="color:${fractAutomne?'var(--green)':'var(--text3)'};">${fractAutomne} j</b></div>`)
+    +`<div class="recap-row"><span style="color:var(--text3)">Automne ${_per('15/09–30/11')} <span style="color:${cgAutumn>=5?'var(--rend-text)':'var(--red)'};font-size:10px">${cgAutumn}/5 j</span></span><b style="color:${fractAutomne?'var(--green)':'var(--text3)'};">${fractAutomne} j</b></div>`
+    +`<div style="font-size:11px;color:var(--text3);line-height:1.4;margin-top:2px">Hiver et automne : 5 jours de congés principaux (CPP) ou plus dans la période. Les congés principaux sont comptés en premier, dans l’ordre des dates.</div>`)
     +_card('Flottants',`<div class="recap-row"><span style="color:var(--text3)">Fériés dimanche</span><b style="color:${flottants>0?'var(--green)':'var(--text3)'}">${flottants} j</b></div>`)
     +_card('Total',`<div class="recap-row"><span style="color:var(--text3)">Droits de l’année</span><b style="color:var(--text)">${soldeEffectif} j</b></div>`
     +_rr('Mis en CET',cet+' j','var(--amber)',_adjBtn('adjCET','-1,'+nowY,'−')+_adjBtn('adjCET','1,'+nowY,'+'))

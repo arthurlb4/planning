@@ -744,7 +744,10 @@ function getFlottants(year){
 function getFractionnes(year){
   const d1s=new Date(year,0,15),d1e=new Date(year,2,15),d2s=new Date(year,8,15),d2e=new Date(year,10,30);
   let cgWinter=0,cgAutumn=0;
-  Object.keys(S.conges||{}).forEach(function(k){if(S.conges[k]!=='cg'||!k.startsWith(year+''))return;const d=new Date(k+'T12:00:00');if(d>=d1s&&d<=d1e)cgWinter++;if(d>=d2s&&d<=d2e)cgAutumn++;});
+  // Accord (IX.2.2) : seuls les congés payés principaux (CPP) comptent. Les jours posés ne disent pas leur type :
+  // les CPP sont pris en premier, dans l'ordre des dates ; au-delà des CPP de l'année, ce sont d'autres congés (ancienneté…)
+  const cpp=getSoldeAnnee(year);let n=0;
+  Object.keys(S.conges||{}).filter(function(k){return S.conges[k]==='cg'&&k.startsWith(year+'-');}).sort().forEach(function(k){if(++n>cpp)return;const d=new Date(k+'T12:00:00');if(d>=d1s&&d<=d1e)cgWinter++;if(d>=d2s&&d<=d2e)cgAutumn++;});
   const forfait=getFractForfait(year),base=forfait?3:0,hiver=cgWinter>=5?1:0,automne=cgAutumn>=5?1:0;
   return{forfait,base,hiver,automne,cgWinter,cgAutumn,total:base+hiver+automne};
 }
