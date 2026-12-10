@@ -531,7 +531,7 @@ function renderMonth(el_heads,el_cal){
     html+=`<tr class="${rowCls.trim()}"><td class="wkn ${wknCls}" data-wn="${wn}"${cycleStartName?` data-cyc="${cycleStartName}"`:''}>${wn}</td>`;
     row.forEach((cell,_ci)=>{
       if(!cell){html+='<td><div class="dc"></div></td>';return;}
-      var _exrCls=(S.extraRendus&&S.extraRendus[cell.key])?' has-exr':'';if(!cell.overflow&&_ruleBad(cell.key))_exrCls+=' rule-bad';
+      var _exrCls=(S.extraRendus&&S.extraRendus[cell.key])?' has-exr':'';if(!cell.overflow&&_ruleBad(cell.key))_exrCls+=' rule-bad';var _gx=(S.excInfo||{})[cell.key];if(_gx&&_gx.g&&_gx.g!=='j')_exrCls+=' gv-part'; // grève d'1 h ou d'½ journée : jour gardé, texte en rouge
       html+=`<td${_ci>=5?' class="we"':''}><div class="dc s-${cell.st}${cell.today?' today':''}${_exrCls}" style="position:relative;${cell.overflow?'opacity:0.3;':''}">${cell.warnDot}<div class="dci" data-key="${cell.key}" onclick="openDay('${cell.key}')"><span class="dn">${cell.d}</span><span class="dv">${cell.lbl}</span></div></div></td>`;
     });
     if(isCurWeek){for(let _p=row.length;_p<7;_p++)html+='<td></td>';}
