@@ -1458,12 +1458,12 @@ function _bulEcartHtml(c,b,IT){
     if(i.fx&&i.lbl==='Absence non rémunérée')return Math.abs(i.fx.bm)<0.01?['Absence','pas retenue sur le bulletin']:Math.abs(i.fx.am)<0.01?['Absence','retenue en plus sur le bulletin']:['Absence non rémunérée',''];
     return [_h(i.lbl),''];};
   // Deux colonnes de largeur fixe (grille) : ce qui manque sur le bulletin (rouge) et le trop perçu (vert) ; montants toujours alignés
-  var G='display:grid;grid-template-columns:minmax(0,1fr) 72px 72px;column-gap:6px;align-items:baseline';
-  var cell=function(v,col,b){return '<span style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:'+col+(b?';font-weight:600':'')+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
-  var ln=function(L,sub,n,p,b,pad){return '<div style="'+G+';padding:'+(pad||'3px 0')+'"><span style="min-width:0;line-height:1.3'+(b?';font-weight:600':';color:var(--text2)')+'">'+L+(sub?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sub+'</span>':'')+'</span>'+cell(n,'var(--red)',b)+cell(p,'var(--green)',b)+'</div>';};
+  var G=''; // grille .ec-g : mêmes colonnes que bulletin / app (style.css)
+  var cell=function(v,col,b){return '<span style="text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:'+(b?700:600)+';color:'+col+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
+  var ln=function(L,sub,n,p,b,pad){return '<div class="ec-g" style="'+G+'padding:'+(pad||'3px 0')+'"><span style="min-width:0;line-height:1.3'+(b?';font-weight:600':';color:var(--text2)')+'">'+L+(sub?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sub+'</span>':'')+'</span>'+cell(n,'var(--red)',b)+cell(p,'var(--green)',b)+'</div>';};
   var N=IT.filter(function(i){return i.d<0;}),P=IT.filter(function(i){return i.d>0;}),sn=N.reduce(function(x,i){return x+i.d;},0),sp=P.reduce(function(x,i){return x+i.d;},0),s=sn+sp;
   if(!IT.length)var h='';else{
-  var h='<div style="'+G+';font-size:11px;color:var(--text3);padding-bottom:2px"><span></span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
+  var h='<div class="ec-g" style="'+G+'font-size:11px;color:var(--text3);padding-bottom:2px"><span></span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
     +N.concat(P).map(function(i){var q=lbl(i);return ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0);}).join('');
   if(IT.length>1)h+='<div style="border-top:0.5px solid var(--border2);margin-top:4px">'+ln('Total','',sn,sp,1,'5px 0 1px')+'</div>';
   // écart : dans la colonne de son signe
@@ -1472,7 +1472,7 @@ function _bulEcartHtml(c,b,IT){
   var x=[],ls=c.lateSum||0;
   if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de rattrapages d’autres mois, comptés dans leur mois');
   if(x.length)h+='<div style="font-size:12px;color:var(--text3);line-height:1.45;margin-top:6px">Pas compté ici : '+x.join(' · ')+'.</div>';
-  return h?'<div style="font-size:13px;background:rgba(128,128,128,.12);border-radius:10px;padding:6px 10px 8px;margin:4px 0 10px">'+h+'</div>':'';
+  return h?'<div style="font-size:13px;background:rgba(128,128,128,.12);border-radius:10px;padding:6px 10px 8px;margin:4px -10px 10px">'+h+'</div>':'';
 }
 function _bulEcart(){
   var nB=0,nBad=0,nPb=0,nOld=0,nIg=0,neg=0,pos=0,last=null;Object.keys(S.bulletins||{}).forEach(function(k){var ym=+k,c;nB++;if(last==null||ym>last)last=ym;
