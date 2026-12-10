@@ -3906,17 +3906,21 @@ function openMergedRenduCgModal(limit,tab){
   const _toggleStyle=fractForfait?'background:var(--rend-text);color:#fff;border-color:var(--rend-text)':'background:transparent;color:var(--text3);border-color:var(--border)';
   const _per=(t)=>`<span style="font-style:italic;font-size:10px;color:var(--text3)">${t}</span>`;
   const cgSection=
-    _card('Principaux',_adjRow('Congés principaux',soldeNow,'adjSoldeAnnee',nowY)
-    +_rr('Jours d’ancienneté',ancNow+' j','var(--green)'))
-    +_card('Fractionnés',`<div class="recap-row"><span style="color:var(--text3)">Forfait ancienneté</span><b style="color:${fractForfait?'var(--green)':'var(--text3)'}">${fractBase} j</b></div>`
-    +`<div class="recap-row"><span style="color:var(--text3)">Hiver ${_per('15/01–15/03')} <span style="color:${cgWinter>=5?'var(--rend-text)':'var(--red)'};font-size:10px">${cgWinter}/5 j</span></span><b style="color:${fractHiver?'var(--green)':'var(--text3)'};">${fractHiver} j</b></div>`
-    +`<div class="recap-row"><span style="color:var(--text3)">Automne ${_per('15/09–30/11')} <span style="color:${cgAutumn>=5?'var(--rend-text)':'var(--red)'};font-size:10px">${cgAutumn}/5 j</span></span><b style="color:${fractAutomne?'var(--green)':'var(--text3)'};">${fractAutomne} j</b></div>`
-    +`<div style="font-size:11px;color:var(--text3);line-height:1.4;margin-top:2px">Hiver et automne : 5 jours de congés principaux (CPP) ou plus dans la période.</div>`)
-    +_card('Posés par type',(function(){var A=_cgAlloc(nowY),n={};Object.keys(A).forEach(function(k){n[A[k]]=(n[A[k]]||0)+1;});
-      var dr={cpp:soldeNow,anc:ancNow,fra:fractTotal,flo:flottants};
-      return Object.keys(CG_T).map(function(t){var u=n[t]||0,o=u>dr[t];return `<div class="recap-row"><span style="color:var(--text3)">${CG_TS[t]}</span><b style="color:${o?'var(--red)':u?'var(--text)':'var(--text3)'}">${u} / ${dr[t]} j</b></div>`;}).join('')
-        +`<div style="font-size:11px;color:var(--text3);line-height:1.4;margin-top:2px">Jours posés / droits. Le type se choisit en posant (mode pose) ou dans la page du jour ; sans choix : principaux d’abord, puis ancienneté, fractionnés, flottants.</div>`;})())
-    +_card('Flottants',`<div class="recap-row"><span style="color:var(--text3)">Fériés dimanche</span><b style="color:${flottants>0?'var(--green)':'var(--text3)'}">${flottants} j</b></div>`)
+    (function(){
+      // restants / droits pour chaque type (jours posés répartis par type : choisi, sinon principaux d'abord)
+      var A=_cgAlloc(nowY),n={};Object.keys(A).forEach(function(k){n[A[k]]=(n[A[k]]||0)+1;});
+      var rd=function(t,dr){var r=dr-(n[t]||0);return `<span style="color:${r<0?'var(--red)':r>0?'var(--green)':'var(--text3)'}">${r}</span><span style="color:var(--text3);font-weight:400"> / ${dr} j</span>`;};
+      var row=function(l,t,dr){return `<div class="recap-row"><span style="color:var(--text3)">${l}</span><b>${rd(t,dr)}</b></div>`;};
+      var hd=t=>`${t}<span style="float:right;text-transform:none;letter-spacing:0;font-weight:400">restants / droits</span>`;
+      var cpp=`<div class="recap-row"><span style="color:var(--text3)">Congés principaux</span><div style="display:flex;align-items:center;gap:6px">${_adjBtn('adjSoldeAnnee',nowY+',-1','−')}${_adjBtn('adjSoldeAnnee',nowY+',1','+')}<b style="text-align:right">${rd('cpp',soldeNow)}</b></div></div>`;
+      var per=(lbl,p,c)=>`<span style="color:${c>=5?'var(--rend-text)':'var(--red)'};font-size:10px">${c}/5 CPP</span>`;
+      return _card(hd('Principaux'),cpp+row('Jours d’ancienneté','anc',ancNow))
+        +_card('Fractionnés',row('Fractionnés','fra',fractTotal)
+          +`<div class="recap-row"><span style="color:var(--text3)">Forfait ancienneté</span><b style="color:${fractForfait?'var(--text2)':'var(--text3)'};font-weight:400">${fractBase} j</b></div>`
+          +`<div class="recap-row"><span style="color:var(--text3)">Hiver ${_per('15/01–15/03')} ${per(0,0,cgWinter)}</span><b style="color:${fractHiver?'var(--text2)':'var(--text3)'};font-weight:400">${fractHiver} j</b></div>`
+          +`<div class="recap-row"><span style="color:var(--text3)">Automne ${_per('15/09–30/11')} ${per(0,0,cgAutumn)}</span><b style="color:${fractAutomne?'var(--text2)':'var(--text3)'};font-weight:400">${fractAutomne} j</b></div>`)
+        +_card('Flottants',row('Fériés dimanche','flo',flottants));
+    })()
     +_card('Total',`<div class="recap-row"><span style="color:var(--text3)">Droits de l’année</span><b style="color:var(--text)">${soldeEffectif} j</b></div>`
     +_rr('Mis en CET',cet+' j','var(--amber)',_adjBtn('adjCET','-1,'+nowY,'−')+_adjBtn('adjCET','1,'+nowY,'+'))
     +(cetTotal!==cet?_rr('CET total',cetTotal+' j','var(--text2)'):''));
