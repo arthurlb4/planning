@@ -519,5 +519,12 @@ function situation(opts) {
     var f1=getFractionnes(2026);S.profile.congesParAnnee={2026:7};var f2=getFractionnes(2026);S.conges=sv;S.profile.congesParAnnee=sp;
     return [f1.hiver,f1.automne,f2.hiver,f2.automne,f2.cgAutumn];})()`), [1, 1, 1, 0, 2]); }
 
+// Types de congés : un jour d'ancienneté choisi en automne ne compte pas comme CPP pour le fractionnement
+{ const a = load('2026-12-01');
+  eq('Types de congés : choisis, sinon principaux d’abord ; le fractionnement ne compte que les principaux', a.run(`(function(){var sv=S.conges,st=S.cgT;S.conges={};S.cgT={};
+    var K=['2026-09-21','2026-09-22','2026-09-23','2026-09-24','2026-09-25'];K.forEach(function(k){S.conges[k]='cg';});
+    var f1=getFractionnes(2026).automne;S.cgT['2026-09-21']='anc';var f2=getFractionnes(2026).automne,t=cgTypeOf('2026-09-21'),t2=cgTypeOf('2026-09-22');S.conges=sv;S.cgT=st;
+    return [f1,f2,t,t2];})()`), [1, 0, 'anc', 'cpp']); }
+
 console.log('\n' + (count - fails) + '/' + count + ' contrôles réussis');
 if (fails) process.exit(1);

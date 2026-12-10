@@ -741,16 +741,28 @@ function getFlottants(year){
   return Math.min(4,n);
 }
 // Fractionnés : forfait ancienneté (3 j) + 1 j si ≥5 CG du 15/01 au 15/03 + 1 j si ≥5 CG du 15/09 au 30/11
+// Types de congés : chaque jour posé en congé est d'un type ; choisi (S.cgT) ou, sinon, réparti automatiquement
+var CG_T={cpp:'Principal',anc:'Ancienneté',fra:'Fractionné',flo:'Flottant'},CG_TS={cpp:'Principaux',anc:'Ancienneté',fra:'Fractionnés',flo:'Flottants'};
+function _cgYearKeys(year){return Object.keys(S.conges||{}).filter(function(k){return S.conges[k]==='cg'&&k.startsWith(year+'-');}).sort();}
+// Principaux (CPP) : les jours choisis comme tels, puis les jours sans type, dans l'ordre des dates, jusqu'aux droits de l'année
+function _cgCpp(year){var T=S.cgT||{},ks=_cgYearKeys(year),out=[],cap=getSoldeAnnee(year)-ks.filter(function(k){return T[k]==='cpp';}).length;
+  ks.forEach(function(k){if(T[k]==='cpp')out.push(k);else if(!CG_T[T[k]]&&cap>0){out.push(k);cap--;}});return out;}
+// Accord (IX.2.2) : 3 jours forfaitaires, + 1 jour pour 5 CPP ou plus pris du 15/01 au 15/03, + 1 jour pour 5 CPP du 15/09 au 30/11
 function getFractionnes(year){
   const d1s=new Date(year,0,15),d1e=new Date(year,2,15),d2s=new Date(year,8,15),d2e=new Date(year,10,30);
   let cgWinter=0,cgAutumn=0;
-  // Accord (IX.2.2) : seuls les congés payés principaux (CPP) comptent. Les jours posés ne disent pas leur type :
-  // les CPP sont pris en premier, dans l'ordre des dates ; au-delà des CPP de l'année, ce sont d'autres congés (ancienneté…)
-  const cpp=getSoldeAnnee(year);let n=0;
-  Object.keys(S.conges||{}).filter(function(k){return S.conges[k]==='cg'&&k.startsWith(year+'-');}).sort().forEach(function(k){if(++n>cpp)return;const d=new Date(k+'T12:00:00');if(d>=d1s&&d<=d1e)cgWinter++;if(d>=d2s&&d<=d2e)cgAutumn++;});
+  _cgCpp(year).forEach(function(k){const d=new Date(k+'T12:00:00');if(d>=d1s&&d<=d1e)cgWinter++;if(d>=d2s&&d<=d2e)cgAutumn++;});
   const forfait=getFractForfait(year),base=forfait?3:0,hiver=cgWinter>=5?1:0,automne=cgAutumn>=5?1:0;
   return{forfait,base,hiver,automne,cgWinter,cgAutumn,total:base+hiver+automne};
 }
+// Type de chaque jour de congé de l'année : choisi, sinon principaux, puis ancienneté, fractionnés, flottants (dans la limite des droits)
+function _cgAlloc(year){
+  var T=S.cgT||{},ks=_cgYearKeys(year),out={},cpp=new Set(_cgCpp(year));ks.forEach(function(k){if(CG_T[T[k]])out[k]=T[k];else if(cpp.has(k))out[k]='cpp';});
+  var cnt=function(t){return ks.filter(function(k){return out[k]===t;}).length;},cap={anc:getCongesAnc(year)-cnt('anc'),fra:getFractionnes(year).total-cnt('fra'),flo:getFlottants(year)-cnt('flo')};
+  ks.forEach(function(k){if(out[k])return;var t=['anc','fra','flo'].filter(function(x){return cap[x]>0;})[0]||'cpp';out[k]=t;if(cap[t]!=null)cap[t]--;});
+  return out;
+}
+function cgTypeOf(k){var y=+k.slice(0,4);return _cgAlloc(y)[k]||null;}
 // Total des droits à congés de l'année (hors CET et jours posés)
 function getCongesDroits(year){return getSoldeAnnee(year)+getCongesAnc(year)+getFractionnes(year).total+getFlottants(year);}
 // Congés restants de l'année : principaux + ancienneté + fractionnés + flottants − posés − versés au CET cette année-là
