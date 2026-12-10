@@ -1314,13 +1314,13 @@ function _payPageHtml(ym){
     var ig=c.status==='ecart'&&_bulIgn(ym,c),nI=c.nIgn||0;
     var _iT=_bulIgnTxt(c);
     if(ig)msg=ym<_calcVerifYM()?'Avant le début du calcul : écarts non comptés':'Écarts ignorés';else if(c.status==='ecart'&&!(A>0.1)&&!c.badList.length)msg='✓ Conforme, écarts ignorés';
-    h+='<div style="font-size:'+(c.status==='ecart'&&!ig?14:11)+'px;font-weight:600;margin:4px 0 4px;display:flex;align-items:baseline;gap:8px;color:'+(ig?'var(--text3)':c.status==='ecart'&&c.badList.length?'var(--amber)':'var(--green)')+'"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+msg+'</span>'
+    var _ML='<div style="font-size:'+(c.status==='ecart'&&!ig?12:11)+'px;font-weight:600;margin:'+(c.status==='ecart'&&!ig?'-4px 0 8px':'4px 0 4px')+';display:flex;align-items:baseline;gap:8px;color:'+(ig?'var(--text3)':c.status==='ecart'&&c.badList.length?'var(--amber)':'var(--green)')+'"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+msg+'</span>'
       // tout ignoré (ou le reste conforme) : le montant ignoré dans la colonne bulletin
       +(/cart?s? ignorés/i.test(msg)&&_iT?'<span class="pp-n" style="font-weight:400;color:var(--text3)">'+_iT.replace(/\s*€/,'')+'</span>':'')
-      +(c.status==='ecart'&&c.items.length?'<a style="font-weight:400;color:var(--blue);cursor:pointer;margin-left:auto;min-width:66px;text-align:right;flex-shrink:0;white-space:nowrap" onclick="event.stopPropagation();_openBulIgnMenu(this,'+ym+')">Ignorer…</a>':'')+'</div>'
+      +(c.status==='ecart'&&c.items.length?'<a style="font-weight:400;color:var(--blue);cursor:pointer;margin-left:auto;min-width:66px;text-align:right;flex-shrink:0;white-space:nowrap" onclick="event.stopPropagation();_openBulIgnMenu(this,'+ym+')">Ignorer…</a>':'')+'</div>';
+    h+=(c.status==='ecart'&&!ig?_bulEcartHtml(c,b,_EI)+_ML:_ML)
     // Écarts ignorés en partie : combien et leur montant, sur une ligne à part
     // lignes que l'app ne calcule pas (indemnité, rattrapages…) : comprises dans le total ci-dessus, séparées ici
-    +(c.status==='ecart'&&!ig?_bulEcartHtml(c,b,_EI):'')
     // Montant des écarts ignorés dans la colonne bulletin (ligne à part si d'autres écarts restent)
     +(nI&&!ig&&!/écarts ignorés/.test(msg)?'<div class="pp-r" style="color:var(--text3)"><span class="pp-l">'+nI+' écart'+(nI>1?'s':'')+' ignoré'+(nI>1?'s':'')+'</span><span class="pp-n">'+_iT.replace(/\s*€/,'')+'</span><b></b></div>':'')
     // Ce que les lignes n'expliquent pas : visible ici aussi (pas seulement dans « Ignorer… »), avec où chercher
@@ -1445,7 +1445,7 @@ function _bilanCount(y,toMonth,toDay){
 }
 // Écart des bulletins, tous mois confondus (tuile Suivi et Vérification)
 // Détail de l'écart d'un bulletin : ce qui n'a pas été perçu, le trop perçu (ligne par ligne, avec les quantités), puis ce qui est hors écart
-var _ECL={antenne:'P. antenne',matin:'P. matin',reel:'P. réal',coord:'P. coord',nuit:'Nuit',hsLow:'HS ≤8h',hsHigh:'HS >8h',fer:'Fériés',dim:'Dimanche',rh:'Repos hebdo',panier:'Paniers',absResto:'Abs. restauration',cp:'Congés payés',autre:'Autre'};
+var _ECL={antenne:'Prime antenne',matin:'Prime matin',reel:'Prime réalisation',coord:'Prime coordination',nuit:'Nuit',hsLow:'HS ≤8h',hsHigh:'HS >8h',fer:'Fériés',dim:'Dimanche',rh:'Repos hebdo',panier:'Paniers',absResto:'Abs. restauration',cp:'Congés payés',autre:'Autre'};
 function _bulEcartHtml(c,b,IT){
   var fe=function(x){return fmtEuro(Math.abs(x));};
   // libellé + explication sur une 2e ligne (plus lisible qu'une phrase coupée dans la colonne)
