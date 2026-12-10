@@ -1302,7 +1302,9 @@ function _payPageHtml(ym){
   if(!vl)vl='<div style="color:var(--text3);padding:3px 0">Aucune.</div>';
   // En-tête et total brut comme l'ancien onglet Paie ; la colonne bulletin s'ajoute à gauche
   var h='<div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 0 2px"><span style="flex:1"></span>'+(c?'<span class="pp-n">bulletin</span>':'')+'<span class="pp-v">app</span></div>'
-    +'<div class="hd-card out"><div class="pp-r" style="padding:3px 0;margin-bottom:2px"><span style="flex:1;color:var(--text3)">total brut</span>'+(c?bul(c.status!=='ecart'||Math.abs(c.diff)<=0.05,b.brut,c.allIgn||null):'')+'<b style="font-size:15px;color:var(--gold-pay)">'+fe(P.total)+'</b></div>';
+    +'<div class="hd-card out">';
+  // total brut : sous la ligne de l'écart (Ignorer…), avec les autres totaux
+  var _TB='<div class="pp-r" style="padding:3px 0"><span style="flex:1;color:var(--text3)">total brut</span>'+(c?bul(c.status!=='ecart'||Math.abs(c.diff)<=0.05,b.brut,c.allIgn||null):'')+'<b style="font-size:15px;color:var(--gold-pay)">'+fe(P.total)+'</b></div>';
   // Écart ligne par ligne (bulletin − app), sans les écarts ignorés : même calcul que la tuile « Écart paie »
   var _EI=c?(c.items||[]).filter(function(i){return !i.ign&&Math.abs(i.d)>0.005;}):[],_EB=Math.round(_EI.reduce(function(t,i){return t+i.d;},0)*100)/100;
   if(c){var lt=c.later.map(function(f){return '<a onclick="_swipeGo('+(f>ym?1:-1)+',function(){openBulletinModal('+f+')})" style="color:inherit;text-decoration:underline;cursor:pointer">'+MC[f%12]+'</a>';}).join(', '),A=Math.abs(c.adj),msg;
@@ -1332,6 +1334,7 @@ function _payPageHtml(ym){
       if(_D&&_D.paid.some(function(x){return x.ym===_W;})&&c.items.some(function(i){return !i.ign&&/^r:(fer|dim|rh|hsLow|hsHigh)$/.test(i.id);}))
         h+='<div style="font-size:11px;margin:0 0 4px;display:flex;color:var(--text3)"><span>Génération de rendus à corriger</span><a style="'+_lk+'" onclick="_bulPayPropose(function(){openBulletinModal('+ym+')},1)">Vérifier ›</a></div>';
 }}
+  h+=_TB;
   var pR=(v.panierRate!=null?v.panierRate:getPanierRate());
   // Ligne paniers et ligne de statut toujours présentes : la case garde la même hauteur
   if(!c)h+='<div style="font-size:11px;margin:0 0 4px;color:var(--text3)">Pas de bulletin</div>';
