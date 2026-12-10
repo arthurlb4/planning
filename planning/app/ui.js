@@ -1938,7 +1938,7 @@ function openHdrMenu(){
   requestAnimationFrame(function(){veil.classList.add('on');m.classList.add('on');});}
 document.addEventListener('click',function(e){if(Date.now()-(window._eatClickAt||0)<500){window._eatClickAt=0;e.stopPropagation();e.preventDefault();}},true);
 // Barre d'onglets (téléphone) : l'onglet allumé suit la fenêtre ouverte
-function _tbGo(t){if(t==='pose'){if(window._PM)_pmEnd();else _pmStart(null);return;}_haptic();
+function _tbGo(t){if(t==='pose'){if(!window._PM)_pmStart(null);return;} // déjà en mode pose : on reste (Quitter / Annuler pour sortir)_haptic();
   if(t==='cal'){if(document.querySelector('#modal-root .overlay')){window._modalBack=null;window._tbRoot=null;closeModal();if(document.querySelector('#modal-root .overlay')){document.getElementById('modal-root').innerHTML='';_unlockBodyScroll();}}
     // déjà sur l'accueil : vers aujourd'hui ; déjà sur le mois en cours : actualiser (comme tirer vers le bas)
     else if(!annualOpen&&curM===NOW.getMonth()&&curY===NOW.getFullYear()&&window.scrollY<=0&&window._ptrRefresh)window._ptrRefresh();else goToday();}
@@ -2304,7 +2304,11 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
     // jours décomptés (semaine complète = 5 j…) et, à part, ceux qu'ils font gagner (fractionnement)
     if(cg.length){var n=0,g=0,rest=[];Object.keys(ys).forEach(function(y){var a=computeCongesRest(+y);n+=calcCongesUsedForYear(+y)-bu[y];g+=getCongesDroits(+y)-bd[y];rest.push(a+' j'+(Object.keys(ys).length>1?' en '+y:''));});
       var tc={};cg.forEach(function(k){var t=cgTypeOf(k);if(t)tc[t]=(tc[t]||0)+1;});var tl=Object.keys(CG_T).filter(function(t){return tc[t];}).map(function(t){return tc[t]+' '+CG_TS[t].toLowerCase();});
-      out.push('<b style="color:var(--green)">Congés '+n+' j</b>'+(tl.length>1||(tl.length&&!tc.cpp)?' <span style="color:var(--green)">('+tl.join(', ')+')</span>':'')+(g>0?' <span style="color:var(--green)">· +'+g+' j de fractionnement</span>':'')+' <span style="color:var(--text3)">· reste '+rest.join(', ')+'</span>');}
+      // types choisis au-delà des droits de l'année (ex. une semaine en ancienneté pour 1 jour) : annoncé en rouge
+      var DR={cpp:getSoldeAnnee,anc:getCongesAnc,fra:function(y){return getFractionnes(y).total;},flo:getFlottants},warn=[];
+      Object.keys(ys).forEach(function(y){var yk=_cgYearKeys(+y),T=S.cgT||{};Object.keys(DR).forEach(function(t){var sl=cg.filter(function(k){return k.slice(0,4)===y&&T[k]===t;}).length;if(!sl)return;
+        var tot=yk.filter(function(k){return T[k]===t;}).length,d=DR[t](+y);if(tot>d)warn.push('Pas assez de '+(t==='anc'?'jours d’ancienneté':CG_TS[t].toLowerCase())+(Object.keys(ys).length>1?' en '+y:'')+' : '+sl+' choisi'+(sl>1?'s':'')+', '+Math.max(0,d-(tot-sl))+' disponible'+(d-(tot-sl)>1?'s':''));});});
+      out.push('<b style="color:var(--green)">Congés '+n+' j</b>'+(tl.length>1||(tl.length&&!tc.cpp)?' <span style="color:var(--green)">('+tl.join(', ')+')</span>':'')+(g>0?' <span style="color:var(--green)">· +'+g+' j de fractionnement</span>':'')+' <span style="color:var(--text3)">· reste '+rest.join(', ')+'</span>');if(warn.length)out.push('<b style="color:var(--red)">'+warn.join('<br>')+'</b>');}
     // reste : le même calcul que la case « Dispo » des soldes, pour le mois du dernier rendu choisi
     if(rd.length){var last=rd[rd.length-1],lym=+last.slice(0,4)*12+(+last.slice(5,7)-1),dispo=calcTrueDispo(lym).total;
       out.push('<b style="color:var(--rend-text)">Rendus '+fmtMin(rd.reduce(function(t,k){return t+getDur(new Date(k+'T12:00:00'));},0))+'</b> <span style="color:'+(def>0?'var(--red)':'var(--text3)')+'">· '+(def>0?'manque '+fmtMin(def):'reste '+fmtMin(Math.max(0,dispo))+' '+_deMois(lym).replace(/^d[e’']\s?/,'en ')+(Math.floor(lym/12)!==NOW.getFullYear()?' '+Math.floor(lym/12):''))+'</span>');}
@@ -2348,7 +2352,7 @@ function _pmSum(){var P=window._PM,e=document.getElementById('pm-sum');if(!P||!e
 function _pmCgSync(){var P=window._PM;if(!P)return;P.cgk=P.cgk||{};var S2=P.tmp||P.sel;Object.keys(S2).forEach(function(k){if(S2[k]==='cg'&&!P.cgk[k])P.cgk[k]=P.cgT||'auto';});Object.keys(P.cgk).forEach(function(k){if(S2[k]!=='cg'&&P.sel[k]!=='cg')delete P.cgk[k];});}
 var _CGS={cpp:'P',anc:'Anc',fra:'Fr',flo:'Fl'};
 function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{};if(!off)_pmCgSync();[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var t=off?null:S2[e.getAttribute('data-key')];
-  var ct=t==='cg'&&P&&P.cgk&&P.cgk[e.getAttribute('data-key')];if(ct&&ct!=='auto')e.setAttribute('data-cgt',_CGS[ct]);else e.removeAttribute('data-cgt');
+  var ct=t==='cg'&&P&&P.cgk&&P.cgk[e.getAttribute('data-key')];if(ct&&ct!=='auto'){e.setAttribute('data-cgt',_CGS[ct]);e.setAttribute('data-cgk',ct);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}
   e.classList.toggle('pm-in',!!t);['cg','rend','absent','del'].forEach(function(x){e.classList.toggle('pm-'+x,t===x);});});if(!off){_pmSum();var w=document.getElementById('pm-week');if(w)w.disabled=!P.last;}}
 // Semaine : tous les jours de la semaine du dernier jour touché, au type choisi
 function _pmWeek(){var P=window._PM;if(!P||!P.last)return;var k=P.last,m=getMonday(new Date(k+'T12:00:00'));_haptic();for(var i=0;i<7;i++){var d=new Date(m);d.setDate(m.getDate()+i);var x=dk(d);if(_pmOk(x,P.type)){P.sel[x]=P.type;if(P.type==='cg'){P.cgk=P.cgk||{};P.cgk[x]=P.cgT||'auto';}}}_pmPaint();}
