@@ -1064,6 +1064,8 @@ function _bulParse(lines){
     if((m=reRap.exec(t))){var k=/PANIER/i.test(m[3])?'panier':_bulKey(m[3]);if(k)b.rap.push({ym:+m[1]*12+(+m[2]-1),k:k,lbl:m[3],q:_bulNum(m[4]),pu:_bulNum(m[5]),mt:_bulNum(m[6])});return;}
     // Paniers sans mois : ceux du mois de travail (mois précédent), comme les primes
     if((m=rePan.exec(t))){var pq=_bulNum(m[1]),pm=_bulNum(m[3]);if(!b.paniers)b.paniers={q:pq,pu:_bulNum(m[2]),mt:pm};else{b.paniers.q+=pq;b.paniers.mt=Math.round((b.paniers.mt+pm)*100)/100;}b.rap.push({ym:null,k:'panier',lbl:'PRIME DE PANIERS',q:pq,pu:_bulNum(m[2]),mt:pm});return;}
+    // Événements familiaux (retenue et paiement), quel que soit le format de la ligne : lus comme lignes « autre », la paire s'annule à la comparaison
+    if(!/SUPPL/.test(t)&&(m=/^(?:RAP (\d{4})(\d\d) )?(.*?\bEV(?:E|É)?N(?:EMENTS?|TS?)?\.? ?FAMIL.*?) (-?\d[\d ]*,\d\d)$/.exec(t))){b.rap.push({ym:m[1]?+m[1]*12+(+m[2]-1):null,k:'autre',lbl:m[3].replace(/(?: -?\d[\d ]*,\d+)+$/,''),q:null,mt:_bulNum(m[4])});return;}
     if(/^RAP /.test(t))return;
     // « ABSENCE NON REMUNEREE 160 1,00 15,548 -15,55 » : grève ou absence non payée (retenue, mois du bulletin)
     if((m=/^ABSENCE NON REMUNEREE(?: (\d+))? (\d+,\d+) (\d+,\d+) (-?\d+,\d+)$/.exec(t))){if(!b.absNR)b.absNR={q:0,mt:0,div:m[1]?+m[1]:null};b.absNR.q+=_bulNum(m[2]);b.absNR.mt=Math.round((b.absNR.mt+_bulNum(m[4]))*100)/100;return;}
@@ -1173,6 +1175,10 @@ function _panRappels(){
   });
   return{cover:cover,from:from,used:used};
 }
+function _bulNetPairs(L){var out=L.slice();
+  for(var i=0;i<out.length;i++){var r=out[i];if(!r||(r.k!=='autre'&&r.k!=='cp')||!(r.mt<0))continue;
+    for(var j=0;j<out.length;j++){var o=out[j];if(j!==i&&o&&(o.k==='autre'||o.k==='cp')&&o.ym===r.ym&&o.mt>0&&Math.abs(o.mt+r.mt)<0.005){out[i]=out[j]=null;break;}}}
+  return out.filter(Boolean);}
 function _bulCompare(b){
   var y=Math.floor(b.ym/12),m=b.ym%12,P=calcPayeMois(y,m),v=P.vars,W=b.ym-1,r2=function(x){return Math.round(x*100)/100;};
   var rows=[],late=[],alerts=[];
@@ -1180,6 +1186,8 @@ function _bulCompare(b){
   var bq={},bm={},autreW=0;
   // Bulletins importés avant : paniers sans ligne « rap », ils sont ceux du mois de travail
   var _rap=(b.rap||[]).slice();if(b.paniers&&!_rap.some(function(r){return r.k==='panier';}))_rap.push({ym:W,k:'panier',lbl:'PRIME DE PANIERS',q:b.paniers.q,mt:b.paniers.mt});
+  // retenue puis paiement de la même somme (événements familiaux, congés…) : les deux lignes s'annulent, retirées de la comparaison
+  _rap=_bulNetPairs(_rap);
   _rap.forEach(function(r){
     if(r.k==='cp')return; // retenue / paiement congés payés : se compensent, sans intérêt pour la comparaison
     // ligne inconnue du mois de travail : comparée aux primes spéciales saisies dans l'app (sinon « il manque » leur montant)
