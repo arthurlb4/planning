@@ -4126,7 +4126,7 @@ function openMergedRenduCgModal(limit,tab){
     +'</div>';
   const tabBtnS='flex:1;padding:8px 4px;font-size:13px;border:none;cursor:pointer;border-radius:8px;text-align:center;';
   document.getElementById('modal-root').innerHTML=
-    '<div class="overlay"'+(_modalWasOpen?' style="animation:none"':'')+' onclick="if(event.target===this)closeModal()"><div class="sheet smod'+(_isPhone()?' tabmod sv-one" data-title="'+_SV_T[tab||0]+'"':'"')+(_modalWasOpen?' style="animation:none"':'')+'>'
+    '<div class="overlay"'+(_modalWasOpen?' style="animation:none"':'')+' onclick="if(event.target===this)closeModal()"><div class="sheet smod'+(_isPhone()?' tabmod sv-one" data-title="'+(tab===1?'Congés '+nowY:_SV_T[tab||0])+'"':'"')+(_modalWasOpen?' style="animation:none"':'')+'>'
     +'<div class="sh"></div>'
     +'<div class="stabs-row">'
     +'<div class="stabs-sp"></div>'
