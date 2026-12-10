@@ -1206,7 +1206,9 @@ function _bulCompare(b){
   // Paniers : « RAP » sans mois = mois de travail ; un écart compte comme une ligne qui diffère (le brut n'en dépend pas)
   var nBad=rows.filter(function(r){return !r.ok;}).length+fixed.filter(function(f){return !f.ok;}).length;
   var redSum=fixed.reduce(function(t,f){return t+(f.red?f.bm-f.am:0);},0); // PFA/NAO réduites pour absence : retirées de l'écart
-  var adj=r2(diff+paidLater-lateSum+panDiff-redSum),later=(PR.from[b.ym]||[]).slice();if(panCov)panLater=1;rows.forEach(function(r){r.rFrom.forEach(function(f){if(later.indexOf(f)<0)later.push(f);});});
+  // remboursements hors brut (mobilité, frais) : versés en plus, comptés dans l'écart à la demande (ignorables ligne par ligne)
+  var hbS=r2((b.hb||[]).reduce(function(t,x){return t+(x.mt||0);},0));
+  var adj=r2(diff+paidLater-lateSum+panDiff-redSum+hbS),later=(PR.from[b.ym]||[]).slice();if(panCov)panLater=1;rows.forEach(function(r){r.rFrom.forEach(function(f){if(later.indexOf(f)<0)later.push(f);});});
   var status=nBad||alerts.length?'ecart':Math.abs(adj)>0.1?'ecart':paidLater||panLater?'later':late.some(function(l){return !l.info;})?'late':'ok';
   var badList=rows.filter(function(r){return !r.ok;}).map(function(r){return r.k==='panier'?'Paniers':(_BUL_LBL[r.k]||r.k);}).concat(fixed.filter(function(f){return !f.ok;}).map(function(f){return f.lbl;}));
   // L'alerte « demi-heure » des HS décrit le même problème qu'une ligne HS en écart : comptée une seule fois
@@ -1214,6 +1216,7 @@ function _bulCompare(b){
   // Lignes en écart, chacune avec son montant (bulletin − app) ; ce que les lignes n'expliquent pas forme un « reste »
   var items=rows.filter(function(r){return !r.ok;}).map(function(r){return{id:'r:'+r.k,lbl:r.k==='panier'?'Paniers':(_BUL_LBL[r.k]||r.k),d:r2(r.bm+r.rm-r.am),row:r};})
     .concat(fixed.filter(function(f){return !f.ok;}).map(function(f){return{id:'f:'+f.lbl,lbl:f.lbl,d:r2(f.bm-f.am),fx:f};}));
+  (b.hb||[]).forEach(function(x){if(Math.abs(x.mt)>0.005)items.push({id:'h:'+x.lbl,lbl:x.lbl.charAt(0)+x.lbl.slice(1).toLowerCase(),d:r2(x.mt),hb:1});});
   late.forEach(function(l){if(l.info&&!l.spec&&Math.abs(l.mt)>0.005)items.push({id:'l:'+l.lbl,lbl:l.lbl.charAt(0)+l.lbl.slice(1).toLowerCase(),d:r2(l.mt),autre:1});});
   if(!hsBad&&alerts.length)items.push({id:'a:hs',lbl:'Heures sup (demi-heure)',d:0,hs:rows.filter(function(r){return (r.k==='hsLow'||r.k==='hsHigh')&&r.bq%30;})});
   var res=r2(adj-items.reduce(function(s,i){return s+i.d;},0));if(Math.abs(res)>0.1)items.push({id:'reste',lbl:'Écart non expliqué par une ligne',d:res});
@@ -1359,7 +1362,7 @@ function _payPageHtml(ym){
     +P.greveDays.map(function(g,i){var d=new Date(g.k+'T12:00:00');return row(d.getDate()+' '+MCs[d.getMonth()]+' · '+(g.m==='greve'?'grève ':'')+(g.g==='h'?'1 heure':g.g==='dj'?'½ journée':'journée'),-g.r,null,i===P.greveDays.length-1?fn('Absence non rémunérée',-P.greveRet):null);}).join('')
     +(!P.greveDays.length?row('Absence non rémunérée',0,null,fn('Absence non rémunérée',0)):'');
   // Hors brut, lus sur le bulletin (remboursements de frais, mobilité…) : versés en plus du salaire, sans effet sur le brut
-  if(b&&b.hb&&b.hb.length)h+=tit('Autres éléments de paie')+b.hb.map(function(x){return '<div class="pp-r"><span class="pp-l">'+_h(x.lbl.charAt(0)+x.lbl.slice(1).toLowerCase())+'<span style="display:block;font-size:11px;font-style:italic;color:var(--text3)">hors brut : versé en plus, sans effet sur la comparaison</span></span><span class="pp-n">'+fmtEuro(x.mt).replace(/\s*€/,'')+'</span><b></b></div>';}).join('');
+  if(b&&b.hb&&b.hb.length)h+=tit('Autres éléments de paie')+b.hb.map(function(x){return '<div class="pp-r"><span class="pp-l">'+_h(x.lbl.charAt(0)+x.lbl.slice(1).toLowerCase())+'<span style="display:block;font-size:11px;font-style:italic;color:var(--text3)">hors brut : versé en plus, compté dans l’écart (plus haut)</span></span><span class="pp-n">'+fmtEuro(x.mt).replace(/\s*€/,'')+'</span><b></b></div>';}).join('');
   if(c&&c.late.length)h+=tit('Rattrapages et autres lignes')+c.late.map(function(l){return '<div class="pp-r"><span class="pp-l">'+_h(l.lbl)+(l.q!=null?' ('+(_BUL_H[l.k]?fmtMin(Math.round(l.q*60)):l.q)+')':'')+'<span style="display:block;font-size:11px;font-style:italic">'+(l.info?'sans effet sur la comparaison':l.ym!=null&&l.ym<_calcStartYM()?'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+' : avant le début de la vérification, non vérifié':'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+((S.bulletins||{})[l.ym+1]?', manquait sur le <a onclick="event.stopPropagation();_swipeGo(-1,function(){openBulletinModal('+(l.ym+1)+')})" style="color:var(--blue);cursor:pointer;font-style:normal">bulletin '+_deMois(l.ym+1)+'</a>':''))+'</span></span><span class="pp-n" style="color:var(--text2)">'+fe(l.mt)+'</span><b style="color:var(--text3)">—</b></div>';}).join('');
   // Alerte demi-heure des HS : grisée, sans ⚠, quand l'écart HS correspondant est ignoré
   if(c){var _hsI=c.items.filter(function(i){return i.id==='a:hs'||i.id==='r:hsLow'||i.id==='r:hsHigh';}),_aIg=_hsI.length>0&&_hsI.every(function(i){return i.ign;});
@@ -1431,6 +1434,7 @@ function _bulEcartHtml(c,b,IT){
   var fe=function(x){return fmtEuro(Math.abs(x)).replace(/\s*€/,'');};
   var lbl=function(i){
     if(i.id==='reste')return 'Non expliqué';
+    if(i.hb)return _h(i.lbl)+' <span style="color:var(--text3)">· remboursement hors brut</span>';
     if(i.autre)return _h(i.lbl)+' <span style="color:var(--text3)">· ligne que l’app ne calcule pas</span>';
     if(i.row){var r=i.row,n=_ECL[r.k]||i.lbl,bq=(r.bq||0)+(r.rq||0),aq=r.aq||0,hr=/^(nuit|hsLow|hsHigh|fer|dim|rh)$/.test(r.k);
       return n+(bq!==aq?' <span style="color:var(--text3)">· '+(hr?fmtMin(bq):bq)+' sur le bulletin, '+(hr?fmtMin(aq):aq)+' dans l’app</span>':'');}
@@ -1445,8 +1449,7 @@ function _bulEcartHtml(c,b,IT){
   // hors écart : lignes que l'app ne calcule pas (comprises dans le brut) et remboursements hors brut
   var x=[],ls=c.lateSum||0,hb=b&&b.hb?b.hb.reduce(function(t,y){return t+y.mt;},0):0;
   if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de rattrapages d’autres mois, comptés dans leur mois');
-  if(Math.abs(hb)>0.1)x.push(fmtEuro(hb)+' de remboursements, versés hors brut');
-  if(x.length){var tb=Math.round((c.adj+ls)*100)/100;h+='<div style="font-size:11px;color:var(--text3);line-height:1.45;margin:4px 0 4px">Hors écart (plus bas) : '+x.join(' · ')+'.'+(Math.abs(ls)>0.1&&Math.abs(tb)>0.1?' Total brut du bulletin : '+(tb<0?'−':'+')+fmtEuro(Math.abs(tb))+' par rapport à l’app.':'')+'</div>';}
+  if(x.length){var tb=Math.round((c.diff||0)*100)/100;h+='<div style="font-size:11px;color:var(--text3);line-height:1.45;margin:4px 0 4px">Hors écart (plus bas) : '+x.join(' · ')+'.'+(Math.abs(ls)>0.1&&Math.abs(tb)>0.1?' Total brut du bulletin : '+(tb<0?'−':'+')+fmtEuro(Math.abs(tb))+' par rapport à l’app.':'')+'</div>';}
   return h?'<div style="margin:2px 0 6px">'+h+'</div>':'';
 }
 function _bulEcart(){
