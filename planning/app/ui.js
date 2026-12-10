@@ -2296,16 +2296,19 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
   if(!S.conges)S.conges={};
   // pose simulée le temps du calcul (décompte réel, soldes au moment des jours posés), puis défaite
   var keep={};K.forEach(function(k){keep[k]=S.conges[k];});
+  // type de chaque congé choisi (mode pose) : simulé aussi, pour le fractionnement et le détail
+  var CK=(window._PM&&window._PM.cgk)||{},keepT=Object.assign({},S.cgT||{});S.cgT=S.cgT||{};cg.forEach(function(k){var t=CK[k];if(t&&t!=='auto')S.cgT[k]=t;else delete S.cgT[k];});
   var ys={};cg.forEach(function(k){ys[k.slice(0,4)]=1;});var b={},bu={},bd={};Object.keys(ys).forEach(function(y){b[y]=computeCongesRest(+y);bu[y]=calcCongesUsedForYear(+y);bd[y]=getCongesDroits(+y);});
   var def=rd.length?canPlaceRendu(rd):0;
   try{cg.forEach(function(k){S.conges[k]='cg';});rd.forEach(function(k){S.conges[k]='rend';});dl.forEach(function(k){delete S.conges[k];});
     // jours décomptés (semaine complète = 5 j…) et, à part, ceux qu'ils font gagner (fractionnement)
     if(cg.length){var n=0,g=0,rest=[];Object.keys(ys).forEach(function(y){var a=computeCongesRest(+y);n+=calcCongesUsedForYear(+y)-bu[y];g+=getCongesDroits(+y)-bd[y];rest.push(a+' j'+(Object.keys(ys).length>1?' en '+y:''));});
-      out.push('<b style="color:var(--green)">Congés '+n+' j</b>'+(g>0?' <span style="color:var(--green)">· +'+g+' j de fractionnement</span>':'')+' <span style="color:var(--text3)">· reste '+rest.join(', ')+'</span>');}
+      var tc={};cg.forEach(function(k){var t=cgTypeOf(k);if(t)tc[t]=(tc[t]||0)+1;});var tl=Object.keys(CG_T).filter(function(t){return tc[t];}).map(function(t){return tc[t]+' '+CG_TS[t].toLowerCase();});
+      out.push('<b style="color:var(--green)">Congés '+n+' j</b>'+(tl.length>1||(tl.length&&!tc.cpp)?' <span style="color:var(--green)">('+tl.join(', ')+')</span>':'')+(g>0?' <span style="color:var(--green)">· +'+g+' j de fractionnement</span>':'')+' <span style="color:var(--text3)">· reste '+rest.join(', ')+'</span>');}
     // reste : le même calcul que la case « Dispo » des soldes, pour le mois du dernier rendu choisi
     if(rd.length){var last=rd[rd.length-1],lym=+last.slice(0,4)*12+(+last.slice(5,7)-1),dispo=calcTrueDispo(lym).total;
       out.push('<b style="color:var(--rend-text)">Rendus '+fmtMin(rd.reduce(function(t,k){return t+getDur(new Date(k+'T12:00:00'));},0))+'</b> <span style="color:'+(def>0?'var(--red)':'var(--text3)')+'">· '+(def>0?'manque '+fmtMin(def):'reste '+fmtMin(Math.max(0,dispo))+' '+_deMois(lym).replace(/^d[e’']\s?/,'en ')+(Math.floor(lym/12)!==NOW.getFullYear()?' '+Math.floor(lym/12):''))+'</span>');}
-  }finally{K.forEach(function(k){if(keep[k]===undefined)delete S.conges[k];else S.conges[k]=keep[k];});}
+  }finally{K.forEach(function(k){if(keep[k]===undefined)delete S.conges[k];else S.conges[k]=keep[k];});S.cgT=keepT;}
   if(ab.length)out.push('<b>Absence '+ab.length+' j</b>');
   if(dl.length)out.push('<b style="color:var(--red)">Retirer '+dl.length+' j</b>');
   return out.join('<br>');}
@@ -2335,26 +2338,34 @@ function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('p
     +'<div class="pm-btns"><button type="button" class="mb" id="pm-week" onclick="_pmWeek()"'+(P.last?'':' disabled')+'>Semaine</button><button type="button" class="mb" onclick="_pmEnd()">Annuler</button><button type="button" class="mb pri" onclick="_pmGo()">Valider</button></div>';
   if(P.type==='absent')_excPick();_pmSum();}
 // type des congés posés (Auto : principaux d'abord, puis ancienneté, fractionnés, flottants)
-function _pmCgT(v){var P=window._PM;if(!P)return;_haptic();P.cgT=v;[].forEach.call(document.querySelectorAll('#pm-cgt [data-v]'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===v);});}
+function _pmCgT(v){var P=window._PM;if(!P)return;_haptic();P.cgT=v;_pmSum();[].forEach.call(document.querySelectorAll('#pm-cgt [data-v]'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===v);});}
 function _pmMonth(n){_haptic();navDir(n);setTimeout(function(){var t=document.getElementById('pm-mt');if(t)t.textContent=MC[curM]+' '+curY;},0);}
 // le type choisi vaut pour les prochains jours touchés, pas pour ceux déjà choisis
 function _pmType(v){var P=window._PM;_haptic();var was=P.type;P.type=v;window._PM0=v==='del'?window._PM0:v;if((v==='absent')!==(was==='absent')||(v==='cg')!==(was==='cg'))_pmBar();else[].forEach.call(document.querySelectorAll('#pm-type [data-v]'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===v);});_pmPaint();}
 function _pmSum(){var P=window._PM,e=document.getElementById('pm-sum');if(!P||!e)return;var t=_psSum(P.tmp||P.sel);e.innerHTML=t||'<span style="color:var(--text3)">Toucher des jours, ou glisser pour une période</span>';}
 // cases du calendrier : marquées selon la sélection (redessinées après chaque rendu du mois)
-function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{};[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var t=off?null:S2[e.getAttribute('data-key')];
+// type de congé de chaque jour choisi : celui sélectionné au moment où le jour est touché
+function _pmCgSync(){var P=window._PM;if(!P)return;P.cgk=P.cgk||{};var S2=P.tmp||P.sel;Object.keys(S2).forEach(function(k){if(S2[k]==='cg'&&!P.cgk[k])P.cgk[k]=P.cgT||'auto';});Object.keys(P.cgk).forEach(function(k){if(S2[k]!=='cg'&&P.sel[k]!=='cg')delete P.cgk[k];});}
+var _CGS={cpp:'P',anc:'Anc',fra:'Fr',flo:'Fl'};
+function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{};if(!off)_pmCgSync();[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var t=off?null:S2[e.getAttribute('data-key')];
+  var ct=t==='cg'&&P&&P.cgk&&P.cgk[e.getAttribute('data-key')];if(ct&&ct!=='auto')e.setAttribute('data-cgt',_CGS[ct]);else e.removeAttribute('data-cgt');
   e.classList.toggle('pm-in',!!t);['cg','rend','absent','del'].forEach(function(x){e.classList.toggle('pm-'+x,t===x);});});if(!off){_pmSum();var w=document.getElementById('pm-week');if(w)w.disabled=!P.last;}}
 // Semaine : tous les jours de la semaine du dernier jour touché, au type choisi
-function _pmWeek(){var P=window._PM;if(!P||!P.last)return;var k=P.last,m=getMonday(new Date(k+'T12:00:00'));_haptic();for(var i=0;i<7;i++){var d=new Date(m);d.setDate(m.getDate()+i);var x=dk(d);if(_pmOk(x,P.type))P.sel[x]=P.type;}_pmPaint();}
+function _pmWeek(){var P=window._PM;if(!P||!P.last)return;var k=P.last,m=getMonday(new Date(k+'T12:00:00'));_haptic();for(var i=0;i<7;i++){var d=new Date(m);d.setDate(m.getDate()+i);var x=dk(d);if(_pmOk(x,P.type)){P.sel[x]=P.type;if(P.type==='cg'){P.cgk=P.cgk||{};P.cgk[x]=P.cgT||'auto';}}}_pmPaint();}
 // gestes sur le calendrier en mode pose : toucher ajoute ou retire un jour, glisser choisit une période (pas de changement de mois)
 (function(){var drag=null,lastT=0;
   // le doigt touche la case (.dc) ou son contenu (.dci, qui porte la date)
   var keyOf=function(t){var c=t&&t.closest&&t.closest('#cal .dci[data-key], #cal .dc');if(!c)return null;if(c.hasAttribute('data-key'))return c.getAttribute('data-key');var i=c.querySelector('.dci[data-key]');return i?i.getAttribute('data-key'):null;};
   var cellAt=function(x,y){return keyOf(document.elementFromPoint(x,y));};
   var range=function(a,b,t){var r=[],x=new Date((a<b?a:b)+'T12:00:00'),e=new Date((a<b?b:a)+'T12:00:00');while(x<=e){var k=dk(x);if(_pmOk(k,t))r.push(k);x.setDate(x.getDate()+1);}return r;};
-  var start=function(k){var P=window._PM;drag={a:k,b:k,moved:false,rm:!!(P&&k&&P.sel[k]===P.type)};};
-  var move=function(k){var P=window._PM;if(!drag||!k||k===drag.b)return;drag.b=k;drag.moved=true;P.tmp=Object.assign({},P.sel);var R=drag.rm?Object.keys(P.sel).filter(function(x){return x>=(drag.a<k?drag.a:k)&&x<=(drag.a<k?k:drag.a);}):range(drag.a,k,P.type);R.forEach(function(x){if(drag.rm)delete P.tmp[x];else P.tmp[x]=P.type;});_pmPaint();};
+  var same=function(P,k){return P.sel[k]===P.type&&(P.type!=='cg'||((P.cgk||{})[k]||'auto')===(P.cgT||'auto'));};
+  var start=function(k){var P=window._PM;drag={a:k,b:k,moved:false,rm:!!(P&&k&&same(P,k))};};
+  var move=function(k){var P=window._PM;if(!drag||!k||k===drag.b)return;drag.b=k;drag.moved=true;P.tmp=Object.assign({},P.sel);var R=drag.rm?Object.keys(P.sel).filter(function(x){return x>=(drag.a<k?drag.a:k)&&x<=(drag.a<k?k:drag.a);}):range(drag.a,k,P.type);R.forEach(function(x){if(drag.rm)delete P.tmp[x];else P.tmp[x]=P.type;});drag.R=R;_pmPaint();};
   var end=function(){var P=window._PM;if(!drag||!P)return;var D=drag;drag=null;P.last=D.b;
-    if(D.moved)P.sel=P.tmp||P.sel;else if(_pmOk(D.a,P.type)){if(P.sel[D.a]===P.type)delete P.sel[D.a];else P.sel[D.a]=P.type;}
+    // congé déjà choisi avec un autre type : le toucher (ou le glisser) lui donne le type sélectionné
+    var cgSet=function(x){P.cgk=P.cgk||{};P.cgk[x]=P.cgT||'auto';};
+    if(D.moved){P.sel=P.tmp||P.sel;if(!D.rm&&P.type==='cg')(D.R||[]).forEach(cgSet);}
+    else if(_pmOk(D.a,P.type)){if(same(P,D.a))delete P.sel[D.a];else{P.sel[D.a]=P.type;if(P.type==='cg')cgSet(D.a);}}
     P.tmp=null;_haptic();_pmPaint();};
   // seul un jour qu'on peut choisir (ou déjà choisi) démarre une sélection ; ailleurs (repos…), glisser change de mois comme d'habitude
   var on=function(e){var P=window._PM,k=P&&keyOf(e.target);return !!k&&(_pmOk(k,P.type)||!!P.sel[k]);};
@@ -2379,8 +2390,8 @@ async function _pmGo(){var P=window._PM;if(!P)return;var K=Object.keys(P.sel).so
   var u=document.getElementById('pose-until');if(!u){u=document.createElement('input');u.type='hidden';u.id='pose-until';document.body.appendChild(u);}
   window._psBatch=true;try{for(var i=0;i<runs.length;i++){u.value=runs[i].b;await applyPose(runs[i].t,runs[i].a,runs[i].a===runs[i].b);}}finally{window._psBatch=false;u.remove();}
   // type des congés posés
-  var _ct=P.cgT&&P.cgT!=='auto'?P.cgT:null,_ck=K.filter(function(k){return P.sel[k]==='cg'&&(S.conges||{})[k]==='cg';});
-  if(_ck.length){S.cgT=S.cgT||{};_ck.forEach(function(k){if(_ct)S.cgT[k]=_ct;else delete S.cgT[k];});saveState();}
+  var _ck=K.filter(function(k){return P.sel[k]==='cg'&&(S.conges||{})[k]==='cg';});
+  if(_ck.length){S.cgT=S.cgT||{};_ck.forEach(function(k){var t=(P.cgk||{})[k];if(t&&t!=='auto')S.cgT[k]=t;else delete S.cgT[k];});saveState();}
   _pmEnd();render();gcalTrigger();}
 function openPoseModal(type,fromMenu){
   // Ouvert depuis le mini-menu du calendrier : Retour ferme au lieu d'ouvrir la fiche du jour
