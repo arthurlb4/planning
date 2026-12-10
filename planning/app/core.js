@@ -1199,7 +1199,7 @@ function _bulCompare(b){
   var fixed=fix.filter(function(f){return f[1]!=null||f[2];}).map(function(f){var bv=f[1]||0,av=r2(f[2]||0),red=!!b.absNR&&(f[0]==='PFA'||f[0]==='Mesures NAO')&&bv<av&&av-bv<=av*0.02;
     return{lbl:f[0],bm:bv,am:av,ok:Math.abs(bv-av)<=0.05||red,red:red,key:f[3]};});
   // Paniers hors brut : leur rattrapage n'entre pas dans le brut, leur écart s'ajoute à part
-  var lateSum=r2(late.reduce(function(s,l){return s+(l.k==='panier'||l.spec?0:l.mt);},0)),diff=r2(b.brut-P.total),PR=_panRappels(),panCov=PR.cover[b.ym]||0,panDiff=r2((bm.panier||0)+(rm.panier||0)-(v.supPaniers||0)+panCov-(PR.used[b.ym]||0));
+  var lateSum=r2(late.reduce(function(s,l){return s+(l.k==='panier'||l.spec||l.info?0:l.mt);},0)),diff=r2(b.brut-P.total),PR=_panRappels(),panCov=PR.cover[b.ym]||0,panDiff=r2((bm.panier||0)+(rm.panier||0)-(v.supPaniers||0)+panCov-(PR.used[b.ym]||0));
   // Coordination payée comme antenne (même taux) : le total des deux suffit
   var rA=rows.filter(function(r){return r.k==='antenne';})[0],rC=rows.filter(function(r){return r.k==='coord';})[0];
   if(rA&&rC&&!(rA.ok&&rC.ok)&&rA.bq+rA.rq+rC.bq+rC.rq===rA.aq+rC.aq){rA.ok=rC.ok=true;rA.mix=rC.mix=1;}
@@ -1214,6 +1214,7 @@ function _bulCompare(b){
   // Lignes en écart, chacune avec son montant (bulletin − app) ; ce que les lignes n'expliquent pas forme un « reste »
   var items=rows.filter(function(r){return !r.ok;}).map(function(r){return{id:'r:'+r.k,lbl:r.k==='panier'?'Paniers':(_BUL_LBL[r.k]||r.k),d:r2(r.bm+r.rm-r.am),row:r};})
     .concat(fixed.filter(function(f){return !f.ok;}).map(function(f){return{id:'f:'+f.lbl,lbl:f.lbl,d:r2(f.bm-f.am),fx:f};}));
+  late.forEach(function(l){if(l.info&&!l.spec&&Math.abs(l.mt)>0.005)items.push({id:'l:'+l.lbl,lbl:l.lbl.charAt(0)+l.lbl.slice(1).toLowerCase(),d:r2(l.mt),autre:1});});
   if(!hsBad&&alerts.length)items.push({id:'a:hs',lbl:'Heures sup (demi-heure)',d:0,hs:rows.filter(function(r){return (r.k==='hsLow'||r.k==='hsHigh')&&r.bq%30;})});
   var res=r2(adj-items.reduce(function(s,i){return s+i.d;},0));if(Math.abs(res)>0.1)items.push({id:'reste',lbl:'Écart non expliqué par une ligne',d:res});
   // Écarts ignorés ligne par ligne : chacun reste ignoré tant que son montant ne change pas
@@ -1430,6 +1431,7 @@ function _bulEcartHtml(c,b,IT){
   var fe=function(x){return fmtEuro(Math.abs(x)).replace(/\s*€/,'');};
   var lbl=function(i){
     if(i.id==='reste')return 'Non expliqué';
+    if(i.autre)return _h(i.lbl)+' <span style="color:var(--text3)">· ligne que l’app ne calcule pas</span>';
     if(i.row){var r=i.row,n=_ECL[r.k]||i.lbl,bq=(r.bq||0)+(r.rq||0),aq=r.aq||0,hr=/^(nuit|hsLow|hsHigh|fer|dim|rh)$/.test(r.k);
       return n+(bq!==aq?' <span style="color:var(--text3)">· '+(hr?fmtMin(bq):bq)+' sur le bulletin, '+(hr?fmtMin(aq):aq)+' dans l’app</span>':'');}
     if(i.fx&&i.lbl==='Absence non rémunérée')return Math.abs(i.fx.bm)<0.01?'Absence non retenue':Math.abs(i.fx.am)<0.01?'Absence retenue en plus':'Absence non rémunérée';
@@ -1442,7 +1444,7 @@ function _bulEcartHtml(c,b,IT){
   if(N.length&&P.length){var s=IT.reduce(function(x,i){return x+i.d;},0);h+='<div class="pp-r" style="padding:2px 0;border-top:0.5px solid var(--border2);margin-top:2px"><span class="pp-l" style="font-weight:600">Solde</span><span class="pp-n" style="font-weight:600;color:'+(s<0?'var(--red)':'var(--green)')+'">'+(s<0?'−':'+')+fe(s)+'</span><b></b></div>';}
   // hors écart : lignes que l'app ne calcule pas (comprises dans le brut) et remboursements hors brut
   var x=[],ls=c.lateSum||0,hb=b&&b.hb?b.hb.reduce(function(t,y){return t+y.mt;},0):0;
-  if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de lignes que l’app ne calcule pas, dans le brut');
+  if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de rattrapages d’autres mois, comptés dans leur mois');
   if(Math.abs(hb)>0.1)x.push(fmtEuro(hb)+' de remboursements, versés hors brut');
   if(x.length){var tb=Math.round((c.adj+ls)*100)/100;h+='<div style="font-size:11px;color:var(--text3);line-height:1.45;margin:4px 0 4px">Hors écart (plus bas) : '+x.join(' · ')+'.'+(Math.abs(ls)>0.1&&Math.abs(tb)>0.1?' Total brut du bulletin : '+(tb<0?'−':'+')+fmtEuro(Math.abs(tb))+' par rapport à l’app.':'')+'</div>';}
   return h?'<div style="margin:2px 0 6px">'+h+'</div>':'';
