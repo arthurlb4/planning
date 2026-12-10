@@ -1442,12 +1442,16 @@ function _bulEcartHtml(c,b,IT){
       return [n,bq!==aq?(hr?fmtMin(bq):bq)+' payé'+pl+' · '+(hr?fmtMin(aq):aq)+' attendu'+pl:''];}
     if(i.fx&&i.lbl==='Absence non rémunérée')return Math.abs(i.fx.bm)<0.01?['Absence','pas retenue sur le bulletin']:Math.abs(i.fx.am)<0.01?['Absence','retenue en plus sur le bulletin']:['Absence non rémunérée',''];
     return [_h(i.lbl),''];};
-  var ln=function(L,amt,col,bold,sub){return '<div style="display:flex;align-items:baseline;gap:10px;padding:'+(bold?'6px 0 2px':'4px 0')+'"><span style="flex:1;min-width:0;line-height:1.3'+(bold?';font-weight:600':';color:var(--text2)')+'">'+L+(sub?'<span style="display:block;font-size:12px;color:var(--text3);font-weight:400">'+sub+'</span>':'')+'</span><span class="num" style="white-space:nowrap;color:'+col+(bold?';font-weight:600':'')+'">'+(amt<0?'−':'+')+fe(amt)+'</span></div>';};
-  var grp=function(t,L,col){if(!L.length)return '';var s=L.reduce(function(x,i){return x+i.d;},0);
-    return ln(t,s,col,1)+L.map(function(i){var q=lbl(i);return '<div style="padding-left:12px">'+ln(q[0],i.d,col,0,q[1])+'</div>';}).join('');};
-  var N=IT.filter(function(i){return i.d<0;}),P=IT.filter(function(i){return i.d>0;});
-  var h=grp('Payé en moins',N,'var(--red)')+grp('Payé en plus',P,'var(--green)');
-  if(N.length&&P.length){var s=IT.reduce(function(x,i){return x+i.d;},0);h+='<div style="border-top:0.5px solid var(--border2);margin-top:4px">'+ln('Écart total',s,s<0?'var(--red)':'var(--green)',1)+'</div>';}
+  // Deux colonnes : ce qui manque sur le bulletin (rouge) et le trop perçu (vert)
+  var W='width:76px;flex-shrink:0;text-align:right;white-space:nowrap';
+  var cell=function(v,col,b){return '<span class="num" style="'+W+';color:'+col+(b?';font-weight:600':'')+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
+  var ln=function(L,sub,n,p,b){return '<div style="display:flex;align-items:baseline;gap:8px;padding:'+(b?'6px 0 2px':'4px 0')+'"><span style="flex:1;min-width:0;line-height:1.3'+(b?';font-weight:600':';color:var(--text2)')+'">'+L+(sub?'<span style="display:block;font-size:12px;color:var(--text3);font-weight:400">'+sub+'</span>':'')+'</span>'+cell(n,'var(--red)',b)+cell(p,'var(--green)',b)+'</div>';};
+  var N=IT.filter(function(i){return i.d<0;}),P=IT.filter(function(i){return i.d>0;}),sn=N.reduce(function(x,i){return x+i.d;},0),sp=P.reduce(function(x,i){return x+i.d;},0),s=sn+sp;
+  if(!IT.length)var h='';else{
+  var h='<div style="display:flex;gap:8px;font-size:11px;color:var(--text3);padding-bottom:2px"><span style="flex:1"></span><span style="'+W+'">manque</span><span style="'+W+'">trop perçu</span></div>'
+    +N.concat(P).map(function(i){var q=lbl(i);return ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0);}).join('');
+  if(IT.length>1)h+='<div style="border-top:0.5px solid var(--border2);margin-top:4px">'+ln('Total','',sn,sp,1)+'</div>';
+  h+='<div style="display:flex;align-items:baseline;gap:8px;padding:4px 0 0;font-weight:600"><span style="flex:1">Écart</span><span class="num" style="white-space:nowrap;color:'+(s<0?'var(--red)':'var(--green)')+'">'+(s<0?'−':'+')+fe(s)+'</span></div>';}
   // hors écart : rattrapages d'autres mois (comptés dans leur mois)
   var x=[],ls=c.lateSum||0;
   if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de rattrapages d’autres mois, comptés dans leur mois');
