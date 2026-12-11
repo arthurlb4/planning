@@ -1480,15 +1480,15 @@ function _bulEcartHtml(c,b,IT){
   if(!IT.length)var h='';else{
   // 1. l'écart, mis en valeur (montant dans la colonne de son signe) ; 2. total manque / trop perçu ; 3. détail des lignes
   var big=function(v,col){return '<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:700;font-size:17px;color:'+col+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
-  var h='<div class="ec-g" style="padding:2px 0 6px;align-items:center"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b><span style="display:block;font-size:11px;color:var(--text3)">'+(Math.abs(s)<0.005?'le total correspond, des lignes diffèrent':s<0?'il manque '+fe(s)+' sur le bulletin':'le bulletin paie '+fe(s)+' de plus')+'</span></span>'+big(s<0?s:0,'var(--red)')+big(s>0?s:0,'var(--green)')+'</div>'
-    +'<div class="ec-g" style="'+G+'font-size:11px;color:var(--text3);padding:6px 0 2px;border-top:0.5px solid var(--border2)"><span></span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
+  var h='<div class="ec-g" style="align-items:center;background:rgba(128,128,128,.12);border-radius:12px;padding:8px 6px;margin:6px -6px 6px"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b><span style="display:block;font-size:11px;color:var(--text3)">'+(Math.abs(s)<0.005?'le total correspond, des lignes diffèrent':s<0?'il manque '+fe(s)+' sur le bulletin':'le bulletin paie '+fe(s)+' de plus')+'</span></span>'+big(s<0?s:0,'var(--red)')+big(s>0?s:0,'var(--green)')+'</div>'
+    +'<div class="ec-g" style="'+G+'font-size:11px;color:var(--text3);padding:2px 0 2px"><span></span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
     +(IT.length>1?ln('Total','',sn,sp,1,'2px 0 6px'):'')
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+N.concat(P).map(function(i){var q=lbl(i);return ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0);}).join('')+'</div>';}
   // hors écart : rattrapages d'autres mois (comptés dans leur mois)
   var x=[],ls=c.lateSum||0;
   if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de rattrapages d’autres mois, comptés dans leur mois');
   if(x.length)h+='<div style="font-size:12px;color:var(--text3);line-height:1.45;margin-top:6px">Pas compté ici : '+x.join(' · ')+'.</div>';
-  return h?'<div style="font-size:13px;background:rgba(128,128,128,.12);border-radius:10px;padding:6px 10px 8px;margin:4px -10px 10px">'+h+'</div>':'';
+  return h?'<div style="font-size:13px;margin:0 0 10px">'+h+'</div>':'';
 }
 function _bulEcart(){
   var nB=0,nBad=0,nPb=0,nOld=0,nIg=0,neg=0,pos=0,last=null;Object.keys(S.bulletins||{}).forEach(function(k){var ym=+k,c;nB++;if(last==null||ym>last)last=ym;
