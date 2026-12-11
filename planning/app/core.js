@@ -1175,6 +1175,9 @@ function _panRappels(){
   });
   return{cover:cover,from:from,used:used};
 }
+// Ordre des lignes d'écart : celui de la page (salaire de base, variables, paniers, primes fixes, absences, autres lignes)
+var _BUL_ORD=['f:Qualification','f:Ancienneté','f:Av. indiv. acquis','r:dim','r:rh','r:fer','r:hsLow','r:hsHigh','r:nuit','r:antenne','r:matin','r:reel','r:coord','r:absResto','f:Primes spéciales','f:Monétisation rendus','a:hs','r:panier','f:Mesures NAO','f:Ind. GPE','f:PFA','f:Suppl. familial','f:Complément CP','f:Absence non rémunérée'];
+function _bulOrd(id){var i=_BUL_ORD.indexOf(id);if(i>=0)return i;return id.slice(0,2)==='l:'?100:id.slice(0,2)==='h:'?101:id==='reste'?200:150;}
 function _bulNetPairs(L){var out=L.slice();
   for(var i=0;i<out.length;i++){var r=out[i];if(!r||(r.k!=='autre'&&r.k!=='cp')||!(r.mt<0))continue;
     for(var j=0;j<out.length;j++){var o=out[j];if(j!==i&&o&&(o.k==='autre'||o.k==='cp')&&o.ym===r.ym&&o.mt>0&&Math.abs(o.mt+r.mt)<0.005){out[i]=out[j]=null;break;}}}
@@ -1486,9 +1489,10 @@ function _bulEcartHtml(c,b,IT){
   var h='<div class="ec-g" style="align-items:center;background:rgba(128,128,128,.12);border-radius:12px;padding:8px 6px;margin:6px -6px 6px"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b></span>'+big(s<0?s:0,'var(--red)')+big(s>0?s:0,'var(--green)')+'</div>'
     +'<div class="ec-g" style="'+G+'font-size:11px;color:var(--text3);padding:2px 0 2px;line-height:1.3"><span></span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
     +(IT.length>1?ln('Total','',sn,sp,1,'2px 0 6px'):'')
-    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+N.concat(P).map(function(i){var q=lbl(i);return ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0);}).join('')
-    // écarts ignorés : toujours visibles, grisés, hors total
-    +(c.items||[]).filter(function(i){return i.ign&&Math.abs(i.d)>0.005;}).map(function(i){var q=lbl(i);return '<div style="opacity:.45">'+ln(q[0],(q[1]?q[1]+' · ':'')+'ignoré',i.d<0?i.d:0,i.d>0?i.d:0).replace(/var\(--(red|green)\)/g,'var(--text3)')+'</div>';}).join('')+'</div>';}
+    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+IT.concat((c.items||[]).filter(function(i){return i.ign&&Math.abs(i.d)>0.005;})).sort(function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);}).map(function(i){var q=lbl(i);
+      // écarts ignorés : toujours visibles, à leur place, grisés et hors total
+      if(i.ign)return '<div style="opacity:.45">'+ln(q[0],(q[1]?q[1]+' · ':'')+'ignoré',i.d<0?i.d:0,i.d>0?i.d:0).replace(/var\(--(red|green)\)/g,'var(--text3)')+'</div>';
+      return ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0);}).join('')+'</div>';}
   // hors écart : rattrapages d'autres mois (comptés dans leur mois)
   var x=[],ls=c.lateSum||0;
   if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de rattrapages d’autres mois, comptés dans leur mois');
