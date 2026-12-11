@@ -1496,9 +1496,10 @@ function _bulEcartHtml(c,b,IT){
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+IT.concat(IGN).sort(function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);}).map(function(i){var q=lbl(i);
       // écarts ignorés : toujours visibles, à leur place, grisés et hors total
       // bouton œil devant le libellé : ignorer la ligne, ou la compter de nouveau
-      var ic='<button type="button" class="ec-eye" aria-label="'+(i.ign?'Compter de nouveau':'Ignorer')+'" data-id="'+encodeURIComponent(i.id)+'" onclick="event.stopPropagation();_bulIgnAct('+b.ym+',decodeURIComponent(this.dataset.id),'+(i.ign?0:1)+')"><i class="ti '+(i.ign?'ti-eye-off':'ti-eye')+'"></i></button>';
+      var ic='<button type="button" class="ec-eye" aria-label="'+(i.ign?'Compter de nouveau':'Ignorer')+'" tabindex="-1"><i class="ti '+(i.ign?'ti-eye-off':'ti-eye')+'"></i></button>';
       var sb=q[1];q=['<span style="display:flex;align-items:flex-start;gap:6px">'+ic+'<span style="min-width:0">'+q[0]+(sb?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sb+'</span>':'')+'</span></span>',''];
-      var tg='<div'+(i.ign?' style="opacity:.45"':'')+'>';
+      // toute la ligne est cliquable (l'œil compris)
+      var tg='<div style="cursor:pointer'+(i.ign?';opacity:.45':'')+'" data-id="'+encodeURIComponent(i.id)+'" onclick="event.stopPropagation();_bulIgnAct('+b.ym+',decodeURIComponent(this.dataset.id),'+(i.ign?0:1)+')">';
       if(i.ign)return tg+ln(q[0],'',i.d<0?i.d:0,i.d>0?i.d:0).replace(/var\(--(red|green)\)/g,'var(--text3)')+'</div>';
       return tg+ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0)+'</div>';}).join('')+'</div>';}
   // hors écart : rattrapages d'autres mois (comptés dans leur mois)
