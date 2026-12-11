@@ -1345,7 +1345,8 @@ function _payPageHtml(ym){
       if(_D&&_D.paid.some(function(x){return x.ym===_W;})&&c.items.some(function(i){return !i.ign&&/^r:(fer|dim|rh|hsLow|hsHigh)$/.test(i.id);}))
         h+='<div style="font-size:11px;margin:0 0 4px;display:flex;color:var(--text3)"><span>Génération de rendus à corriger</span><a style="'+_lk+'" onclick="_bulPayPropose(function(){openBulletinModal('+ym+')},1)">Vérifier ›</a></div>';
 }}
-  h+=(_hasEc?'<div class="pp-r" style="font-size:11px;color:var(--text3);padding:4px 0 0"><span style="flex:1"></span><span class="pp-n">bulletin</span><span class="pp-v">app</span></div>':'')+_TB;
+  // écart détaillé : sa case se ferme ici ; « bulletin / app » au-dessus d'une 2e case (total brut et autres totaux)
+  h+=(_hasEc?'</div><div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 0 2px"><span style="flex:1"></span><span class="pp-n">bulletin</span><span class="pp-v">app</span></div><div class="hd-card out">':'')+_TB;
   var pR=(v.panierRate!=null?v.panierRate:getPanierRate());
   // Ligne paniers et ligne de statut toujours présentes : la case garde la même hauteur
   if(!c)h+='<div style="font-size:11px;margin:0 0 4px;color:var(--text3)">Pas de bulletin</div>';
