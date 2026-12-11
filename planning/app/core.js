@@ -1495,12 +1495,12 @@ function _bulEcartHtml(c,b,IT){
     +(IT.length>1?ln('Total','',sn,sp,1,'2px 0 6px'):'')
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+IT.concat(IGN).sort(function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);}).map(function(i){var q=lbl(i);
       // écarts ignorés : toujours visibles, à leur place, grisés et hors total
-            // case à cocher : cochée = comptée dans l'écart, décochée = ignorée
-      var ic='<span class="ec-chk'+(i.ign?'':' on')+'" role="checkbox" aria-checked="'+(i.ign?'false':'true')+'" aria-label="Compter dans l’écart">'+(i.ign?'':'✓')+'</span>';
+            // rond à cocher : coché = écart validé (ignoré), vide = écart compté
+      var ic='<span class="ec-chk'+(i.ign?' on':'')+'" role="checkbox" aria-checked="'+(i.ign?'true':'false')+'" aria-label="Valider cet écart">✓</span>';
       var sb=q[1];q=['<span style="display:flex;align-items:flex-start;gap:6px">'+ic+'<span style="min-width:0">'+q[0]+(sb?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sb+'</span>':'')+'</span></span>',''];
       // toute la ligne est cliquable (l'œil compris)
-      var tg='<div style="cursor:pointer'+(i.ign?';opacity:.45':'')+'" data-id="'+encodeURIComponent(i.id)+'" onclick="event.stopPropagation();_bulIgnAct('+b.ym+',decodeURIComponent(this.dataset.id),'+(i.ign?0:1)+')">';
-      if(i.ign)return tg+ln(q[0],'',i.d<0?i.d:0,i.d>0?i.d:0).replace(/var\(--(red|green)\)/g,'var(--text3)')+'</div>';
+      var tg='<div style="cursor:pointer" data-id="'+encodeURIComponent(i.id)+'" onclick="event.stopPropagation();_bulIgnAct('+b.ym+',decodeURIComponent(this.dataset.id),'+(i.ign?0:1)+')">';
+      if(i.ign)return tg+ln(q[0],'',i.d<0?i.d:0,i.d>0?i.d:0).replace(/var\(--(red|green|text2)\)/g,'var(--text3)')+'</div>'; // validé : texte et montants grisés, rond coché bien visible
       return tg+ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0)+'</div>';}).join('')+'</div>';}
   // hors écart : rattrapages d'autres mois (comptés dans leur mois)
   var x=[],ls=c.lateSum||0;
