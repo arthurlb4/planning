@@ -4250,7 +4250,7 @@ function openSuiviRoot(){
   // Congés : restants, posés, CET ; les prochains posés
   var cu=0,ce=0;try{cu=calcCongesUsedForYear(y);ce=getCETForYear(y);}catch(e){}
   var cr=d.cRest!=null?d.cRest:0;
-  var cg=block(1,'ti-beach',ok,'Congés',[
+  var cg=block(1,'ti-beach',ok,'Congés '+y,[
     cell('Restants',cr+' j',cr>0?ok:mu),
     cell('Posés',cu+' j',cu>0?'var(--text)':mu),
     cell('CET',ce?ce+' j':'—',ce?am:mu)]);
