@@ -1313,7 +1313,7 @@ function _payPageHtml(ym){
   if(!vl)vl='<div style="color:var(--text3);padding:3px 0">Aucune.</div>';
   // En-tête et total brut comme l'ancien onglet Paie ; la colonne bulletin s'ajoute à gauche
   // écart détaillé : « bulletin / app » passe au-dessus du total brut
-  var _hasEc=c&&c.status==='ecart'&&!_bulIgn(ym,c)&&(c.items||[]).some(function(i){return !i.ign&&Math.abs(i.d)>0.005;});
+  var _hasEc=c&&c.status==='ecart'&&(!_bulIgn(ym,c)||c.allIgn)&&(c.items||[]).some(function(i){return Math.abs(i.d)>0.005;});
   var h=(_hasEc?'':'<div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 0 2px"><span style="flex:1"></span>'+(c?'<span class="pp-n">bulletin</span>':'')+'<span class="pp-v">app</span></div>')
     +'<div class="hd-card out">';
   // total brut : sous la ligne de l'écart (Ignorer…), avec les autres totaux
@@ -1334,7 +1334,7 @@ function _payPageHtml(ym){
       // tout ignoré (ou le reste conforme) : le montant ignoré dans la colonne bulletin
       +(/cart?s? ignorés/i.test(msg)&&_iT?'<span class="pp-n" style="font-weight:400;color:var(--text3)">'+_iT.replace(/\s*€/,'')+'</span>':'')
       +(c.status==='ecart'&&c.items.length?'<a style="font-weight:400;color:var(--blue);cursor:pointer;margin-left:auto;min-width:66px;text-align:right;flex-shrink:0;white-space:nowrap" onclick="event.stopPropagation();_bulIgnAct('+ym+',\'*\','+(c.items.every(function(i){return i.ign;})?0:1)+')">'+(c.items.every(function(i){return i.ign;})?'Ne plus rien ignorer':'Tout ignorer')+'</a>':'')+'</div>';
-    h+=(c.status==='ecart'&&!ig?_bulEcartHtml(c,b,_EI)+_MLn:_MLn)
+    h+=(c.status==='ecart'&&(!ig||c.allIgn)?_bulEcartHtml(c,b,_EI)+_MLn:_MLn)
     // Écarts ignorés en partie : combien et leur montant, sur une ligne à part
     // lignes que l'app ne calcule pas (indemnité, rattrapages…) : comprises dans le total ci-dessus, séparées ici
     // Montant des écarts ignorés dans la colonne bulletin (ligne à part si d'autres écarts restent)
@@ -1486,18 +1486,20 @@ function _bulEcartHtml(c,b,IT){
   var cell=function(v,col,b){return '<span style="text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:'+(b?700:600)+';color:'+col+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
   var ln=function(L,sub,n,p,b,pad){return '<div class="ec-g" style="'+G+'padding:'+(pad||'3px 0')+'"><span style="min-width:0;line-height:1.3'+(b?';font-weight:600':';color:var(--text2)')+'">'+L+(sub?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sub+'</span>':'')+'</span>'+cell(n,'var(--red)',b)+cell(p,'var(--green)',b)+'</div>';};
   var N=IT.filter(function(i){return i.d<0;}),P=IT.filter(function(i){return i.d>0;}),sn=N.reduce(function(x,i){return x+i.d;},0),sp=P.reduce(function(x,i){return x+i.d;},0),s=sn+sp;
-  if(!IT.length)var h='';else{
+  var IGN=(c.items||[]).filter(function(i){return i.ign&&Math.abs(i.d)>0.005;});
+  if(!IT.length&&!IGN.length)var h='';else{
   // 1. l'écart, mis en valeur (montant dans la colonne de son signe) ; 2. total manque / trop perçu ; 3. détail des lignes
   var big=function(v,col){return '<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:700;font-size:16px;color:'+col+(v?';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)':'')+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
-  var h='<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b></span>'+big(s<0?s:0,'var(--red)')+big(s>0?s:0,'var(--green)')+'</div>'
-    +'<div class="ec-g" style="'+G+'font-size:11px;color:var(--text3);padding:2px 0 2px;line-height:1.3"><span>toucher une ligne pour l’ignorer</span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
+  var h='<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b></span>'+(IT.length?big(s<0?s:0,'var(--red)')+big(s>0?s:0,'var(--green)'):'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--text3)">tout ignoré</span>')+'</div>'
+    +'<div class="ec-g" style="'+G+'font-size:11px;color:var(--text3);padding:2px 0 2px;line-height:1.3"><span></span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
     +(IT.length>1?ln('Total','',sn,sp,1,'2px 0 6px'):'')
-    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+IT.concat((c.items||[]).filter(function(i){return i.ign&&Math.abs(i.d)>0.005;})).sort(function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);}).map(function(i){var q=lbl(i);
+    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+IT.concat(IGN).sort(function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);}).map(function(i){var q=lbl(i);
       // écarts ignorés : toujours visibles, à leur place, grisés et hors total
-      // ligne en forme de bouton (fond léger, arrondi) : touchée, elle est ignorée ou de nouveau comptée
-      var ic='<i class="ti '+(i.ign?'ti-eye':'ti-eye-off')+'" style="font-size:13px;color:var(--text3);margin-left:6px;vertical-align:-1px"></i>';q=[q[0]+ic,q[1]];
-      var tg='<div class="ec-btn" style="cursor:pointer'+(i.ign?';opacity:.45':'')+'" data-id="'+encodeURIComponent(i.id)+'" onclick="event.stopPropagation();_bulIgnAct('+b.ym+',decodeURIComponent(this.dataset.id),'+(i.ign?0:1)+')">';
-      if(i.ign)return tg+ln(q[0],(q[1]?q[1]+' · ':'')+'ignoré',i.d<0?i.d:0,i.d>0?i.d:0).replace(/var\(--(red|green)\)/g,'var(--text3)')+'</div>';
+      // bouton œil devant le libellé : ignorer la ligne, ou la compter de nouveau
+      var ic='<button type="button" class="ec-eye" aria-label="'+(i.ign?'Compter de nouveau':'Ignorer')+'" data-id="'+encodeURIComponent(i.id)+'" onclick="event.stopPropagation();_bulIgnAct('+b.ym+',decodeURIComponent(this.dataset.id),'+(i.ign?0:1)+')"><i class="ti '+(i.ign?'ti-eye-off':'ti-eye')+'"></i></button>';
+      var sb=i.ign?(q[1]?q[1]+' · ':'')+'ignoré':q[1];q=['<span style="display:flex;align-items:flex-start;gap:6px">'+ic+'<span style="min-width:0">'+q[0]+(sb?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sb+'</span>':'')+'</span></span>',''];
+      var tg='<div'+(i.ign?' style="opacity:.45"':'')+'>';
+      if(i.ign)return tg+ln(q[0],'',i.d<0?i.d:0,i.d>0?i.d:0).replace(/var\(--(red|green)\)/g,'var(--text3)')+'</div>';
       return tg+ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0)+'</div>';}).join('')+'</div>';}
   // hors écart : rattrapages d'autres mois (comptés dans leur mois)
   var x=[],ls=c.lateSum||0;
