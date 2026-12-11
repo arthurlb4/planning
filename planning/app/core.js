@@ -1476,7 +1476,10 @@ function _bulEcartHtml(c,b,IT){
     if(i.autre)return [_h(i.lbl).replace(/^indemnite\b/i,'Indemnité'),'ligne que l’app ne calcule pas'];
     if(i.row){var r=i.row,n=_ECL[r.k]||i.lbl,bq=(r.bq||0)+(r.rq||0),aq=r.aq||0,hr=/^(nuit|hsLow|hsHigh|fer|dim|rh)$/.test(r.k),f=hr||/^(antenne|matin|reel|coord)$/.test(r.k)?'e':'',pl=f+(hr||bq>1||aq>1?'s':'');
       return [n,bq!==aq?(hr?fmtMin(bq):bq)+' payé'+pl+' · '+(hr?fmtMin(aq):aq)+' attendu'+pl:''];}
-    if(i.fx&&i.lbl==='Absence non rémunérée')return Math.abs(i.fx.bm)<0.01?['Absence','pas retenue sur le bulletin']:Math.abs(i.fx.am)<0.01?['Absence','retenue en plus sur le bulletin']:['Absence non rémunérée',''];
+    if(i.fx&&i.lbl==='Absence non rémunérée'){
+      // motif des absences du mois (grève…) à la place de « Absence »
+      var AL='Absence';try{var PM=calcPayeMois(Math.floor(b.ym/12),b.ym%12),mo=[];(PM.greveDays||[]).forEach(function(g){var l=EXC_M[g.m]?EXC_M[g.m].l:'Absence';if(mo.indexOf(l)<0)mo.push(l);});if(mo.length)AL=mo.join(', ');}catch(e){}
+      return Math.abs(i.fx.bm)<0.01?[AL,'pas retenue sur le bulletin']:Math.abs(i.fx.am)<0.01?[AL,'retenue en plus sur le bulletin']:[AL,'absence non rémunérée'];}
     return [_h(i.lbl),''];};
   // Deux colonnes de largeur fixe (grille) : ce qui manque sur le bulletin (rouge) et le trop perçu (vert) ; montants toujours alignés
   var G=''; // grille .ec-g : mêmes colonnes que bulletin / app (style.css)
