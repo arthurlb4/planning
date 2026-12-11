@@ -1494,7 +1494,9 @@ function _bulEcartHtml(c,b,IT){
     +(IT.length>1?ln('Total','',sn,sp,1,'2px 0 6px'):'')
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+IT.concat((c.items||[]).filter(function(i){return i.ign&&Math.abs(i.d)>0.005;})).sort(function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);}).map(function(i){var q=lbl(i);
       // écarts ignorés : toujours visibles, à leur place, grisés et hors total
-      var tg='<div style="cursor:pointer'+(i.ign?';opacity:.45':'')+'" data-id="'+encodeURIComponent(i.id)+'" onclick="event.stopPropagation();_bulIgnAct('+b.ym+',decodeURIComponent(this.dataset.id),'+(i.ign?0:1)+')">';
+      // ligne en forme de bouton (fond léger, arrondi) : touchée, elle est ignorée ou de nouveau comptée
+      var ic='<i class="ti '+(i.ign?'ti-eye':'ti-eye-off')+'" style="font-size:13px;color:var(--text3);margin-left:6px;vertical-align:-1px"></i>';q=[q[0]+ic,q[1]];
+      var tg='<div class="ec-btn" style="cursor:pointer'+(i.ign?';opacity:.45':'')+'" data-id="'+encodeURIComponent(i.id)+'" onclick="event.stopPropagation();_bulIgnAct('+b.ym+',decodeURIComponent(this.dataset.id),'+(i.ign?0:1)+')">';
       if(i.ign)return tg+ln(q[0],(q[1]?q[1]+' · ':'')+'ignoré',i.d<0?i.d:0,i.d>0?i.d:0).replace(/var\(--(red|green)\)/g,'var(--text3)')+'</div>';
       return tg+ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0)+'</div>';}).join('')+'</div>';}
   // hors écart : rattrapages d'autres mois (comptés dans leur mois)
