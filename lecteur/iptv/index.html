@@ -3074,7 +3074,7 @@ const toastLong = t => { toast(t); clearTimeout(toast.t); toast.t = setTimeout((
 async function torPlay(x, g, b, opts) {
   opts = opts || {};
   const src = x.magnetUrl || x.downloadUrl; if (!src || TOR.busyPlay) return;
-  if (!vpnOk()) { toastLong(VPN_MSG); return; }
+  if (!opts.local && !vpnOk()) { toastLong(VPN_MSG); return; }   // film complet sur le PC : rien à télécharger, pas besoin du VPN
   TOR.busyPlay = true;
   const lab = b ? b.innerHTML : ''; if (b) { b.disabled = true; b.textContent = 'Connexion…'; }
   /* Le lecteur s'ouvre tout de suite (torrent choisi), l'attente des sources s'y affiche ; si on le quitte entre-temps,
@@ -3369,6 +3369,24 @@ function torPlayLast(it, b, fromStart) {
   return torPlay(x, g, b, { pname: it.name, it, fromStart, pick: vids => vids.find(v => v.i === r.fi) || vids.find(v => v.name === r.fname) || null, extra: () => ({ it, name: it.name, torAlts: VT.it === it && VT.list.length ? movieAlts(it, null) : null }) });
 }
 const movieAlts = (it, x) => ({ kind: 'movie', it, g: VT.g, list: VT.list, cur: x });
+/* Lecture d'un film : d'abord ce qui est déjà sur ce PC (fichiers de l'appli ou de qBittorrent retrouvés par empreinte ou
+   par titre, voir movHave), même si le torrent retenu (vod.torlast, synchronisé : parfois lancé sur un autre appareil) est
+   un autre ; sinon le torrent retenu, sinon le meilleur des indexeurs. Évite de retélécharger un film déjà là. */
+async function movPlay(it, b, fromStart) {
+  const r = torLast(it); let v = null;
+  if (torOk()) { if (b) { b.disabled = true; } try { v = await Promise.race([movHave(it), new Promise(z => setTimeout(() => z(null), 4000))]); } catch (e) {} if (b && b.isConnected) b.disabled = false; }
+  const rp = v && r && v.h === r.id ? v.p : 0;
+  // copie locale complète, ou commencée alors que rien n'est retenu (ou le retenu n'est pas sur ce PC)
+  if (v && v.h && v.p >= 0.995) return torPlayHave(it, v.h, b, fromStart, true);       // complet sur le PC : lu depuis le disque
+  if (v && v.h && v.h !== (r && r.id) && v.p > 0.02 && rp < 0.02) return torPlayHave(it, v.h, b, fromStart);
+  if (r) return torPlayLast(it, b, fromStart);
+  return torPlayBest(it, b);
+}
+function torPlayHave(it, h, b, fromStart, local) {
+  const x = { magnetUrl: 'magnet:?xt=urn:btih:' + h, downloadUrl: '', title: it.name, size: 0, seeders: 0, infoHash: h };
+  const g = VT.it === it && VT.g ? VT.g : { kind: 'movie', tm: { id: it.tmdb || 0, name: it.name, poster: '', year: it.year || 0 } };
+  return torPlay(x, g, b, { remember: it, pname: it.name, it, fromStart, local, extra: () => ({ it, name: it.name, torAlts: VT.it === it && VT.list.length ? movieAlts(it, null) : null }) });
+}
 async function torPlayBest(it, b) {
   if (!torOk() || !prwConf()) return;
   chStart(it.name);
@@ -3673,7 +3691,7 @@ $('#vodDetail').addEventListener('click', e => {
   const rs = e.target.closest('[data-tsres]'); if (rs && V.open) { e.stopPropagation(); torSerResume(V.open.it, true); return; }
   const b = e.target.closest('[data-tgo]'); if (!b || !V.open) return;
   e.stopPropagation(); const it = V.open.it;
-  torLast(it) ? torPlayLast(it, b, !movResumable(it)) : torPlayBest(it, b);
+  movPlay(it, b, torLast(it) ? !movResumable(it) : false);
 }, true);
 /* Paramètres › Appareils (appli Windows) : Prowlarr (indexeurs) et connexion à YouTube (bandes-annonces) */
 function prwSettings() {
@@ -7445,10 +7463,10 @@ async function resumeHist(k) {
   } catch (err) {}
   // titre hors catalogue de l'abonnement (mode torrent, Ma médiathèque) : sa fiche, ou le torrent repris là où il en était
   if (!it) { it = itemOf(e); if (!it) return toast('Titre introuvable');
-    if (it.kind === 'movie' && typeof torLast === 'function' && torLast(it)) return torPlayLast(it);
+    if (it.kind === 'movie' && typeof torLast === 'function' && torLast(it)) return movPlay(it);
     if (it.kind === 'series' && torOk() && prwConf()) return torSerResume(it);
     return openVod(it); }
-  if (it.kind === 'movie' && /\/torrent\/file\//.test(e.url || '') && torLast(it)) return torPlayLast(it);
+  if (it.kind === 'movie' && /\/torrent\/file\//.test(e.url || '') && torLast(it)) return movPlay(it);
   /* film : adresse refaite avec l'abonnement actuel (celle gardée dans Reprendre peut venir d'un ancien abonnement, ancien
      serveur ou anciens identifiants : refusée) ; position reprise de l'ancienne adresse */
   if (it.kind === 'movie') {

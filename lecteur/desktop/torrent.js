@@ -498,7 +498,8 @@ module.exports = function handleTorrent(req, res, u) {
     if (client && !client.destroyed) client.torrents.forEach(t => { try { if (blocked) { t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } else t.resume(); } catch (e) {} });
     json({ ok: true, blocked }); return true;
   }
-  if (blocked && (u.pathname === '/torrent/add' || u.pathname === '/torrent/qbt')) { json({ error: VPN_MSG }, 403); return true; }
+  // VPN coupé : rien ne se télécharge ; seul un torrent déjà fini dans qBittorrent se lit (depuis le disque, voir /torrent/add)
+  if (blocked && (u.pathname === '/torrent/qbt' || (u.pathname === '/torrent/add' && !/^[0-9a-f]{40}$/i.test(u.searchParams.get('h') || '')))) { json({ error: VPN_MSG }, 403); return true; }
   // envoi à qBittorrent : sans le module torrent de l'appli
   if (u.pathname === '/torrent/qbt' && req.method === 'POST') {
     const parts = []; req.on('data', b => parts.push(b));
@@ -513,8 +514,9 @@ module.exports = function handleTorrent(req, res, u) {
   try { c = getClient(); } catch (e) { json({ error: 'module torrent indisponible : ' + e.message }, 500); return true; }
   if (u.pathname === '/torrent/add' && req.method === 'POST') {
     const parts = []; req.on('data', b => parts.push(b));
-    req.on('end', () => {
+    req.on('end', async () => {
       const body = Buffer.concat(parts).toString().trim();
+      if (blocked) { const q = await qbtHas((u.searchParams.get('h') || '').toLowerCase()).catch(() => null); if (!(q && q.done)) return json({ error: VPN_MSG }, 403); }
       // torrent déjà connu (ouvert, dans qBittorrent ou sa description gardée) : pas besoin de redemander le .torrent à l'indexeur
       const h = (u.searchParams.get('h') || '').toLowerCase();
       const known = /^[0-9a-f]{40}$/.test(h) ? (async () => { if (c.get(h) || fs.existsSync(path.join(META, h + '.torrent'))) return 'magnet:?xt=urn:btih:' + h; const q = await qbtHas(h).catch(() => null); return q ? 'magnet:?xt=urn:btih:' + h : null; })() : Promise.resolve(null);
