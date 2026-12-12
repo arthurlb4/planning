@@ -4404,6 +4404,8 @@ async function play(c, alts) {
         hls = new Hls({ enableWorker: true, backBufferLength: tvm ? 20 : c.vod || mob ? 90 : 600, manifestLoadingMaxRetry: 1,
           // réserve plus grande et plus de patience : moins de saccades quand le serveur envoie juste ce qu'il faut
           maxBufferLength: tvm ? 30 : 45, maxMaxBufferLength: tvm ? 60 : 120, liveSyncDurationCount: 3 + Math.round(lw / 4), liveMaxLatencyDurationCount: 14 + Math.round(lw / 4), maxBufferHole: 1,
+          // entrée/sortie de pub : le flux change d'horloge ; vidéo étirée pour combler le raccord, son recalé sur l'image
+          stretchShortVideoTrack: true, maxAudioFramesDrift: 1, forceKeyFrameOnDiscontinuity: true,
           fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 800, levelLoadingMaxRetry: 4 });
         hls.on(Hls.Events.ERROR, (ev, d) => {
           if (!d.fatal) return;
@@ -4461,6 +4463,31 @@ video.addEventListener('playing', () => {
   }, 3000);
 });
 video.addEventListener('loadeddata', () => attempt && attempt.ok());
+/* Image figée, son qui tourne en boucle (entrée de pub : rupture d'horloge dans le flux, que le lecteur web ne raccorde pas)
+   — en direct avec hls.js, mpegts.js ou le lecteur intégré : l'heure de lecture avance (ou recule : son rejoué) sans
+   nouvelle image pendant 1,5 s → réserves vidées et lecture recalée au direct ; une fois toutes les 8 s au plus */
+const FRZ = { f: -1, t: -1, n: 0, at: 0 };
+setInterval(() => {
+  const c = S.current;
+  if (!c || c.vod || video.paused || video.seeking || video.readyState < 3 || !/^(hls|mpegts|native)$/.test(S.engine || '')) { FRZ.n = 0; FRZ.f = -1; return; }
+  const q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null, f = q ? q.totalVideoFrames : (video.webkitDecodedFrameCount || 0), t = video.currentTime;
+  if (!f || FRZ.f < 0) { FRZ.f = f; FRZ.t = t; FRZ.n = 0; return; }
+  const back = t < FRZ.t - 0.3, stuck = f === FRZ.f && t > FRZ.t + 0.2;
+  FRZ.n = back || stuck ? FRZ.n + (back ? 2 : 1) : 0; FRZ.f = f; FRZ.t = t;
+  if (FRZ.n < 3 || Date.now() - FRZ.at < 8000) return;
+  FRZ.n = 0; FRZ.at = Date.now(); FRZ.f = -1;
+  incident(c, 'image figée, son en boucle (raccord de pub) → resynchronisation');
+  try {
+    if (S.engine === 'hls' && hls) {
+      // reprise au même endroit (replay, différé) ; au direct si on y était
+      const t0 = video.currentTime, live = !c.rp && hls.liveSyncPosition > 0 && hls.liveSyncPosition - t0 < 15;
+      const once = () => { hls.off(Hls.Events.MEDIA_ATTACHED, once); setTimeout(() => { const p = live ? hls.liveSyncPosition : t0 + 0.2; if (p > 0) video.currentTime = p; video.play().catch(() => {}); }, 300); };
+      hls.on(Hls.Events.MEDIA_ATTACHED, once); hls.recoverMediaError();
+    } else if (S.engine === 'mpegts' && mts) { mts.unload(); mts.load(); video.play().catch(() => {}); }
+    else { const u = video.currentSrc || video.src, t0 = video.currentTime, keep = !!c.rp; if (u) { video.src = u; video.load(); if (keep) video.addEventListener('loadedmetadata', () => { video.currentTime = t0 + 0.2; }, { once: true }); video.play().catch(() => {}); } }
+  } catch (e) {}
+}, 500);
+
 video.addEventListener('error', () => { if (video.getAttribute('src') && attempt) attempt.ko(); });
 
 /* Adresses à essayer pour une chaîne :
