@@ -3131,7 +3131,14 @@ function rhCompareShow(rh,silent){
   const lostL=[];Object.keys(tLost).map(Number).sort((a,b)=>a-b).forEach(ym=>{const x=tLost[ym],d=x.min-(R.expA[ym]||0);if(!bad(d))return;lostL.push({ym,min:d,v:dk(x.v)});
     it({g:'rec',ym,w:d,t:MFc(ym)+yr(ym)+' · expirées sans report',t2:'expirées sans report',v:0,vt:fmtMin(d),s:'Expirées le '+fdS(x.v)+', encore au tableau',m:'Le gestionnaire peut les retirer à tout moment : à poser vite, ou à faire reporter (question prête dans le mail au gestionnaire).'});});
   // 5. Le reste : heures perdues à l'expiration — souvent la conséquence des écarts ci-dessus (heures manquantes, reports)
-  const restH=eH-acqE-consE,igRest=bad(restH)&&_rhCIgn('rest',restH);let ignSum=igRest?restH:0;
+  let restH=eH-acqE-consE;
+  // Matelas ou heures pas encore comme le gestionnaire : dans l'app, les heures qu'il a prises expirent — l'écart d'expiration vient de là,
+  // la ligne passe dans les écarts avec sa valeur (au lieu de « Sans effet » et de la note d'expiration)
+  const xIt=its.find(o=>o.g==='neu'&&o.t==='Matelas ou heures'&&o.go);
+  if(xIt&&bad(restH)&&(restH>0)===(matE>0)){const v=Math.sign(restH)*Math.min(Math.abs(restH),Math.abs(xfer));
+    Object.assign(xIt,{g:v>0?'cor':'rec',v,s:'Le gestionnaire a pris '+fmtMin(Math.abs(xfer))+' de rendus sur vos heures, l’app sur le matelas',
+      m:'Dans l’app, ces heures expirent : '+fmtMin(Math.abs(v))+' perdues'});restH-=v;}
+  const igRest=bad(restH)&&_rhCIgn('rest',restH);let ignSum=igRest?restH:0;
   // Reports différents : gérés dans la page Rendus (rappelés dans les détails)
   const tRep=_rhRepOf(rh),repL=Object.keys(tRep).map(Number).filter(ym=>ym<asOfYM&&ym>=R.st.genFrom-3&&tRep[ym]!==getEphExtensions(ym)).sort((a,b)=>a-b);
   const G=g=>its.filter(o=>o.g===g),rec=G('rec'),cor=G('cor'),neu=G('neu'),done=G('done'),nTodo=rec.length+cor.length;
