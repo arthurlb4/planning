@@ -3180,19 +3180,46 @@ function rhCompareShow(rh,silent){
   else if(open.length){const top=open.slice().sort((a,b)=>wt(b)-wt(a)).slice(0,3);
     list='<div class="rv-sec">'+(open.length>3?'Écarts principaux':'Écarts')+' <span>'+(open.length>3?'3 sur '+open.length:'')+'</span></div>'+top.map(row).join('')
       +(open.length>3?'<button class="rv-b2" onclick="_tgAllSet(1)">Voir les '+open.length+' écarts</button>':'');}
-  const html='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet rv-sheet tabmod">'+head
-    +'<div style="font-size:11px;color:var(--text3);text-align:center;margin:0 0 10px">tableau du '+fd(dk(asOf))+'</div>'
-    +'<div class="hd-card tg-top"><div class="tg-big" style="color:'+bigC+'">'+(ok?'<i class="ti ti-circle-check"></i> ':'')+big+'</div>'
-    +(open.length?'<div class="tg-cnt">'+open.length+' écart'+(open.length>1?'s':'')+' à voir</div>':'')
+  // ── Mise en page de la Paie du mois : case de l'écart (pastille, colonnes manque / en trop, détail avec ronds),
+  // puis « tableau / app » au-dessus de la case des totaux ──
+  const fH=v=>(v<0?'−':'+')+fmtMin(Math.abs(v));
+  const cellH=(v,col,b)=>'<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:'+(b?700:600)+';color:'+col+'">'+(bad(v)?fH(v):'')+'</span>';
+  const lnH=(L,n,p,b,pad,gray)=>'<div class="ec-g" style="padding:'+(pad||'3px 0')+'"><span style="min-width:0;line-height:1.3'+(b?';font-weight:600':';color:'+(gray?'var(--text3)':'var(--text2)'))+'">'+L+'</span>'+cellH(n,gray?'var(--text3)':'var(--red)',b)+cellH(p,gray?'var(--text3)':'var(--green)',b)+'</div>';
+  // lignes du détail : écarts à voir et réglés (rond coché = valeur du tableau prise), par mois ; le mois choisi dans la frise filtre
+  const DT=its.filter(o=>(o.g==='rec'||o.g==='cor'||o.g==='done')&&(o.v||o.g==='done')&&(selM==null||o.ym===selM)).sort((a,b)=>(a.ym!=null?a.ym:1e9)-(b.ym!=null?b.ym:1e9));
+  const ON=DT.filter(o=>o.g!=='done');let sn=ON.reduce((t,o)=>t+(o.v<0?o.v:0),0),sp=ON.reduce((t,o)=>t+(o.v>0?o.v:0),0);
+  // ce que les lignes n'expliquent pas (expiration, matelas…) : une ligne à part, pour que le total égale l'écart
+  const oth=selM==null?de-(sn+sp):0;if(bad(oth)){DT.push({g:'neu',v:oth,t:'Autres écarts',s:'expiration, matelas : conséquence des écarts ci-dessus'});ON.push(DT[DT.length-1]);if(oth<0)sn+=oth;else sp+=oth;}
+  const rowE=o=>{const dn=o.g==='done',act=doIt(o),sub=[o.s,o.c,o.m].filter(Boolean).join(' · ');
+    const ck=act?'<span class="ec-chk'+(dn?' on':'')+'" role="checkbox" aria-checked="'+dn+'" aria-label="Prendre la valeur du tableau">✓</span>':'<span class="ec-chk" style="visibility:hidden">✓</span>';
+    const L='<span style="display:flex;align-items:flex-start;gap:6px">'+ck+'<span style="min-width:0">'+(selM!=null&&o.t2?o.t2.replace(/^./,c=>c.toUpperCase()):o.t)+(sub?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sub+'</span>':'')+'</span></span>';
+    const v=o.v||0;return '<div'+(act?' style="cursor:pointer" onclick="event.stopPropagation();'+act.replace(/"/g,'&quot;')+'"':'')+'>'+lnH(L,v<0?v:0,v>0?v:0,0,'4px 0',dn)+'</div>';};
+  const ks=ON.filter(o=>o.keys).reduce((t,o)=>t.concat(o.keys),[]);
+  const ecCase=(DT.length||bad(de))?'<div class="hd-card out" style="font-size:13px">'
+    // l'écart, mis en valeur : + le tableau vous laisse plus, − il vous compte moins
+    +'<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span>'
+      +(bad(de)?'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(de<0?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+fH(de)+'</span>':'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--green)">même total</span>')+'</div>'
+    +frise
+    +(selM!=null?'<div style="font-size:12px;margin:6px 0 0">'+MFc(selM)+yr(selM)+' · '+link('Tous les mois','_tgPick(null)')+'</div>':'')
+    +'<div class="ec-g" style="font-size:11px;color:var(--text3);padding:6px 0 2px"><span></span><span style="text-align:right">manque</span><span style="text-align:right">en trop</span></div>'
+    +(ON.length>1?lnH('Total',sn,sp,1,'2px 0 6px'):'')
+    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.length?DT.map(rowE).join(''):'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> Identique au tableau'+(selM!=null?' ce mois-ci':'')+'</div>')+'</div>'
+    +(open.length?'<div style="text-align:right;margin-top:8px">'+(ks.length?link('Tout prendre du tableau','rhIgnMany('+ksJs(ks)+',1)'):'')+'</div>':done.length?'<div style="text-align:right;margin-top:8px">'+link('Tout annuler','rhRevertAll()')+'</div>':'')
     +(aoff?'<div class="tg-cnt">Plus de différence → reprise retirée : '+aoff.join(', ')+'</div>':'')
     +(R.lag.length?'<div class="tg-cnt">'+fmtMin(R.lag.reduce((t,k)=>t+getDur(new Date(k+'T12:00:00')),0))+' de rendus après la S'+R.lw+' : pas encore au tableau, mis de côté</div>':'')
-    +frise
-    +'<div class="tg-pills"><button class="adj-pill" onclick="_rhView()"><i class="ti ti-table"></i>Voir le tableau</button><button class="adj-pill" onclick="rhCompareOpen()"><i class="ti ti-file-import"></i>Importer</button></div>'
-    +'<div class="tg-nums-t" onclick="this.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Les chiffres <i class="ti ti-chevron-down rv-ch"></i></div><div class="tg-nums">'+nums+'</div></div>'
-    +list
+    +'</div>'
+    :'<div class="hd-card out" style="font-size:15px;font-weight:600;color:var(--green)"><i class="ti ti-circle-check"></i> Identique au tableau</div>';
+  // heures expirées encore au tableau : à signaler (hors écart)
+  const lostNote=its.filter(o=>o.g==='rec'&&!o.v&&o.vt).map(o=>'<div class="tg-note"><i class="ti ti-alert-triangle" style="color:var(--amber)"></i><div><b>'+o.t+' · '+o.vt+'</b><br>'+o.s+'. '+o.m+'</div></div>').join('');
+  // « tableau / app » au-dessus de la case des totaux, comme « bulletin / app »
+  const totCase='<div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 0 2px"><span style="flex:1"></span><span class="pp-n">tableau</span><span class="pp-v">app</span></div>'
+    +'<div class="hd-card out" style="font-size:13px">'+[['Heures de rendus',R.tabH,R.appH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM]]:[]).map((x,i)=>'<div class="pp-r" style="padding:3px 0"><span class="pp-l">'+x[0]+'</span><span class="pp-n" style="font-size:13px;color:'+(bad(x[1]-x[2])?'var(--amber)':'var(--text2)')+'">'+(bad(x[1]-x[2])?'⚠ ':'')+fmtMin(x[1])+'</span><b style="'+(i?'':'font-size:15px;')+'color:var(--text)">'+fmtMin(x[2])+'</b></div>').join('')
+    +'<div class="tg-pills"><button class="adj-pill" onclick="_rhView()"><i class="ti ti-table"></i>Voir le tableau</button><button class="adj-pill" onclick="rhCompareOpen()"><i class="ti ti-file-import"></i>Importer</button></div></div>';
+  const html='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet rv-sheet tabmod">'+head
+    +'<div style="font-size:11px;color:var(--text3);text-align:center;margin:0 0 10px">tableau du '+fd(dk(asOf))+'</div>'
+    +ecCase+lostNote+totCase
     +(selM==null?restNote:'')
     +(selM==null&&neu.length?fold('Sans effet',neu.length+'',neu.map(row).join(''),false):'')
-    +(selM==null&&done.length?fold('Réglés',done.length+'',done.map(row).join('')+(done.length>1?'<button class="rv-b2" onclick="rhRevertAll()">Tout annuler</button>':'')):'')
     +(selM==null?fold('Détails','rendus déduits, reports, départ',consTbl+repTxt+depTxt):'')
     +'<div style="height:6px"></div><button class="mcancel mclose" onclick="closeModal()">Fermer</button>'
     +'</div></div>';
