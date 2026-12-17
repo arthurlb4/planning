@@ -3047,16 +3047,16 @@ function rhXferUndoAdj(k){pushUndo('Matelas : reprise du tableau annulée');cons
 function rhXferUndo(){const pr=S.profile;delete pr.rendFrom;try{recalcAllMatelas();}catch(e){}saveState();render();if(window._rhLast)rhCompareShow(window._rhLast);}
 // Reprises du tableau qui ne correspondent plus à une différence (tableau plus récent corrigé par le gestionnaire, ou planning modifié) :
 // retirées d'elles-mêmes. Rend la liste de ce qui a été retiré.
-function _rhAutoUnaccept(rh,R){const pr=S.profile,ig=pr&&pr.ignRhC;if(!ig||!R)return [];const out=[],bad=d=>Math.abs(d)>=2,y=R.asOf.getFullYear();
+function _rhAutoUnaccept(rh,R){const pr=S.profile,ig=pr&&pr.ignRhC;if(!ig||!R)return [];const out=[],ok=[],bad=d=>Math.abs(d)>=2,y=R.asOf.getFullYear();
   const MF=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'],NT={fer:'fériés',dim:'dimanches',rh:'RH',hs:'heures sup',extra:'heures en plus'};
   const tNat={};rh.lines.forEach(l=>{if(!l.nature)return;const k=_rhNatKey(l.nature);(tNat[l.ym]=tNat[l.ym]||{})[k]=((tNat[l.ym]||{})[k]||0)+l.acq;});
   Object.keys(ig).forEach(k=>{const v=ig[k];let m;
     if((m=/^acq(\d+)([a-z]+)$/.exec(k))){const ym=+m[1];if(ym<R.st.genFrom||ym>=R.asOfYM)return;const e=((tNat[ym]||{})[m[2]]||0)-((R.nat[ym]||{})[m[2]]||0);
-      if(Math.abs(e-v)>=2){delete ig[k];out.push((NT[m[2]]||m[2])+' de '+MF[ym%12]);}}
+      if(Math.abs(e-v)>=2){delete ig[k];out.push((NT[m[2]]||m[2])+(/^[aeiouy]/.test(MF[ym%12])?' d’':' de ')+MF[ym%12]);ok.push(k);}}
     else if((m=/^wkm(\d+)s(\d+)$/.exec(k))){const w=+m[2],c=(rh.weeks||{})[w];if(rh.lastWeek&&w>rh.lastWeek)return;const d=c==null?null:(R.wkA[w]||0)-c;
-      if(d==null||Math.abs(d-v)>=2){delete ig[k];out.push('rendus de la S'+w);}}
-    else if(/^xfer\d+$/.test(k)){const orig=R.matA+R.xadj-R.matT;if(!bad(orig)||orig<0){delete ig[k];pr.matelas=(pr.matelas||0)-v;out.push('matelas ou heures');}}});
-  if(out.length){try{recalcAllMatelas();}catch(e){}pr.rhAutoOff={ed:dk(R.asOf),L:out};saveState();}
+      if(d==null||Math.abs(d-v)>=2){delete ig[k];out.push('rendus de la S'+w);ok.push(k);}}
+    else if(/^xfer\d+$/.test(k)){const orig=R.matA+R.xadj-R.matT;if(!bad(orig)||orig<0){delete ig[k];pr.matelas=(pr.matelas||0)-v;out.push('matelas ou heures');ok.push(k);}}});
+  if(out.length){try{recalcAllMatelas();}catch(e){}pr.rhAutoOff={ed:dk(R.asOf),L:out,K:ok};saveState();}
   return out;}
 function rhCompareShow(rh,silent){
   window._rhLast=rh;
@@ -3073,7 +3073,7 @@ function rhCompareShow(rh,silent){
     document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet rv-sheet tabmod">'+head
       +'<div class="hd-card" style="font-size:13px;padding:12px;line-height:1.5;margin-top:10px">'+_suPts(['Départ du calcul → '+_startTxt(S.profile&&S.profile.start),'Tableau du '+fd(dk(_rhEd(rh)))+' → pas plus récent que le départ, rien à vérifier'])+btn+'</div>'
       +'<div style="height:6px"></div><button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';return;}
-  const pr=S.profile||{},asOf=R.asOf,asOfYM=R.asOfYM,aoff=pr.rhAutoOff&&pr.rhAutoOff.ed===dk(R.asOf)?pr.rhAutoOff.L:null;
+  const pr=S.profile||{},asOf=R.asOf,asOfYM=R.asOfYM,aoff=pr.rhAutoOff&&pr.rhAutoOff.ed===dk(R.asOf)&&pr.rhAutoOff.K?pr.rhAutoOff.L.filter((l,i)=>!(pr.ignRhC||{})[pr.rhAutoOff.K[i]]):null;
   const MF=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   const moisDe=ym=>{const m=MF[ym%12];return(/^[aeiouy]/.test(m)?'d’':'de ')+m;},MFc=ym=>MF[ym%12].replace(/^./,c=>c.toUpperCase());
   const fmtE=d=>Math.abs(d)<2?'=':d>0?'+'+fmtMin(d):'−'+fmtMin(-d),bad=d=>Math.abs(d)>=2;
@@ -3108,13 +3108,13 @@ function rhCompareShow(rh,silent){
   const hsAlt=x=>{if(x.k!=='hs'||!altHs||x.ig)return null;const al=altHs[x.ym]||0;return Math.abs(x.s-al)<Math.abs(x.s-x.a)-1?al:null;};
   let hsExpl=0;
   acqIts.filter(x=>!shifted.has(x)).forEach(x=>{const al=hsAlt(x);if(al!=null&&Math.abs(al-x.s)<2)hsExpl++; // la ligne en tête : seulement si un mois tombe juste
-    const nl=x.k==='rh'?'RH travaillés':natL(x.k).toLowerCase();it({g:x.ig?'done':x.e<0?'rec':'cor',ym:x.ym,t:MFc(x.ym)+yr(x.ym)+' · '+nl,t2:nl,v:x.e,
-      s:'Tableau '+nil(x.s)+' · App '+nil(x.a),c:al==null?'':'En méthode '+hsAltL+' : '+nil(al)+(Math.abs(al-x.s)<2?', comme le tableau':''),
-      m:x.dl.length?'Dans l’app : '+x.dl.join(' · '):'',keys:[[x.ik,x.e]],lb:x.ig?'Annuler':'Prendre la valeur du tableau'});});
+    const nl=x.k==='rh'?'RH travaillés':x.k==='fer'?'fériés travaillés':x.k==='dim'?'dimanches travaillés':natL(x.k).toLowerCase();it({g:x.ig?'done':x.e<0?'rec':'cor',ym:x.ym,t:MFc(x.ym)+yr(x.ym)+' · '+nl,t2:nl,v:x.e,
+      s:'Au tableau '+nil(x.s)+', dans l’app '+nil(x.a),c:al==null?'':'En méthode '+hsAltL+' : '+nil(al)+(Math.abs(al-x.s)<2?', comme le tableau':''),
+      m:x.dl.length?'Jours comptés par l’app : '+x.dl.join(', '):'',keys:[[x.ik,x.e]],lb:x.ig?'Annuler':'Prendre la valeur du tableau'});});
   // 2. Rendus des semaines citées par le gestionnaire (d = app − tableau : + le tableau en déduit moins)
   Object.keys(rh.weeks||{}).map(Number).sort((a,b)=>a-b).forEach(w=>{const mon=_rhWeekMon(asOf.getFullYear(),w);if(dk(new Date(mon.getTime()+6*864e5))<=R.st.from||(rh.lastWeek&&w>rh.lastWeek))return;
     const c=rh.weeks[w],a=R.wkA[w]||0,d=a-c;if(!bad(d))return;const ik='wkm'+(mon.getFullYear()*12+mon.getMonth())+'s'+w,ig=_rhCIgn(ik,d);
-    it({g:ig?'done':d<0?'rec':'cor',ym:mon.getFullYear()*12+mon.getMonth(),t:'Rendus déduits S'+w+' · '+mon.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}),t2:'rendus déduits S'+w+' · '+mon.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}),v:d,s:'Tableau '+nil(c)+' · App '+nil(a),keys:[[ik,d]],
+    it({g:ig?'done':d<0?'rec':'cor',ym:mon.getFullYear()*12+mon.getMonth(),t:'Rendus semaine du '+mon.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}).replace(/^1 /,'1er '),t2:'rendus semaine du '+mon.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}).replace(/^1 /,'1er '),v:d,s:'Déduits : '+nil(c)+' au tableau, '+nil(a)+' dans l’app',keys:[[ik,d]],
       lb:ig?'Annuler':'Prendre la valeur du tableau'});});
   // 3. Matelas ou heures : le gestionnaire prend parfois sur des heures acquises après coup (même total)
   const eH=R.tabH-R.appH,eM=R.hasMat?R.tabM-R.appM:0,acqE=acqRows.reduce((t,r)=>t+r.s-r.a,0),consE=R.consA-R.consT,matE=R.matA-R.matT;
@@ -3122,7 +3122,7 @@ function rhCompareShow(rh,silent){
   const xfer=R.hasMat&&bad(matE)&&bad(consE)&&(matE>0)!==(consE>0)?Math.sign(matE)*Math.min(Math.abs(matE),Math.abs(consE)):0;
   if(bad(xfer)&&(matE>0&&R.matK.length||xk))it({g:'neu',t:'Matelas ou heures',v:0,s:matE>0?'Le gestionnaire a pris '+fmtMin(matE)+' de rendus sur vos heures, l’app sur le matelas':'Reprise à ajuster de '+fmtMin(-matE),
     m:'Même total : seul l’endroit où les heures sont prises change',go:'rhXferAccept('+Math.round(matE)+')',lb:'Prendre la valeur du tableau'});
-  if(xk)it({g:'done',t:'Matelas ou heures',v:xv,s:fmtMin(xv)+' de rendus pris sur les heures '+moisDe(+xk.slice(4))+' au lieu du matelas, comme le gestionnaire',go:'rhXferUndoAdj(\''+xk+'\')',lb:'Annuler'});
+  if(xk)it({g:'done',t:'Rendus pris sur les heures',v:xv,s:fmtMin(xv)+' pris sur les heures '+moisDe(+xk.slice(4))+' plutôt que sur le matelas, comme le gestionnaire',go:'rhXferUndoAdj(\''+xk+'\')',lb:'Annuler'});
   // 4. Heures expirées que le tableau compte encore, sans report accordé : question au gestionnaire
   const MS=ym=>MF[ym%12]+yr(ym),fdS=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
   const vOf=l=>{const v=l.rep?(l.validRep||l.valid):l.valid;return v?new Date(v.getUTCFullYear(),v.getUTCMonth(),v.getUTCDate(),12):null;};
@@ -3155,8 +3155,8 @@ function rhCompareShow(rh,silent){
     +'<tr style="font-size:11px;color:var(--text3)"><td></td><td style="text-align:right">tableau</td><td style="text-align:right">app</td><td style="text-align:right">écart</td></tr>'
     +[['Heures de rendus',R.tabH,R.appH,eH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM,eM]]:[]).map(x=>'<tr><td style="font-size:13px;color:var(--text2);padding:3px 0">'+x[0]+'</td><td style="font-size:13px;text-align:right">'+fmtMin(x[1])+'</td><td style="font-size:13px;text-align:right">'+fmtMin(x[2])+'</td><td style="font-size:13px;text-align:right;color:'+(!bad(x[3])?'var(--green)':x[3]>0?'var(--green)':'var(--red)')+'">'+(bad(x[3])?fmtE(x[3]):'✓')+'</td></tr>').join('')+'</table>';
   // Frise des mois : écart net de chaque mois (✓ si rien à voir) ; toucher un mois montre ses écarts
-  const months=[];for(let ym=Math.max(R.st.genFrom,asOfYM-12);ym<asOfYM;ym++)months.push(ym);
-  const chip=ym=>{const L=open.filter(o=>o.ym===ym),D=its.some(o=>o.ym===ym&&o.g==='done'),net=L.reduce((t,o)=>t+(o.v||0),0);
+  const m0=Math.max(R.st.genFrom,asOfYM-12),y0=Math.floor((asOfYM-1)/12)*12,months=[];for(let ym=Math.min(y0,m0);ym<Math.max(y0+12,asOfYM);ym++)months.push(ym);
+  const chip=ym=>{if(ym<m0||ym>=asOfYM)return '<span class="tg-mo off"><small>'+MCs[ym%12]+'</small><b>&nbsp;</b></span>';const L=open.filter(o=>o.ym===ym),D=its.some(o=>o.ym===ym&&o.g==='done'),net=L.reduce((t,o)=>t+(o.v||0),0);
     const v=!L.length?'✓':bad(net)?(net>0?'+':'−')+(Math.abs(net)>=600?Math.round(Math.abs(net)/60)+'h':fmtMin(Math.abs(net))):'≠',c=!L.length?'var(--green)':!bad(net)?'var(--amber)':net>0?'var(--green)':'var(--red)';
     return '<button class="tg-mo'+(ym===selM?' on':'')+(!L.length&&!D?' z':'')+'" onclick="_tgPick('+ym+')"><small>'+MCs[ym%12]+'</small><b style="color:'+c+'">'+v+'</b></button>';};
   const frise=months.length>1?'<div class="tg-mos">'+months.map(chip).join('')+'</div>':'';
@@ -3190,30 +3190,30 @@ function rhCompareShow(rh,silent){
   const ON=DT.filter(o=>o.g!=='done');let sn=ON.reduce((t,o)=>t+(o.v<0?o.v:0),0),sp=ON.reduce((t,o)=>t+(o.v>0?o.v:0),0);
   // ce que les lignes n'expliquent pas (expiration, matelas…) : une ligne à part, pour que le total égale l'écart
   const oth=selM==null?de-(sn+sp):0;if(bad(oth)){DT.push({g:'neu',v:oth,t:'Autres écarts',s:'expiration, matelas : conséquence des écarts ci-dessus'});ON.push(DT[DT.length-1]);if(oth<0)sn+=oth;else sp+=oth;}
-  const rowE=o=>{const dn=o.g==='done',act=doIt(o),sub=[o.s,o.c,o.m].filter(Boolean).join(' · ');
+  const rowE=o=>{const dn=o.g==='done',act=doIt(o),sub=[o.s,o.c,o.m].filter(Boolean).join('<br>');
     const ck=act?'<span class="ec-chk'+(dn?' on':'')+'" role="checkbox" aria-checked="'+dn+'" aria-label="Prendre la valeur du tableau">✓</span>':'<span class="ec-chk" style="visibility:hidden">✓</span>';
     const L='<span style="display:flex;align-items:flex-start;gap:6px">'+ck+'<span style="min-width:0">'+(selM!=null&&o.t2?o.t2.replace(/^./,c=>c.toUpperCase()):o.t)+(sub?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sub+'</span>':'')+'</span></span>';
     const v=o.v||0;return '<div'+(act?' style="cursor:pointer" onclick="event.stopPropagation();'+act.replace(/"/g,'&quot;')+'"':'')+'>'+lnH(L,v<0?v:0,v>0?v:0,0,'4px 0',dn)+'</div>';};
   const ks=ON.filter(o=>o.keys).reduce((t,o)=>t.concat(o.keys),[]);
-  const ecCase=(DT.length||bad(de))?'<div class="hd-card out" style="font-size:13px">'
+  const ecCase=(DT.length||bad(de))?'<div class="hd-card" style="font-size:13px">'
     // l'écart, mis en valeur : + le tableau vous laisse plus, − il vous compte moins
     +'<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span>'
-      +(bad(de)?'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(de<0?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+fH(de)+'</span>':'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--green)">même total</span>')+'</div>'
+      +(bad(de)?'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(de<0?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+fH(de)+'</span>':'<span></span><span style="justify-self:end;white-space:nowrap;font-weight:700;font-size:16px;color:var(--green);padding:4px 0;border:0.5px solid transparent">même total</span>')+'</div>'
     +frise
     +(selM!=null?'<div style="font-size:12px;margin:6px 0 0">'+MFc(selM)+yr(selM)+' · '+link('Tous les mois','_tgPick(null)')+'</div>':'')
-    +'<div class="ec-g" style="font-size:11px;color:var(--text3);padding:6px 0 2px"><span></span><span style="text-align:right">manque</span><span style="text-align:right">en trop</span></div>'
+    +'<div class="ec-g" style="font-size:11px;color:var(--text3);padding:6px 0 2px"><span>le tableau compte</span><span style="text-align:right">moins</span><span style="text-align:right">plus</span></div>'
     +(ON.length>1?lnH('Total',sn,sp,1,'2px 0 6px'):'')
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.length?DT.map(rowE).join(''):'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> Identique au tableau'+(selM!=null?' ce mois-ci':'')+'</div>')+'</div>'
     +(open.length?'<div style="text-align:right;margin-top:8px">'+(ks.length?link('Tout prendre du tableau','rhIgnMany('+ksJs(ks)+',1)'):'')+'</div>':done.length?'<div style="text-align:right;margin-top:8px">'+link('Tout annuler','rhRevertAll()')+'</div>':'')
-    +(aoff?'<div class="tg-cnt">Plus de différence → reprise retirée : '+aoff.join(', ')+'</div>':'')
+    +(aoff&&aoff.length?'<div class="tg-cnt">Le nouveau tableau a changé '+aoff.join(', ')+' : la valeur que vous aviez prise du tableau a été retirée, à revoir.</div>':'')
     +(R.lag.length?'<div class="tg-cnt">'+fmtMin(R.lag.reduce((t,k)=>t+getDur(new Date(k+'T12:00:00')),0))+' de rendus après la S'+R.lw+' : pas encore au tableau, mis de côté</div>':'')
     +'</div>'
-    :'<div class="hd-card out" style="font-size:15px;font-weight:600;color:var(--green)"><i class="ti ti-circle-check"></i> Identique au tableau</div>';
+    :'<div class="hd-card" style="font-size:15px;font-weight:600;color:var(--green)"><i class="ti ti-circle-check"></i> Identique au tableau</div>';
   // heures expirées encore au tableau : à signaler (hors écart)
   const lostNote=its.filter(o=>o.g==='rec'&&!o.v&&o.vt).map(o=>'<div class="tg-note"><i class="ti ti-alert-triangle" style="color:var(--amber)"></i><div><b>'+o.t+' · '+o.vt+'</b><br>'+o.s+'. '+o.m+'</div></div>').join('');
   // « tableau / app » au-dessus de la case des totaux, comme « bulletin / app »
-  const totCase='<div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 0 2px"><span style="flex:1"></span><span class="pp-n">tableau</span><span class="pp-v">app</span></div>'
-    +'<div class="hd-card out" style="font-size:13px">'+[['Heures de rendus',R.tabH,R.appH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM]]:[]).map((x,i)=>'<div class="pp-r" style="padding:3px 0"><span class="pp-l">'+x[0]+'</span><span class="pp-n" style="font-size:13px;color:'+(bad(x[1]-x[2])?'var(--amber)':'var(--text2)')+'">'+(bad(x[1]-x[2])?'⚠ ':'')+fmtMin(x[1])+'</span><b style="'+(i?'':'font-size:15px;')+'color:var(--text)">'+fmtMin(x[2])+'</b></div>').join('')
+  const totCase='<div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 12px 2px"><span style="flex:1"></span><span class="pp-n">tableau</span><span class="pp-v">app</span></div>'
+    +'<div class="hd-card" style="font-size:13px">'+[['Heures de rendus',R.tabH,R.appH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM]]:[]).map((x,i)=>'<div class="pp-r" style="padding:3px 0"><span class="pp-l">'+x[0]+'</span><span class="pp-n" style="font-size:13px;color:'+(bad(x[1]-x[2])?'var(--amber)':'var(--text2)')+'">'+(bad(x[1]-x[2])?'⚠ ':'')+fmtMin(x[1])+'</span><b style="'+(i?'':'font-size:15px;')+'color:var(--text)">'+fmtMin(x[2])+'</b></div>').join('')
     +'<div class="tg-pills"><button class="adj-pill" onclick="_rhView()"><i class="ti ti-table"></i>Voir le tableau</button><button class="adj-pill" onclick="rhCompareOpen()"><i class="ti ti-file-import"></i>Importer</button></div></div>';
   const html='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet rv-sheet tabmod">'+head
     +'<div style="font-size:11px;color:var(--text3);text-align:center;margin:0 0 10px">tableau du '+fd(dk(asOf))+'</div>'
