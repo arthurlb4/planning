@@ -1614,7 +1614,7 @@ function openDay(key){
   if(vac&&vac!=='RH'&&!absent&&!hasCg){
     var _pvac=getPayVac(date),_pv=_pvac?VAC[_pvac]:null,_epv=[];
     if(_pv){
-      var _nMin=getNuitMinDay(date,VAC);if(_nMin>0)_epv.push('<span style="color:#9c7fe0">Nuit '+fmtMin(_nMin)+'</span>');
+      var _nMin=getNuitMinDay(date,VAC);if(_nMin>0)_epv.push('<span class="dtm" style="color:#9c7fe0">Nuit '+fmtMin(_nMin)+'</span>');
       var _hsD=_dayHSMin(date);if(_hsD>0)_epv.push('<span style="color:var(--blue)">HS +'+fmtMin(_hsD)+(sett.hsRendu?' rendues':'')+'</span>');
       if(_pv.primes&&_pv.primes.antenne)_epv.push('<span style="color:var(--amber)">Antenne</span>');
       if(_pv.primes&&_pv.primes.reel)_epv.push('<span style="color:var(--amber)">Réal</span>');
@@ -1658,7 +1658,7 @@ function openDay(key){
     var _given=echange&&!ecSelf,_ttH=_given&&tt?'<span style="text-decoration:line-through;color:var(--text3)">'+tt+'</span>':tt;
     _dayBox='<div class="dbox" onclick="openCustomVacModal()" style="cursor:pointer;background:var(--bg3);border-radius:10px;padding:10px 14px;margin-bottom:12px">'
       +_renduBtn+'<div style="display:flex;align-items:center;gap:8px;height:22px;overflow:hidden"><div style="font-size:15px;font-weight:600;color:var(--text);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(date.getFullYear()===NOW.getFullYear()?lbl.replace(' '+date.getFullYear(),''):lbl)+(tt?' — '+_ttH:'')+'</div></div>'
-      +'<div style="font-size:13px;color:'+(_given?'var(--text3);text-decoration:line-through':'var(--text2)')+';margin-top:3px">'+VAC[vac].deb+'→'+VAC[vac].fin+' · '+fmtMin(dur)+'</div>'
+      +'<div class="dtm" style="font-size:13px;color:'+(_given?'var(--text3);text-decoration:line-through':'var(--text2)')+';margin-top:3px">'+VAC[vac].deb+'→'+VAC[vac].fin+' · '+fmtMin(dur)+'</div>'
       +(echange?'<div style="font-size:13px;color:#e09a9a;margin-top:3px;display:flex;align-items:center;gap:5px"><i class="ti ti-arrows-exchange" style="font-size:15px"></i>'+_mvTxt(key,_given)+'</div>':'')
       +(epvHtml&&!_given?'<div style="margin-top:3px">'+epvHtml+'</div>':'')
       +_wlHtml+(_isResv?'<div style="font-size:13px;color:var(--amber);margin-top:3px">● Couvert sous réserve d’un report automatique (7h ou moins restantes)</div>':'')
@@ -3198,7 +3198,7 @@ function rhCompareShow(rh,silent){
   const ecCase=(DT.length||bad(de))?'<div class="hd-card" style="font-size:13px">'
     // l'écart, mis en valeur : + le tableau vous laisse plus, − il vous compte moins
     +'<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span>'
-      +(bad(de)?'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(de<0?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+fH(de)+'</span>':'<span></span><span style="justify-self:end;white-space:nowrap;font-weight:700;font-size:16px;color:var(--green);padding:4px 0;border:0.5px solid transparent">même total</span>')+'</div>'
+      +(bad(de)?'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(de<0?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+fH(de)+'</span>':'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:var(--green);padding:4px 0;border:0.5px solid transparent">même total</span>')+'</div>'
     +frise
     +(selM!=null?'<div style="font-size:12px;margin:6px 0 0">'+MFc(selM)+yr(selM)+' · '+link('Tous les mois','_tgPick(null)')+'</div>':'')
     +'<div class="ec-g" style="font-size:11px;color:var(--text3);padding:6px 0 2px"><span>le tableau compte</span><span style="text-align:right">moins</span><span style="text-align:right">plus</span></div>'
@@ -3823,13 +3823,13 @@ function openRestantsModal(){
     const expColor=isExp?'var(--rend-text)':(isWarnR)?'var(--rend-text)':'var(--text3)';
     const barColor=ephBarColor(moLeft,isExp);
     const pct=Math.round(avail/maxV*100);
-    const minusBtn='<button onclick="undoEph('+ym+');openRestantsModal()" style="'+btnS+'color:'+(canSub?'var(--text3)':'var(--border2)')+';pointer-events:'+(canSub?'auto':'none')+'">-3m</button>';
-    const plusBtn='<button onclick="reportEph('+ym+');openRestantsModal()" style="'+btnS+'color:'+(canAdd?'var(--text3)':'var(--border2)')+';pointer-events:'+(canAdd?'auto':'none')+'">+3m</button>';
+    const minusBtn='<button class="rs-v" onclick="undoEph('+ym+');openRestantsModal()" style="'+btnS+'color:'+(canSub?'var(--text3)':'var(--border2)')+';pointer-events:'+(canSub?'auto':'none')+'">-3m</button>';
+    const plusBtn='<button class="rs-v" onclick="reportEph('+ym+');openRestantsModal()" style="'+btnS+'color:'+(canAdd?'var(--text3)':'var(--border2)')+';pointer-events:'+(canAdd?'auto':'none')+'">+3m</button>';
     rows+='<div style="display:flex;align-items:center;padding:5px 0;border-bottom:0.5px solid var(--border2);gap:6px'+(isExp?';opacity:.4':'')+'">'
       +'<div style="width:52px;flex-shrink:0"><div style="font-size:11px;color:var(--text'+(isExp||isFut?'3':'2')+')">'+MCs[m]+' '+String(y).slice(2)+'</div>'
       +'<div style="font-size:10px;color:'+expColor+'">'+autoNoteR+'→'+MCs[expM]+' '+String(expY).slice(2)+'</div></div>'
       +'<div style="flex:1"><div style="height:6px;background:var(--bg3);border-radius:3px;overflow:hidden"><div style="width:'+pct+'%;height:100%;background:'+barColor+';opacity:'+(isFut?.5:1)+'"></div></div></div>'
-      +'<div style="width:44px;text-align:right;font-size:13px;font-weight:600;color:'+(isFut?'var(--text3)':'var(--text)')+'">'+fmtMin(avail)+'</div>'
+      +'<div class="rs-v" style="width:44px;text-align:right;font-size:13px;font-weight:600;color:'+(isFut?'var(--text3)':'var(--text)')+'">'+fmtMin(avail)+'</div>'
       +'<div style="display:flex;gap:2px">'+minusBtn+plusBtn+'</div>'
       +'</div>';
   });
@@ -6294,7 +6294,7 @@ function _cvCalc(){var el=document.getElementById('cv-calc'),R=window._cvCalcRef
       return '<b style="color:var(--text2)">'+fmtMin(t)+'</b> faites · '+R.n+' prévue '+fmtMin(R.dur)+(x>0?' → <b style="color:var(--blue)">+'+fmtMin(x)+' en heures sup</b>':x<0?' → '+fmtMin(R.dur)+' comptées':'');})();
   // Ce que le jour rapporte en plus : nuit (formation suivie → la plus grande des deux), matin, panier, majoration du jour
   var _W=window._cvW||{},syn=window._cvMotif==='syndic'&&R.dur>0,forme=(window._cvMotif==='forme'||syn)&&R.dur>0,key=_W.when==='other'&&_W.role==='give'&&_W.other?_W.other:pendingKey,date=key?new Date(key+'T12:00:00'):null,ch=[];
-  var nu=calcNuitMinShift({deb:d,fin:f}),nf=forme&&(R.nuit||0)>nu;if(forme)nu=Math.max(nu,R.nuit||0);if(nu>0)ch.push('<span style="color:#9c7fe0">Nuit '+fmtMin(nu)+(nf?' (celle de '+R.n+')':'')+'</span>');
+  var nu=calcNuitMinShift({deb:d,fin:f}),nf=forme&&(R.nuit||0)>nu;if(forme)nu=Math.max(nu,R.nuit||0);if(nu>0)ch.push('<span class="dtm" style="color:#9c7fe0">Nuit '+fmtMin(nu)+(nf?' (celle de '+R.n+')':'')+'</span>');
   var md=forme&&!syn&&R.deb?_toMinApp(R.deb):a;if(md!==null&&md<240)ch.push('<span style="color:var(--amber)">Matin</span>');
   if(pz<45&&coversMealSlot(a,b))ch.push('<span style="color:var(--amber)">Panier</span>');
   if(date){var tx=getTauxForYM(date.getFullYear()*12+date.getMonth()),gv=getVac(date);
