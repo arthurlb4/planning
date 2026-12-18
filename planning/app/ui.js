@@ -3147,7 +3147,7 @@ function rhCompareShow(rh,silent){
   if(silent)return;
   // ── Page : réponse en haut, frise des mois, écarts principaux (ou tous, ou ceux d'un mois), le reste replié ──
   const open=its.filter(o=>o.g==='rec'||o.g==='cor'),wt=o=>o.w||Math.abs(o.v||0);
-  const selM=window._tgM!=null&&its.some(o=>o.ym===window._tgM)?window._tgM:null,all=!!window._tgAll&&selM==null;
+  const selM=window._tgM!=null&&window._tgM>=Math.max(R.st.genFrom,asOfYM-12)&&window._tgM<asOfYM?window._tgM:null,all=!!window._tgAll&&selM==null;
   // ligne : titre et écart, puis « Tableau … · App … » ; la toucher montre le détail et son bouton
   const row=(o,noM)=>{const a=doIt(o),dn=o.g==='done',col=dn||o.g==='neu'||!o.v?'var(--text2)':o.v>0?'var(--green)':'var(--red)',more=o.m||a;
     return '<div class="tg-r'+(dn?' tg-done':'')+'"'+(more?' onclick="if(!event.target.closest(\'button,a\'))this.classList.toggle(\'on\')"':'')+'><div class="tg-h"><b>'+(dn?'<i class="ti ti-check" style="color:var(--green);margin-right:4px"></i>':'')+(noM&&o.t2?o.t2.replace(/^./,c=>c.toUpperCase()):o.t)+'</b>'
@@ -3211,17 +3211,18 @@ function rhCompareShow(rh,silent){
   const grpE=L=>{const K=new Set(L.map(kindE));return [0,1,2].map(k=>{const M=L.filter(o=>kindE(o)===k);if(!M.length)return '';
     return (K.size>1?'<div class="tg-gh">'+['Rendus ajoutés','Rendus pris','Autres'][k]+'</div>':'')+M.map(rowE).join('');}).join('');};
   const ks=ON.filter(o=>o.keys).reduce((t,o)=>t.concat(o.keys),[]);
-  const ecCase=(DT.length||bad(de))?'<div class="hd-card" style="font-size:13px">'
+  const ecCase=(DT.length||bad(de)||selM!=null)?'<div class="hd-card" style="font-size:13px">'
     // l'écart, mis en valeur : + le tableau vous laisse plus, − il vous compte moins
     +'<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span>'
       +(bad(de)?'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(de<0?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+fH(de)+'</span>':'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:var(--green);padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">0h00</span>')+'</div>'
     +frise
+    +'<div class="tg-list">'
     +(selM!=null?'<div style="font-size:12px;margin:6px 0 0">'+MFc(selM)+yr(selM)+' · '+link('Tous les mois','_tgPick(null)')+'</div>':'')
-    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.some(o=>!old(o))?grpE(DT.filter(o=>!old(o))):DT.length?'':'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> Identique au tableau'+(selM!=null?' ce mois-ci':'')+'</div>')
+    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.some(o=>!old(o))?grpE(DT.filter(o=>!old(o))):DT.length?'':selM!=null&&!DT.length?'<div style="padding:8px 0 4px;color:var(--text3)">Pas d’écart</div>':'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> Identique au tableau</div>')
     // une seule ligne : dépliant des ignorés à gauche, « Tout ignorer » à droite ; les ignorés se déplient dessous
     +(()=>{const lk=open.length?(ks.length?link('Tout ignorer','rhIgnMany('+ksJs(ks)+',1)'):''):done.length?link('Ne plus rien ignorer','rhRevertAll()'):'',fo=DT.some(old);if(!lk&&!fo)return '';
       return '<div class="tg-bar">'+(fo?'<span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+DT.filter(old).length+' <i class="ti ti-chevron-down rv-ch"></i></span>':'<span></span>')+lk+'</div>'
-        +(fo?'<div class="rv-det">'+grpE(DT.filter(old))+'</div>':'');})()+'</div>'
+        +(fo?'<div class="rv-det tg-ig">'+grpE(DT.filter(old))+'</div>':'');})()+'</div></div>'
     +(aoff&&aoff.length?'<div class="tg-cnt">Le nouveau tableau a changé '+aoff.join(', ')+' : la valeur que vous aviez prise du tableau a été retirée, à revoir.</div>':'')
     +(R.lag.length?'<div class="tg-cnt">'+fmtMin(R.lag.reduce((t,k)=>t+getDur(new Date(k+'T12:00:00')),0))+' de rendus après la S'+R.lw+' : pas encore au tableau, mis de côté</div>':'')
     +'</div>'
@@ -3241,10 +3242,17 @@ function rhCompareShow(rh,silent){
     +'<div style="height:6px"></div><button class="mcancel mclose" onclick="closeModal()">Fermer</button>'
     +'</div></div>';
   // page redessinée (reprise, mois choisi) : les dépliants ouverts le restent, à la même hauteur
+  // changement de mois (ou retour à l'année) : ignorés dépliés pour un mois, repliés pour l'année ; liste animée
+  const _oL=document.querySelector('#modal-root .tg-page .tg-list'),_oH=_oL?_oL.offsetHeight:0,_pm=window._tgPrevM,_chg=!!_oL&&_pm!==selM;window._tgPrevM=selM;
   const _old=document.querySelector('#modal-root .rv-sheet'),_op=_old?[...(_old.querySelectorAll('.rv-det.on'))].map(e=>(e.previousElementSibling||{}).textContent):[],_sy=_old?_old.scrollTop:0;
   document.getElementById('modal-root').innerHTML=html;
   const ns=document.querySelector('#modal-root .rv-sheet');
   if(_old&&ns){ns.querySelectorAll('.rv-det').forEach(e=>{const p=e.previousElementSibling;if(p&&_op.indexOf(p.textContent)>=0){e.classList.add('on');const c=p.querySelector('.rv-ch');if(c)c.classList.add('r');}});ns.scrollTop=_sy;}
+  if(_chg&&ns){const ig=ns.querySelector('.tg-ig');if(ig){ig.classList.toggle('on',selM!=null);const c=ig.previousElementSibling&&ig.previousElementSibling.querySelector('.rv-ch');if(c)c.classList.toggle('r',selM!=null);}
+    const L=ns.querySelector('.tg-list');if(L&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){
+      L.classList.add(_pm==null?'a-in':selM==null?'a-out':selM>_pm?'a-r':'a-l');
+      const nH=L.offsetHeight;if(_oH&&Math.abs(nH-_oH)>2){L.style.height=_oH+'px';L.style.overflow='hidden';void L.offsetHeight;L.style.transition='height .26s ease';L.style.height=nH+'px';
+        setTimeout(()=>{L.style.height='';L.style.overflow='';L.style.transition='';},300);}}}
   if(window._rvFrom)_swipeNav(null,function(){_rvGoBack();});
 }
 // Tableau Gestion : un mois de la frise (le même une seconde fois : retour à tous), vue simple ou tous les écarts
