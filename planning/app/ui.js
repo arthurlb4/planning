@@ -3243,7 +3243,7 @@ function rhCompareShow(rh,silent){
     +'</div></div>';
   // page redessinée (reprise, mois choisi) : les dépliants ouverts le restent, à la même hauteur
   // changement de mois (ou retour à l'année) : ignorés dépliés pour un mois, repliés pour l'année ; liste animée
-  const _oL=document.querySelector('#modal-root .tg-page .tg-list'),_oH=_oL?_oL.offsetHeight:0,_pm=window._tgPrevM,_chg=!!_oL&&_pm!==selM;window._tgPrevM=selM;
+  const _oL=document.querySelector('#modal-root .tg-page .tg-list'),_oH=_oL?_oL.getBoundingClientRect().height:0,_pm=window._tgPrevM,_chg=!!_oL&&_pm!==selM;window._tgPrevM=selM;
   const _old=document.querySelector('#modal-root .rv-sheet'),_op=_old?[...(_old.querySelectorAll('.rv-det.on'))].map(e=>(e.previousElementSibling||{}).textContent):[],_sy=_old?_old.scrollTop:0;
   document.getElementById('modal-root').innerHTML=html;
   const ns=document.querySelector('#modal-root .rv-sheet');
@@ -3251,7 +3251,7 @@ function rhCompareShow(rh,silent){
   if(_chg&&ns){const ig=ns.querySelector('.tg-ig');if(ig){ig.classList.toggle('on',selM!=null);const c=ig.previousElementSibling&&ig.previousElementSibling.querySelector('.rv-ch');if(c)c.classList.toggle('r',selM!=null);}
     const L=ns.querySelector('.tg-list');if(L&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){
       L.classList.add(_pm==null?'a-in':selM==null?'a-out':selM>_pm?'a-r':'a-l');
-      const nH=L.offsetHeight;if(_oH&&Math.abs(nH-_oH)>2){L.style.height=_oH+'px';L.style.overflow='hidden';void L.offsetHeight;L.style.transition='height .26s ease';L.style.height=nH+'px';
+      const nH=L.getBoundingClientRect().height;if(_oH&&Math.abs(nH-_oH)>1){L.style.height=_oH+'px';L.style.overflow='hidden';void L.offsetHeight;L.style.transition='height .26s ease';L.style.height=nH+'px';
         setTimeout(()=>{L.style.height='';L.style.overflow='';L.style.transition='';},300);}}}
   if(window._rvFrom)_swipeNav(null,function(){_rvGoBack();});
 }
