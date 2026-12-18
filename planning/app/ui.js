@@ -3209,7 +3209,7 @@ function rhCompareShow(rh,silent){
   // rendus ajoutés (heures acquises) et rendus pris (déduits, matelas) : sous deux titres
   const kindE=o=>o.keys&&/^acq/.test(o.keys[0][0])?0:o.keys&&/^wkm/.test(o.keys[0][0])||/^Matelas/.test(o.t)?1:2;
   const grpE=L=>{const K=new Set(L.map(kindE));return [0,1,2].map(k=>{const M=L.filter(o=>kindE(o)===k);if(!M.length)return '';
-    return (K.size>1?'<div class="tg-gh">'+['<i class="ti ti-arrow-narrow-down"></i>Rendus ajoutés','<i class="ti ti-arrow-narrow-up"></i>Rendus pris','Autres'][k]+'</div>':'')+M.map(rowE).join('');}).join('');};
+    return (K.size>1?'<div class="tg-gh">'+['<i class="ti ti-arrow-narrow-down"></i>Rendus gagnés','<i class="ti ti-arrow-narrow-up"></i>Rendus posés','Autres'][k]+'</div>':'')+M.map(rowE).join('');}).join('');};
   const ks=ON.filter(o=>o.keys).reduce((t,o)=>t.concat(o.keys),[]);
   const ecCase=(DT.length||bad(de)||selM!=null)?'<div class="hd-card" style="font-size:13px">'
     // l'écart, mis en valeur : + le tableau vous laisse plus, − il vous compte moins
