@@ -3206,6 +3206,10 @@ function rhCompareShow(rh,silent){
     // le détail prend toute la largeur (sous les colonnes aussi), aligné sur le titre
     const v=o.v||0;return '<div style="padding-bottom:4px'+(act?';cursor:pointer" onclick="event.stopPropagation();'+act.replace(/"/g,'&quot;'):'')+'">'+lnH(L,v<0?v:0,v>0?v:0,0,'4px 0 1px',dn)
       +(sub?'<div style="font-size:11px;line-height:1.35;color:var(--text3);margin-left:var(--ec-ind,24px)">'+sub+'</div>':'')+'</div>';};
+  // rendus ajoutés (heures acquises) et rendus pris (déduits, matelas) : sous deux titres
+  const kindE=o=>o.keys&&/^acq/.test(o.keys[0][0])?0:o.keys&&/^wkm/.test(o.keys[0][0])||/^Matelas/.test(o.t)?1:2;
+  const grpE=L=>{const K=new Set(L.map(kindE));return [0,1,2].map(k=>{const M=L.filter(o=>kindE(o)===k);if(!M.length)return '';
+    return (K.size>1?'<div class="tg-gh">'+['Rendus ajoutés','Rendus pris','Autres'][k]+'</div>':'')+M.map(rowE).join('');}).join('');};
   const ks=ON.filter(o=>o.keys).reduce((t,o)=>t.concat(o.keys),[]);
   const ecCase=(DT.length||bad(de))?'<div class="hd-card" style="font-size:13px">'
     // l'écart, mis en valeur : + le tableau vous laisse plus, − il vous compte moins
@@ -3215,11 +3219,11 @@ function rhCompareShow(rh,silent){
     +(selM!=null?'<div style="font-size:12px;margin:6px 0 0">'+MFc(selM)+yr(selM)+' · '+link('Tous les mois','_tgPick(null)')+'</div>':'')
     +'<div class="ec-g" style="font-size:11px;color:var(--text3);padding:6px 0 2px"><span>le tableau compte</span><span style="text-align:right">moins</span><span style="text-align:right">plus</span></div>'
     +(ON.length>1?lnH('Total',sn,sp,1,'2px 0 6px'):'')
-    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.some(o=>!old(o))?DT.filter(o=>!old(o)).map(rowE).join(''):DT.length?'':'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> Identique au tableau'+(selM!=null?' ce mois-ci':'')+'</div>')
+    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.some(o=>!old(o))?grpE(DT.filter(o=>!old(o))):DT.length?'':'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> Identique au tableau'+(selM!=null?' ce mois-ci':'')+'</div>')
     // une seule ligne : dépliant des ignorés à gauche, « Tout ignorer » à droite ; les ignorés se déplient dessous
     +(()=>{const lk=open.length?(ks.length?link('Tout ignorer','rhIgnMany('+ksJs(ks)+',1)'):''):done.length?link('Ne plus rien ignorer','rhRevertAll()'):'',fo=DT.some(old);if(!lk&&!fo)return '';
       return '<div class="tg-bar">'+(fo?'<span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+DT.filter(old).length+' <i class="ti ti-chevron-down rv-ch"></i></span>':'<span></span>')+lk+'</div>'
-        +(fo?'<div class="rv-det">'+DT.filter(old).map(rowE).join('')+'</div>':'');})()+'</div>'
+        +(fo?'<div class="rv-det">'+grpE(DT.filter(old))+'</div>':'');})()+'</div>'
     +(aoff&&aoff.length?'<div class="tg-cnt">Le nouveau tableau a changé '+aoff.join(', ')+' : la valeur que vous aviez prise du tableau a été retirée, à revoir.</div>':'')
     +(R.lag.length?'<div class="tg-cnt">'+fmtMin(R.lag.reduce((t,k)=>t+getDur(new Date(k+'T12:00:00')),0))+' de rendus après la S'+R.lw+' : pas encore au tableau, mis de côté</div>':'')
     +'</div>'
