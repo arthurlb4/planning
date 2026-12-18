@@ -1337,11 +1337,13 @@ function _payPageHtml(ym){
     var _iT=_bulIgnTxt(c);
     if(c.status==='ecart'&&!ig&&_EI.length)msg=c.paidLater?'Écart compté après le rattrapage payé en '+lt:''; // l'écart est en tête du détail ; ici ne reste que « Ignorer… »
     if(ig)msg=ym<_calcVerifYM()?'Avant le début du calcul : écarts non comptés':'Écarts ignorés';else if(c.status==='ecart'&&!(A>0.1)&&!c.badList.length)msg='✓ Conforme, écarts ignorés';
-    var _MLn='<div style="font-size:'+(c.status==='ecart'&&!ig?12:11)+'px;font-weight:600;margin:'+(c.status==='ecart'&&!ig?'-4px 0 8px':'4px 0 4px')+';display:flex;align-items:baseline;gap:8px;color:'+(ig?'var(--text3)':c.status==='ecart'&&c.badList.length?'var(--amber)':'var(--green)')+'"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+msg+'</span>'
+    c._fold=null;var _EH=c.status==='ecart'&&(!ig||c.allIgn)?_bulEcartHtml(c,b,_EI):'';
+    var _FT=c._fold?'<span class="tg-fold" onclick="event.stopPropagation();this.closest(\'.tg-bar\').nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+c._fold.n+' <i class="ti ti-chevron-down rv-ch"></i></span>':'';
+    var _MLn='<div class="tg-bar" style="font-size:'+(c.status==='ecart'&&!ig?12:11)+'px;font-weight:600;margin:'+(c.status==='ecart'&&!ig?'-4px 0 8px':'4px 0 4px')+';display:flex;align-items:baseline;gap:8px;color:'+(ig?'var(--text3)':c.status==='ecart'&&c.badList.length?'var(--amber)':'var(--green)')+'"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+msg+(msg&&_FT?' · ':'')+_FT+'</span>'
       // tout ignoré (ou le reste conforme) : le montant ignoré dans la colonne bulletin
       +(/cart?s? ignorés/i.test(msg)&&_iT?'<span class="pp-n" style="font-weight:400;color:var(--text3)">'+_iT.replace(/\s*€/,'')+'</span>':'')
       +(c.status==='ecart'&&c.items.length?'<a style="font-weight:400;color:var(--blue);cursor:pointer;margin-left:auto;min-width:66px;text-align:right;flex-shrink:0;white-space:nowrap" onclick="event.stopPropagation();_bulIgnAct('+ym+',\'*\','+(c.items.every(function(i){return i.ign;})?0:1)+')">'+(c.items.every(function(i){return i.ign;})?'Ne plus rien ignorer':'Tout ignorer')+'</a>':'')+'</div>';
-    h+=(c.status==='ecart'&&(!ig||c.allIgn)?_bulEcartHtml(c,b,_EI)+_MLn:_MLn)
+    h+=(_EH?_EH+_MLn+(c._fold?'<div class="rv-det">'+c._fold.det+'</div>':''):_MLn)
     // Écarts ignorés en partie : combien et leur montant, sur une ligne à part
     // lignes que l'app ne calcule pas (indemnité, rattrapages…) : comprises dans le total ci-dessus, séparées ici
     // Montant des écarts ignorés dans la colonne bulletin (ligne à part si d'autres écarts restent)
@@ -1505,7 +1507,8 @@ function _bulEcartHtml(c,b,IT){
       var I0=window._bulIgn0||(window._bulIgn0={});try{if(!document.querySelector('[data-ecym="'+b.ym+'"]'))I0[b.ym]=IGN.map(function(i){return i.id;});}catch(e){}
       var o0=I0[b.ym]||[],old=function(i){return o0.indexOf(i.id)>=0;},so=function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);};
       var A=IT.slice().sort(so).concat(IGN.filter(function(i){return !old(i);}).sort(so)),O=IGN.filter(old).sort(so);
-      return A.map(rw).join('')+(O.length?'<div class="tg-fold" onclick="event.stopPropagation();this.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+O.length+' <i class="ti ti-chevron-down rv-ch"></i></div><div class="rv-det">'+O.map(rw).join('')+'</div>':'');})()
+      c._fold=O.length?{n:O.length,det:O.map(rw).join('')}:null; // dépliant affiché sur la ligne de « Tout ignorer » (_payPageHtml)
+      return A.map(rw).join('');})()
       +'</div><span data-ecym="'+b.ym+'" hidden></span>';
     function rw(i){var q=lbl(i);
       // écarts ignorés : toujours visibles, à leur place, grisés et hors total

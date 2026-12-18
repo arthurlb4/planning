@@ -3216,8 +3216,10 @@ function rhCompareShow(rh,silent){
     +'<div class="ec-g" style="font-size:11px;color:var(--text3);padding:6px 0 2px"><span>le tableau compte</span><span style="text-align:right">moins</span><span style="text-align:right">plus</span></div>'
     +(ON.length>1?lnH('Total',sn,sp,1,'2px 0 6px'):'')
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.some(o=>!old(o))?DT.filter(o=>!old(o)).map(rowE).join(''):DT.length?'':'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> Identique au tableau'+(selM!=null?' ce mois-ci':'')+'</div>')
-    +(DT.some(old)?'<div class="tg-fold" onclick="event.stopPropagation();this.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+DT.filter(old).length+' <i class="ti ti-chevron-down rv-ch"></i></div><div class="rv-det">'+DT.filter(old).map(rowE).join('')+'</div>':'')+'</div>'
-    +(open.length?'<div style="text-align:right;margin-top:8px">'+(ks.length?link('Tout ignorer','rhIgnMany('+ksJs(ks)+',1)'):'')+'</div>':done.length?'<div style="text-align:right;margin-top:8px">'+link('Ne plus rien ignorer','rhRevertAll()')+'</div>':'')
+    // une seule ligne : dépliant des ignorés à gauche, « Tout ignorer » à droite ; les ignorés se déplient dessous
+    +(()=>{const lk=open.length?(ks.length?link('Tout ignorer','rhIgnMany('+ksJs(ks)+',1)'):''):done.length?link('Ne plus rien ignorer','rhRevertAll()'):'',fo=DT.some(old);if(!lk&&!fo)return '';
+      return '<div class="tg-bar">'+(fo?'<span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+DT.filter(old).length+' <i class="ti ti-chevron-down rv-ch"></i></span>':'<span></span>')+lk+'</div>'
+        +(fo?'<div class="rv-det">'+DT.filter(old).map(rowE).join('')+'</div>':'');})()+'</div>'
     +(aoff&&aoff.length?'<div class="tg-cnt">Le nouveau tableau a changé '+aoff.join(', ')+' : la valeur que vous aviez prise du tableau a été retirée, à revoir.</div>':'')
     +(R.lag.length?'<div class="tg-cnt">'+fmtMin(R.lag.reduce((t,k)=>t+getDur(new Date(k+'T12:00:00')),0))+' de rendus après la S'+R.lw+' : pas encore au tableau, mis de côté</div>':'')
     +'</div>'
