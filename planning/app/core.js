@@ -1493,15 +1493,13 @@ function _bulEcartHtml(c,b,IT){
   // Deux colonnes de largeur fixe (grille) : ce qui manque sur le bulletin (rouge) et le trop perçu (vert) ; montants toujours alignés
   var G=''; // grille .ec-g : mêmes colonnes que bulletin / app (style.css)
   var cell=function(v,col,b){return '<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:'+(b?700:600)+';color:'+col+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
-  var ln=function(L,sub,n,p,b,pad){return '<div class="ec-g" style="'+G+'padding:'+(pad||'3px 0')+'"><span style="min-width:0;line-height:1.3'+(b?';font-weight:600':';color:var(--text2)')+'">'+L+(sub?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sub+'</span>':'')+'</span>'+cell(n,'var(--red)',b)+cell(p,'var(--green)',b)+'</div>';};
+  var ln=function(L,sub,n,p,b,pad){return '<div class="ec-g1" style="'+G+'padding:'+(pad||'3px 0')+'"><span style="min-width:0;line-height:1.3'+(b?';font-weight:600':';color:var(--text2)')+'">'+L+(sub?'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sub+'</span>':'')+'</span>'+cell(n+p,n+p<0?'var(--red)':'var(--green)',b)+'</div>';};
   var N=IT.filter(function(i){return i.d<0;}),P=IT.filter(function(i){return i.d>0;}),sn=N.reduce(function(x,i){return x+i.d;},0),sp=P.reduce(function(x,i){return x+i.d;},0),s=sn+sp;
   var IGN=(c.items||[]).filter(function(i){return i.ign&&Math.abs(i.d)>0.005;});
   if(!IT.length&&!IGN.length)var h='';else{
   // 1. l'écart, mis en valeur (montant dans la colonne de son signe) ; 2. total manque / trop perçu ; 3. détail des lignes
   var big=function(v,col){return '<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:700;font-size:16px;color:'+col+(v?';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)':'')+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
-  var h='<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b></span>'+(IT.length?big(s<0?s:0,'var(--red)')+big(s>0?s:0,'var(--green)'):'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--text3)">tout ignoré</span>')+'</div>'
-    +'<div class="ec-g" style="'+G+'font-size:11px;color:var(--text3);padding:2px 0 2px;line-height:1.3"><span></span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
-    +(IT.length>1?ln('Total','',sn,sp,1,'2px 0 6px'):'')
+  var h='<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b></span>'+(IT.length?'<span></span>'+big(s,s<0?'var(--red)':'var(--green)'):'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--text3)">tout ignoré</span>')+'</div>'
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(function(){
       // écarts comptés d'abord, ignorés ensuite ; ceux déjà ignorés à l'ouverture de la page sont rangés dans un dépliant
       var I0=window._bulIgn0||(window._bulIgn0={});try{if(!document.querySelector('[data-ecym="'+b.ym+'"]'))I0[b.ym]=IGN.map(function(i){return i.id;});}catch(e){}

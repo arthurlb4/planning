@@ -3191,7 +3191,7 @@ function rhCompareShow(rh,silent){
   // puis « tableau / app » au-dessus de la case des totaux ──
   const fH=v=>(v<0?'−':'+')+fmtMin(Math.abs(v));
   const cellH=(v,col,b)=>'<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:'+(b?700:600)+';color:'+col+'">'+(bad(v)?fH(v):'')+'</span>';
-  const lnH=(L,n,p,b,pad,gray)=>'<div class="ec-g" style="padding:'+(pad||'3px 0')+'"><span style="min-width:0;line-height:1.3'+(b?';font-weight:600':';color:'+(gray?'var(--text3)':'var(--text2)'))+'">'+L+'</span>'+cellH(n,gray?'var(--text3)':'var(--red)',b)+cellH(p,gray?'var(--text3)':'var(--green)',b)+'</div>';
+  const lnH=(L,n,p,b,pad,gray)=>'<div class="ec-g1" style="padding:'+(pad||'3px 0')+'"><span style="min-width:0;line-height:1.3'+(b?';font-weight:600':';color:'+(gray?'var(--text3)':'var(--text2)'))+'">'+L+'</span>'+cellH(n+p,gray?'var(--text3)':n+p<0?'var(--red)':'var(--green)',b)+'</div>';
   // lignes du détail : écarts à voir et réglés (rond coché = valeur du tableau prise), par mois ; le mois choisi dans la frise filtre
   // écarts à voir d'abord, réglés ensuite ; ceux déjà réglés à l'ouverture de la page sont rangés dans un dépliant
   const oid=o=>o.t+'|'+o.ym;if(!document.querySelector('#modal-root .tg-page'))window._tgDone0=new Set(its.filter(o=>o.g==='done').map(oid));
@@ -3217,8 +3217,6 @@ function rhCompareShow(rh,silent){
       +(bad(de)?'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(de<0?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+fH(de)+'</span>':'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:var(--green);padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">0h00</span>')+'</div>'
     +frise
     +(selM!=null?'<div style="font-size:12px;margin:6px 0 0">'+MFc(selM)+yr(selM)+' · '+link('Tous les mois','_tgPick(null)')+'</div>':'')
-    +'<div class="ec-g" style="font-size:11px;color:var(--text3);padding:6px 0 2px"><span>le tableau compte</span><span style="text-align:right">moins</span><span style="text-align:right">plus</span></div>'
-    +(ON.length>1?lnH('Total',sn,sp,1,'2px 0 6px'):'')
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.some(o=>!old(o))?grpE(DT.filter(o=>!old(o))):DT.length?'':'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> Identique au tableau'+(selM!=null?' ce mois-ci':'')+'</div>')
     // une seule ligne : dépliant des ignorés à gauche, « Tout ignorer » à droite ; les ignorés se déplient dessous
     +(()=>{const lk=open.length?(ks.length?link('Tout ignorer','rhIgnMany('+ksJs(ks)+',1)'):''):done.length?link('Ne plus rien ignorer','rhRevertAll()'):'',fo=DT.some(old);if(!lk&&!fo)return '';
