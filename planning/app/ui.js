@@ -3162,7 +3162,7 @@ function rhCompareShow(rh,silent){
     +'<tr style="font-size:11px;color:var(--text3)"><td></td><td style="text-align:right">tableau</td><td style="text-align:right">app</td><td style="text-align:right">écart</td></tr>'
     +[['Heures de rendus',R.tabH,R.appH,eH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM,eM]]:[]).map(x=>'<tr><td style="font-size:13px;color:var(--text2);padding:3px 0">'+x[0]+'</td><td style="font-size:13px;text-align:right">'+fmtMin(x[1])+'</td><td style="font-size:13px;text-align:right">'+fmtMin(x[2])+'</td><td style="font-size:13px;text-align:right;color:'+(!bad(x[3])?'var(--green)':x[3]>0?'var(--green)':'var(--red)')+'">'+(bad(x[3])?fmtE(x[3]):'✓')+'</td></tr>').join('')+'</table>';
   // Frise des mois : écart net de chaque mois (✓ si rien à voir) ; toucher un mois montre ses écarts
-  const m0=Math.max(R.st.genFrom,asOfYM-12),y0=Math.floor((asOfYM-1)/12)*12,months=[];for(let ym=Math.min(y0,m0);ym<Math.max(y0+12,asOfYM);ym++)months.push(ym);
+  const m0=Math.max(R.st.genFrom,asOfYM-12),months=[];for(let ym=asOfYM-12;ym<asOfYM;ym++)months.push(ym); // 12 mois glissants jusqu'au dernier mois comparé
   const chip=ym=>{if(ym<m0||ym>=asOfYM)return '<span class="tg-mo off"><small>'+MCs[ym%12]+'</small><b>&nbsp;</b></span>';const L=open.filter(o=>o.ym===ym),D=its.some(o=>o.ym===ym&&o.g==='done'),net=L.reduce((t,o)=>t+(o.v||0),0);
     const v=!L.length?'✓':bad(net)?(net>0?'+':'−')+(Math.abs(net)>=600?Math.round(Math.abs(net)/60)+'h':fmtMin(Math.abs(net))):'≠',c=!L.length?'var(--green)':!bad(net)?'var(--amber)':net>0?'var(--green)':'var(--red)';
     return '<button class="tg-mo'+(ym===selM?' on':'')+(!L.length&&!D?' z':'')+'" onclick="_tgPick('+ym+')"><small>'+MCs[ym%12]+'</small><b style="color:'+c+'">'+v+'</b></button>';};
@@ -3209,7 +3209,7 @@ function rhCompareShow(rh,silent){
   // rendus ajoutés (heures acquises) et rendus pris (déduits, matelas) : sous deux titres
   const kindE=o=>o.keys&&/^acq/.test(o.keys[0][0])?0:o.keys&&/^wkm/.test(o.keys[0][0])||/^Matelas/.test(o.t)?1:2;
   const grpE=L=>{const K=new Set(L.map(kindE));return [0,1,2].map(k=>{const M=L.filter(o=>kindE(o)===k);if(!M.length)return '';
-    return (K.size>1?'<div class="tg-gh">'+['Rendus ajoutés','Rendus pris','Autres'][k]+'</div>':'')+M.map(rowE).join('');}).join('');};
+    return (K.size>1?'<div class="tg-gh">'+['<i class="ti ti-arrow-narrow-down"></i>Rendus ajoutés','<i class="ti ti-arrow-narrow-up"></i>Rendus pris','Autres'][k]+'</div>':'')+M.map(rowE).join('');}).join('');};
   const ks=ON.filter(o=>o.keys).reduce((t,o)=>t.concat(o.keys),[]);
   const ecCase=(DT.length||bad(de)||selM!=null)?'<div class="hd-card" style="font-size:13px">'
     // l'écart, mis en valeur : + le tableau vous laisse plus, − il vous compte moins
