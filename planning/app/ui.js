@@ -3082,7 +3082,7 @@ function rhCompareShow(rh,silent){
   // Lignes : à réclamer (le tableau vous compte moins), à corriger dans l'app (il vous compte plus), sans effet, réglé.
   // Une ligne = une phrase ; glisser vers la gauche (ou toucher) montre son action.
   const yr=ym=>Math.floor(ym/12)!==asOf.getFullYear()?' '+Math.floor(ym/12):'',ksJs=L=>'['+L.map(x=>'[\''+x[0]+'\','+Math.round(x[1])+']').join(',')+']';
-  const nil=v=>v?fmtMin(v):'rien',its=[];
+  const nil=v=>v?fmtMin(v):'0h00',its=[];
   const it=o=>its.push(o); // {g:'rec'|'cor'|'neu'|'done', t, v (minutes, signe : + le tableau vous laisse plus), s, m, keys, go (onclick), lb}
   const doIt=o=>o.go||(o.keys?'rhIgnMany('+ksJs(o.keys)+','+(o.g==='done'?0:1)+')':'');
   // 1. Heures acquises, par mois et par catégorie (e = tableau − app)
@@ -3120,9 +3120,9 @@ function rhCompareShow(rh,silent){
   const eH=R.tabH-R.appH,eM=R.hasMat?R.tabM-R.appM:0,acqE=acqRows.reduce((t,r)=>t+r.s-r.a,0),consE=R.consA-R.consT,matE=R.matA-R.matT;
   const xk=Object.keys(pr.ignRhC||{}).filter(k=>/^xfer\d+$/.test(k))[0],xv=xk?pr.ignRhC[xk]:0;
   const xfer=R.hasMat&&bad(matE)&&bad(consE)&&(matE>0)!==(consE>0)?Math.sign(matE)*Math.min(Math.abs(matE),Math.abs(consE)):0;
-  if(bad(xfer)&&(matE>0&&R.matK.length||xk))it({g:'neu',t:'Matelas ou heures',v:0,s:matE>0?'Le gestionnaire a pris '+fmtMin(matE)+' de rendus sur vos heures, l’app sur le matelas':'Reprise à ajuster de '+fmtMin(-matE),
+  if(bad(xfer)&&(matE>0&&R.matK.length||xk))it({g:'neu',t:'Matelas ou heures',v:0,s:matE>0?'Le gestionnaire a posé '+fmtMin(matE)+' sur vos heures, l’app sur le matelas':'Reprise à ajuster de '+fmtMin(-matE),
     m:'Même total : seul l’endroit où les heures sont prises change',go:'rhXferAccept('+Math.round(matE)+')',lb:'Prendre la valeur du tableau'});
-  if(xk)it({g:'done',t:'Matelas épargné',v:xv,s:fmtMin(xv)+' pris sur les heures '+moisDe(+xk.slice(4))+' plutôt que sur le matelas, comme le gestionnaire',go:'rhXferUndoAdj(\''+xk+'\')',lb:'Annuler'});
+  if(xk)it({g:'done',t:'Matelas épargné',v:xv,s:'Comme le gestionnaire : '+fmtMin(xv)+' posés sur les heures '+moisDe(+xk.slice(4))+', pas sur le matelas',go:'rhXferUndoAdj(\''+xk+'\')',lb:'Annuler'});
   // 4. Heures expirées que le tableau compte encore, sans report accordé : question au gestionnaire
   const MS=ym=>MF[ym%12]+yr(ym),fdS=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
   const vOf=l=>{const v=l.rep?(l.validRep||l.valid):l.valid;return v?new Date(v.getUTCFullYear(),v.getUTCMonth(),v.getUTCDate(),12):null;};
@@ -3136,7 +3136,7 @@ function rhCompareShow(rh,silent){
   // la ligne passe dans les écarts avec sa valeur (au lieu de « Sans effet » et de la note d'expiration)
   const xIt=its.find(o=>o.g==='neu'&&o.t==='Matelas ou heures'&&o.go);
   if(xIt&&bad(restH)&&(restH>0)===(matE>0)){const v=Math.sign(restH)*Math.min(Math.abs(restH),Math.abs(xfer));
-    Object.assign(xIt,{g:v>0?'cor':'rec',v,s:'Le gestionnaire a pris '+fmtMin(Math.abs(xfer))+' de rendus sur vos heures, l’app sur le matelas',
+    Object.assign(xIt,{g:v>0?'cor':'rec',v,s:'Le gestionnaire a posé '+fmtMin(Math.abs(xfer))+' sur vos heures, l’app sur le matelas',
       m:'Dans l’app, ces heures expirent : '+fmtMin(Math.abs(v))+' perdues'});restH-=v;}
   const igRest=bad(restH)&&_rhCIgn('rest',restH);let ignSum=igRest?restH:0;
   // Reports différents : gérés dans la page Rendus (rappelés dans les détails)
