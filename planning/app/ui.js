@@ -3109,12 +3109,12 @@ function rhCompareShow(rh,silent){
   let hsExpl=0;
   acqIts.filter(x=>!shifted.has(x)).forEach(x=>{const al=hsAlt(x);if(al!=null&&Math.abs(al-x.s)<2)hsExpl++; // la ligne en tête : seulement si un mois tombe juste
     const nl=x.k==='rh'?'RH travaillés':x.k==='fer'?'fériés travaillés':x.k==='dim'?'dimanches travaillés':natL(x.k).toLowerCase();it({g:x.ig?'done':x.e<0?'rec':'cor',ym:x.ym,t:MFc(x.ym)+yr(x.ym)+' · '+nl,t2:nl,v:x.e,
-      s:'<span style="white-space:nowrap">'+'Au tableau '+nil(x.s)+',</span> '+'<span style="white-space:nowrap">'+'dans l’app '+nil(x.a)+'</span>',c:al==null?'':'En méthode '+hsAltL+' : '+nil(al)+(Math.abs(al-x.s)<2?', comme le tableau':''),
+      s:'<span style="white-space:nowrap">'+'Au tableau '+nil(x.s)+', dans l’app '+nil(x.a)+'</span>',c:al==null?'':'En méthode '+hsAltL+' : '+nil(al)+(Math.abs(al-x.s)<2?', comme le tableau':''),
       m:x.dl.length?'Jours comptés par l’app : '+x.dl.map(d=>'<span style="white-space:nowrap">'+d+'</span>').join(', '):'',keys:[[x.ik,x.e]],lb:x.ig?'Annuler':'Prendre la valeur du tableau'});});
   // 2. Rendus des semaines citées par le gestionnaire (d = app − tableau : + le tableau en déduit moins)
   Object.keys(rh.weeks||{}).map(Number).sort((a,b)=>a-b).forEach(w=>{const mon=_rhWeekMon(asOf.getFullYear(),w);if(dk(new Date(mon.getTime()+6*864e5))<=R.st.from||(rh.lastWeek&&w>rh.lastWeek))return;
     const c=rh.weeks[w],a=R.wkA[w]||0,d=a-c;if(!bad(d))return;const ik='wkm'+(mon.getFullYear()*12+mon.getMonth())+'s'+w,ig=_rhCIgn(ik,d);
-    it({g:ig?'done':d<0?'rec':'cor',ym:mon.getFullYear()*12+mon.getMonth(),t:'Rendus semaine du '+mon.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}).replace(/^1 /,'1er ').replace(/ /g,'\u00a0'),t2:'rendus semaine du '+mon.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}).replace(/^1 /,'1er ').replace(/ /g,'\u00a0'),v:d,s:'Déduits : '+'<span style="white-space:nowrap">'+nil(c)+' au tableau,</span> '+'<span style="white-space:nowrap">'+nil(a)+' dans l’app</span>',keys:[[ik,d]],
+    it({g:ig?'done':d<0?'rec':'cor',ym:mon.getFullYear()*12+mon.getMonth(),t:'Rendus semaine du '+mon.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}).replace(/^1 /,'1er ').replace(/ /g,'\u00a0'),t2:'rendus semaine du '+mon.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}).replace(/^1 /,'1er ').replace(/ /g,'\u00a0'),v:d,s:'<span style="white-space:nowrap">'+'Déduits : '+nil(c)+' au tableau, '+nil(a)+' dans l’app</span>',keys:[[ik,d]],
       lb:ig?'Annuler':'Prendre la valeur du tableau'});});
   // 3. Matelas ou heures : le gestionnaire prend parfois sur des heures acquises après coup (même total)
   const eH=R.tabH-R.appH,eM=R.hasMat?R.tabM-R.appM:0,acqE=acqRows.reduce((t,r)=>t+r.s-r.a,0),consE=R.consA-R.consT,matE=R.matA-R.matT;
