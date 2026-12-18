@@ -1500,7 +1500,14 @@ function _bulEcartHtml(c,b,IT){
   var h='<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b></span>'+(IT.length?big(s<0?s:0,'var(--red)')+big(s>0?s:0,'var(--green)'):'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--text3)">tout ignoré</span>')+'</div>'
     +'<div class="ec-g" style="'+G+'font-size:11px;color:var(--text3);padding:2px 0 2px;line-height:1.3"><span></span><span style="text-align:right">manque</span><span style="text-align:right">trop perçu</span></div>'
     +(IT.length>1?ln('Total','',sn,sp,1,'2px 0 6px'):'')
-    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+IT.concat(IGN).sort(function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);}).map(function(i){var q=lbl(i);
+    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(function(){
+      // écarts comptés d'abord, ignorés ensuite ; ceux déjà ignorés à l'ouverture de la page sont rangés dans un dépliant
+      var I0=window._bulIgn0||(window._bulIgn0={});try{if(!document.querySelector('[data-ecym="'+b.ym+'"]'))I0[b.ym]=IGN.map(function(i){return i.id;});}catch(e){}
+      var o0=I0[b.ym]||[],old=function(i){return o0.indexOf(i.id)>=0;},so=function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);};
+      var A=IT.slice().sort(so).concat(IGN.filter(function(i){return !old(i);}).sort(so)),O=IGN.filter(old).sort(so);
+      return A.map(rw).join('')+(O.length?'<div class="tg-fold" onclick="event.stopPropagation();this.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+O.length+' <i class="ti ti-chevron-down rv-ch"></i></div><div class="rv-det">'+O.map(rw).join('')+'</div>':'');})()
+      +'</div><span data-ecym="'+b.ym+'" hidden></span>';
+    function rw(i){var q=lbl(i);
       // écarts ignorés : toujours visibles, à leur place, grisés et hors total
             // rond à cocher : coché = écart validé (ignoré), vide = écart compté
       var ic='<span class="ec-chk'+(i.ign?' on':'')+'" role="checkbox" aria-checked="'+(i.ign?'true':'false')+'" aria-label="Valider cet écart">✓</span>';
@@ -1508,7 +1515,7 @@ function _bulEcartHtml(c,b,IT){
       // toute la ligne est cliquable (l'œil compris)
       var tg='<div style="cursor:pointer" data-id="'+encodeURIComponent(i.id)+'" onclick="event.stopPropagation();_bulIgnAct('+b.ym+',decodeURIComponent(this.dataset.id),'+(i.ign?0:1)+')">';
       if(i.ign)return tg+ln(q[0],'',i.d<0?i.d:0,i.d>0?i.d:0).replace(/var\(--(red|green|text2)\)/g,'var(--text3)')+'</div>'; // validé : texte et montants grisés, rond coché bien visible
-      return tg+ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0)+'</div>';}).join('')+'</div>';}
+      return tg+ln(q[0],q[1],i.d<0?i.d:0,i.d>0?i.d:0)+'</div>';}}
   // hors écart : rattrapages d'autres mois (comptés dans leur mois)
   var x=[],ls=c.lateSum||0;
   if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de rattrapages d’autres mois, comptés dans leur mois');

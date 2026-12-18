@@ -3090,7 +3090,7 @@ function rhCompareShow(rh,silent){
   const acqRows=[],acqIts=[];
   for(let ym=R.st.genFrom;ym<asOfYM;ym++){const T=tNat[ym]||{},A=R.nat[ym]||{},s=Object.values(T).reduce((a,b)=>a+b,0),a=R.acq[ym]||0,adj=R.adjM[ym]||0;if(!s&&!a)continue;acqRows.push({ym,s,a,adj});
     const ks=[...new Set(Object.keys(A).filter(k=>A[k]>0).concat(Object.keys(T)))],diffs=ks.map(k=>({k,s:T[k]||0,a:k.startsWith('autre:')?0:(A[k]||0)})).filter(x=>bad(x.a-x.s)),used=new Set();
-    const daysOf=k=>(k==='hs'?(R.det[ym+':hs']||[]).concat(R.det[ym+':ram']||[]):(R.det[ym+':'+k]||[])).map(x=>/^\d{4}-/.test(x.lbl)?new Date(x.lbl+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,c=>c.toUpperCase()).replace(/ 1 /,' 1er '):x.lbl+' '+fmtMin(x.v));
+    const daysOf=k=>(k==='hs'?(R.det[ym+':hs']||[]).concat(R.det[ym+':ram']||[]):(R.det[ym+':'+k]||[])).map(x=>(/^\d{4}-/.test(x.lbl)?dayL(x.lbl).replace(/^./,c=>c.toUpperCase()).replace(/ 1 /,' 1er '):x.lbl)+' · '+fmtMin(x.v));
     // même durée rangée dans une autre catégorie : sans effet
     diffs.filter(x=>x.a>x.s).forEach(x=>{const y=diffs.find(z=>z.a<z.s&&!used.has(z)&&Math.abs((z.a-z.s)+(x.a-x.s))<2);if(!y||used.has(x))return;used.add(x);used.add(y);
       it({g:'neu',t:MFc(ym)+yr(ym)+' · autre catégorie',v:0,s:fmtMin(x.a-x.s)+' en '+natL(x.k).toLowerCase()+' dans l’app, en '+natL(y.k).toLowerCase()+' au tableau',m:'Même durée : sans effet sur le solde'});});
@@ -3193,7 +3193,10 @@ function rhCompareShow(rh,silent){
   const cellH=(v,col,b)=>'<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:'+(b?700:600)+';color:'+col+'">'+(bad(v)?fH(v):'')+'</span>';
   const lnH=(L,n,p,b,pad,gray)=>'<div class="ec-g" style="padding:'+(pad||'3px 0')+'"><span style="min-width:0;line-height:1.3'+(b?';font-weight:600':';color:'+(gray?'var(--text3)':'var(--text2)'))+'">'+L+'</span>'+cellH(n,gray?'var(--text3)':'var(--red)',b)+cellH(p,gray?'var(--text3)':'var(--green)',b)+'</div>';
   // lignes du détail : écarts à voir et réglés (rond coché = valeur du tableau prise), par mois ; le mois choisi dans la frise filtre
-  const DT=its.filter(o=>(o.g==='rec'||o.g==='cor'||o.g==='done')&&(o.v||o.g==='done')&&(selM==null||o.ym===selM)).sort((a,b)=>(a.ym!=null?a.ym:1e9)-(b.ym!=null?b.ym:1e9));
+  // écarts à voir d'abord, réglés ensuite ; ceux déjà réglés à l'ouverture de la page sont rangés dans un dépliant
+  const oid=o=>o.t+'|'+o.ym;if(!document.querySelector('#modal-root .tg-page'))window._tgDone0=new Set(its.filter(o=>o.g==='done').map(oid));
+  const D0=window._tgDone0||new Set(),old=o=>o.g==='done'&&D0.has(oid(o));
+  const DT=its.filter(o=>(o.g==='rec'||o.g==='cor'||o.g==='done')&&(o.v||o.g==='done')&&(selM==null||o.ym===selM)).sort((a,b)=>((a.g==='done')-(b.g==='done'))||((a.ym!=null?a.ym:1e9)-(b.ym!=null?b.ym:1e9)));
   const ON=DT.filter(o=>o.g!=='done');let sn=ON.reduce((t,o)=>t+(o.v<0?o.v:0),0),sp=ON.reduce((t,o)=>t+(o.v>0?o.v:0),0);
   // ce que les lignes n'expliquent pas (expiration, matelas…) : une ligne à part, pour que le total égale l'écart
   const oth=selM==null?de-(sn+sp):0;if(bad(oth)){DT.push({g:'neu',v:oth,t:'Autres écarts',s:'expiration, matelas : conséquence des écarts ci-dessus'});ON.push(DT[DT.length-1]);if(oth<0)sn+=oth;else sp+=oth;}
@@ -3212,7 +3215,8 @@ function rhCompareShow(rh,silent){
     +(selM!=null?'<div style="font-size:12px;margin:6px 0 0">'+MFc(selM)+yr(selM)+' · '+link('Tous les mois','_tgPick(null)')+'</div>':'')
     +'<div class="ec-g" style="font-size:11px;color:var(--text3);padding:6px 0 2px"><span>le tableau compte</span><span style="text-align:right">moins</span><span style="text-align:right">plus</span></div>'
     +(ON.length>1?lnH('Total',sn,sp,1,'2px 0 6px'):'')
-    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.length?DT.map(rowE).join(''):'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> Identique au tableau'+(selM!=null?' ce mois-ci':'')+'</div>')+'</div>'
+    +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.some(o=>!old(o))?DT.filter(o=>!old(o)).map(rowE).join(''):'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> '+(DT.length?'Tout est réglé':'Identique au tableau')+(selM!=null?' ce mois-ci':'')+'</div>')
+    +(DT.some(old)?'<div class="tg-fold" onclick="event.stopPropagation();this.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Pris du tableau · '+DT.filter(old).length+' <i class="ti ti-chevron-down rv-ch"></i></div><div class="rv-det">'+DT.filter(old).map(rowE).join('')+'</div>':'')+'</div>'
     +(open.length?'<div style="text-align:right;margin-top:8px">'+(ks.length?link('Tout prendre du tableau','rhIgnMany('+ksJs(ks)+',1)'):'')+'</div>':done.length?'<div style="text-align:right;margin-top:8px">'+link('Tout annuler','rhRevertAll()')+'</div>':'')
     +(aoff&&aoff.length?'<div class="tg-cnt">Le nouveau tableau a changé '+aoff.join(', ')+' : la valeur que vous aviez prise du tableau a été retirée, à revoir.</div>':'')
     +(R.lag.length?'<div class="tg-cnt">'+fmtMin(R.lag.reduce((t,k)=>t+getDur(new Date(k+'T12:00:00')),0))+' de rendus après la S'+R.lw+' : pas encore au tableau, mis de côté</div>':'')
@@ -3224,7 +3228,7 @@ function rhCompareShow(rh,silent){
   const totCase='<div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 12px 2px"><span style="flex:1"></span><span class="pp-n">tableau</span><span class="pp-v">app</span></div>'
     +'<div class="hd-card" style="font-size:13px">'+[['Heures de rendus',R.tabH,R.appH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM]]:[]).map((x,i)=>'<div class="pp-r" style="padding:3px 0"><span class="pp-l">'+x[0]+'</span><span class="pp-n" style="font-size:13px;color:'+(bad(x[1]-x[2])?'var(--amber)':'var(--text2)')+'">'+(bad(x[1]-x[2])?'⚠ ':'')+fmtMin(x[1])+'</span><b style="'+(i?'':'font-size:15px;')+'color:var(--text)">'+fmtMin(x[2])+'</b></div>').join('')
     +'<div class="tg-pills"><button class="adj-pill" onclick="_rhView()"><i class="ti ti-table"></i>Voir le tableau</button><button class="adj-pill" onclick="rhCompareOpen()"><i class="ti ti-file-import"></i>Importer</button></div></div>';
-  const html='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet rv-sheet tabmod">'+head
+  const html='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet rv-sheet tabmod tg-page">'+head
     +'<div style="font-size:11px;color:var(--text3);text-align:center;margin:0 0 10px">tableau du '+fd(dk(asOf))+'</div>'
     +ecCase+lostNote+totCase
     +(selM==null?restNote:'')
