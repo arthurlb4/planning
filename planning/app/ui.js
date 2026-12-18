@@ -3108,13 +3108,13 @@ function rhCompareShow(rh,silent){
   const hsAlt=x=>{if(x.k!=='hs'||!altHs||x.ig)return null;const al=altHs[x.ym]||0;return Math.abs(x.s-al)<Math.abs(x.s-x.a)-1?al:null;};
   let hsExpl=0;
   acqIts.filter(x=>!shifted.has(x)).forEach(x=>{const al=hsAlt(x);if(al!=null&&Math.abs(al-x.s)<2)hsExpl++; // la ligne en tête : seulement si un mois tombe juste
-    const nl=x.k==='rh'?'RH travaillés':x.k==='fer'?'fériés travaillés':x.k==='dim'?'dimanches travaillés':natL(x.k).toLowerCase();it({g:x.ig?'done':x.e<0?'rec':'cor',ym:x.ym,t:MFc(x.ym)+yr(x.ym)+' · '+nl,t2:nl,v:x.e,
+    const nl=x.k==='rh'?'RH travaillés':x.k==='hs'?'HS':natL(x.k).toLowerCase();it({g:x.ig?'done':x.e<0?'rec':'cor',ym:x.ym,t:MFc(x.ym)+yr(x.ym)+' · '+nl,t2:nl,v:x.e,
       s:'tableau '+nil(x.s)+' <span style="color:var(--border)">|</span> app '+nil(x.a),c:al==null?'':'En méthode '+hsAltL+' : '+nil(al)+(Math.abs(al-x.s)<2?', comme le tableau':''),
       m:x.dl.join('<br>'),keys:[[x.ik,x.e]],lb:x.ig?'Annuler':'Prendre la valeur du tableau'});});
   // 2. Rendus des semaines citées par le gestionnaire (d = app − tableau : + le tableau en déduit moins)
   Object.keys(rh.weeks||{}).map(Number).sort((a,b)=>a-b).forEach(w=>{const mon=_rhWeekMon(asOf.getFullYear(),w);if(dk(new Date(mon.getTime()+6*864e5))<=R.st.from||(rh.lastWeek&&w>rh.lastWeek))return;
     const c=rh.weeks[w],a=R.wkA[w]||0,d=a-c;if(!bad(d))return;const ik='wkm'+(mon.getFullYear()*12+mon.getMonth())+'s'+w,ig=_rhCIgn(ik,d);
-    it({g:ig?'done':d<0?'rec':'cor',ym:mon.getFullYear()*12+mon.getMonth(),t:'Rendus semaine du '+mon.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}).replace(/^1 /,'1er ').replace(/ /g,'\u00a0'),t2:'rendus semaine du '+mon.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}).replace(/^1 /,'1er ').replace(/ /g,'\u00a0'),v:d,s:'déduits : tableau '+nil(c)+' <span style="color:var(--border)">|</span> app '+nil(a),keys:[[ik,d]],
+    it({g:ig?'done':d<0?'rec':'cor',ym:mon.getFullYear()*12+mon.getMonth(),t:'Rendus semaine '+w,t2:'rendus semaine '+w,v:d,s:'déduits : tableau '+nil(c)+' <span style="color:var(--border)">|</span> app '+nil(a),keys:[[ik,d]],
       lb:ig?'Annuler':'Prendre la valeur du tableau'});});
   // 3. Matelas ou heures : le gestionnaire prend parfois sur des heures acquises après coup (même total)
   const eH=R.tabH-R.appH,eM=R.hasMat?R.tabM-R.appM:0,acqE=acqRows.reduce((t,r)=>t+r.s-r.a,0),consE=R.consA-R.consT,matE=R.matA-R.matT;
@@ -3122,7 +3122,7 @@ function rhCompareShow(rh,silent){
   const xfer=R.hasMat&&bad(matE)&&bad(consE)&&(matE>0)!==(consE>0)?Math.sign(matE)*Math.min(Math.abs(matE),Math.abs(consE)):0;
   if(bad(xfer)&&(matE>0&&R.matK.length||xk))it({g:'neu',t:'Matelas ou heures',v:0,s:matE>0?'Le gestionnaire a pris '+fmtMin(matE)+' de rendus sur vos heures, l’app sur le matelas':'Reprise à ajuster de '+fmtMin(-matE),
     m:'Même total : seul l’endroit où les heures sont prises change',go:'rhXferAccept('+Math.round(matE)+')',lb:'Prendre la valeur du tableau'});
-  if(xk)it({g:'done',t:'Rendus pris sur les heures',v:xv,s:fmtMin(xv)+' pris sur les heures '+moisDe(+xk.slice(4))+' plutôt que sur le matelas, comme le gestionnaire',go:'rhXferUndoAdj(\''+xk+'\')',lb:'Annuler'});
+  if(xk)it({g:'done',t:'Matelas épargné',v:xv,s:fmtMin(xv)+' pris sur les heures '+moisDe(+xk.slice(4))+' plutôt que sur le matelas, comme le gestionnaire',go:'rhXferUndoAdj(\''+xk+'\')',lb:'Annuler'});
   // 4. Heures expirées que le tableau compte encore, sans report accordé : question au gestionnaire
   const MS=ym=>MF[ym%12]+yr(ym),fdS=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
   const vOf=l=>{const v=l.rep?(l.validRep||l.valid):l.valid;return v?new Date(v.getUTCFullYear(),v.getUTCMonth(),v.getUTCDate(),12):null;};
