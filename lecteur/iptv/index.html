@@ -397,10 +397,10 @@ body.homeview:not(.agenda):not(.vod) #home,body.homeview.agenda #agenda,body.hom
 #nextBox{position:absolute;right:16px;bottom:78px;z-index:8;display:flex;align-items:center}
 #nextBox .btn{box-shadow:0 8px 24px rgba(0,0,0,.55)}#nextBox .btn small{font-size:12px;font-weight:500;opacity:.75;margin-left:2px}
 #nextBox span{display:flex;flex-direction:column}#nextBox small{font-size:11px;color:var(--text3)}#nextBox b{font-size:14px}
-#nextBox .btn{height:34px}
+#nextBox .btn{height:38px;padding:0 16px;background:rgba(24,24,23,.9)!important;color:#fff!important;border:1px solid rgba(255,255,255,.2)!important;font-weight:600;backdrop-filter:blur(8px)}#nextBox .btn .pli{fill:#fff}#nextBox .btn small{color:#fff}
 /* compte à rebours de l'épisode suivant (comme Netflix) : le bouton se remplit, puis l'épisode se lance */
 #nextBox .btn.cd{position:relative;overflow:hidden;isolation:isolate}
-#nextBox .btn.cd::before{content:'';position:absolute;inset:0;z-index:-1;background:rgba(255,255,255,.28);transform-origin:left;transform:scaleX(0);animation:nxfill var(--nxd,10s) linear forwards}
+#nextBox .btn.cd::before{content:'';position:absolute;inset:0;z-index:-1;background:rgba(255,255,255,.26)!important;transform-origin:left;transform:scaleX(0);animation:nxfill var(--nxd,10s) linear forwards}
 @keyframes nxfill{to{transform:scaleX(1)}}
 .qsug{position:fixed;z-index:96;max-height:62vh;overflow:auto;background:rgba(30,30,29,.98);border:.5px solid var(--border);border-radius:14px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.6)}
 .qsug .qs{display:flex;align-items:center;gap:12px;width:100%;padding:7px 10px;border-radius:10px;color:var(--text);text-align:left}
@@ -3862,10 +3862,14 @@ setInterval(() => {
 }, 15000);
 /* Fiche d'une série de Ma médiathèque : bouton Reprendre (épisode commencé, sinon le suivant à voir), puis ses épisodes
    rangés par saison (onglets), lus depuis Jellyfin */
+// même épisode en double dans Jellyfin (fichier rangé + copie laissée par qBittorrent) : un seul, celui déjà vu ou commencé
+function jfDedup(l) { const m = new Map(), sc = e => { const u = e.UserData || {}; return (u.Played ? 2 : 0) + (u.PlaybackPositionTicks ? 1 : 0); };
+  l.forEach(e => { const k = e.ParentIndexNumber != null && e.IndexNumber != null ? e.ParentIndexNumber + ':' + e.IndexNumber : e.Id, o = m.get(k); if (!o || sc(e) > sc(o)) m.set(k, e); });
+  return [...m.values()]; }
 async function jfSeriesFiche(it) {
   const box = $('#vodJfS'), c = jfConf(); if (!box || !c) return;
   try {
-    const j = await jfGet('/Shows/' + it.jfx.Id + '/Episodes?UserId=' + c.uid + '&Fields=Overview,Container,UserData'), eps = j.Items || [];
+    const j = await jfGet('/Shows/' + it.jfx.Id + '/Episodes?UserId=' + c.uid + '&Fields=Overview,Container,UserData'), eps = jfDedup(j.Items || []);
     if (!box.isConnected) return;
     if (!eps.length) { box.innerHTML = '<p class="hint">Aucun épisode dans Ma médiathèque.</p>'; return; }
     const ud = e => e.UserData || {}, lab = e => 'S' + (e.ParentIndexNumber || 0) + 'E' + (e.IndexNumber || 0);
@@ -3889,7 +3893,7 @@ async function jfSeries(x) {
   document.body.appendChild(m);
   const close = () => m.remove(); m.querySelector('[data-x]').onclick = close; m.addEventListener('click', e => { if (e.target === m) close(); });
   try {
-    const j = await jfGet('/Shows/' + x.Id + '/Episodes?UserId=' + c.uid + '&Fields=Overview,Container,UserData'), eps = j.Items || [];
+    const j = await jfGet('/Shows/' + x.Id + '/Episodes?UserId=' + c.uid + '&Fields=Overview,Container,UserData'), eps = jfDedup(j.Items || []);
     let h = '', sn = null;
     eps.forEach((e, i) => { if (e.ParentIndexNumber !== sn) { sn = e.ParentIndexNumber; h += `<h4 class="vdh">Saison ${sn || 0}</h4>`; }
       const ud = e.UserData || {}, st = ud.Played ? ' · vu' : ud.PlaybackPositionTicks ? ' · commencé' : '';
@@ -7401,7 +7405,7 @@ async function openVod(it) {
     else if (vodSrc() === 'tor') h += `<div class="row" style="margin-top:14px"><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Toutes les versions (abonnement IPTV, torrent)"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span><button class="btn" data-vlc="${esc(url)}">VLC</button>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC, sans le regarder (qBittorrent, meilleure version de moins de 20 Go)') : ''}</div>`;
     else h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-pmenu><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${pos > 60 ? 'Reprendre à ' + fmtDur(pos) : 'Lecture'}<svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>${pos > 60 ? `<button class="btn" data-pm="${esc(url)}" data-zero>Depuis le début</button>` : ''}${listBtn}<button class="btn" data-vlc="${esc(url)}">VLC</button></div>`;
     if (!it.jfx) setTimeout(() => jfLink(it).catch(() => {}), 0);
-  } else if (it.jfx) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; h += '<div id="vodJfS"><div class="spin" style="margin:16px 0"></div></div>'; setTimeout(() => jfSeriesFiche(it), 0); }
+  } else if (it.jfx && !(it.kind === 'series' && vodSrc() === 'tor' && it.tmdb)) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; h += '<div id="vodJfS"><div class="spin" style="margin:16px 0"></div></div>'; setTimeout(() => jfSeriesFiche(it), 0); }
   else if (!flat.length) h += it.tor ? (torOk() && prwConf() ? (() => { const SP = serProg(it), rp = SP.rp || [1, 1];   // série torrent : reprendre l'épisode en cours, ou le suivant
       return `<div class="row" style="margin-top:14px"><button class="btn primary" data-tsres><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${SP.rp ? (SP.pct > 0 ? 'Reprendre ' : 'Regarder ') : 'Regarder '}S${rp[0]}E${rp[1]}</button></div>`; })() : '<p class="hint" style="margin-top:14px">Série absente de votre abonnement : pas d\'épisode à lire ici (les torrents se lisent dans l\'appli Windows).</p>') : `<div class="row" style="margin-top:14px">${listBtn}</div><p class="hint" style="margin-top:14px">Aucun épisode trouvé.</p>`;
   else {
@@ -7423,7 +7427,8 @@ async function openVod(it) {
       return `<button class="ep${vu ? ' vu' : ''}" data-epk="${k}" data-epn="${x.n}"><span class="epi" ${img ? `data-img="${esc(img)}" style="background-image:url('${esc(img)}')"` : ''}><span class="n">${esc(x.n)}</span>${pct ? `<i style="width:${pct}%"></i>` : ''}</span><span class="ept"><b>${esc(cleanTitle(x.e.title || 'Épisode ' + x.n).replace(/^.*?S\d+\s*E\d+\s*[-:·]?\s*/i, '') || 'Épisode ' + x.n)}</b><span class="d">${esc([fmtDur(d.duration_secs) || d.duration, pos > 60 ? 'vu jusqu\'à ' + fmtDur(pos) : ''].filter(Boolean).join(' · '))}</span><span class="eppl">${esc(d.plot || '')}</span></span></button>`; }).join('');
     h += '</div>';
   }
-  if (it.kind === 'series' && vodSrc() === 'tor' && !it.jfx) { if (!fbDone) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; } h += '<div id="vodTorS"></div>'; setTimeout(() => vodTorSeries(it).catch(() => {}), 0); }
+  // série : fiche habituelle même venue de Ma médiathèque (ses épisodes y sont reconnus, voir jfEps)
+  if (it.kind === 'series' && vodSrc() === 'tor' && (!it.jfx || it.tmdb)) { if (!fbDone) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; } h += '<div id="vodTorS"></div>'; setTimeout(() => vodTorSeries(it).catch(() => {}), 0); }
   h += `${fbDone ? '' : `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`}<div class="cr" id="vodLangs">${esc(langLine(it))}</div><div id="vodCast"></div><div id="vodSimilar"></div>`;
   $('#vodDetail').innerHTML = h + '</div></div>';
   showTrailer(it);
