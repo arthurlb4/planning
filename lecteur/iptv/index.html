@@ -394,6 +394,7 @@ body.homeview:not(.agenda):not(.vod) #home,body.homeview.agenda #agenda,body.hom
 #vbThumb.img .im{display:block}
 #vbThumb span{font-size:13px;font-variant-numeric:tabular-nums;color:#fff;background:rgba(0,0,0,.7);padding:2px 8px;border-radius:6px;display:flex;flex-direction:column;align-items:center;text-align:center}#vbThumb span b{font-weight:600;font-size:13px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:normal}#vbThumb span:has(b){padding:5px 10px 4px;border-radius:8px;color:rgba(255,255,255,.75);font-size:12px}#vbThumb span b{color:#fff}
 #skipIntro{position:absolute;right:16px;bottom:78px;z-index:8;height:40px;padding:0 18px;background:rgba(20,20,19,.92);border:.5px solid var(--border);font-size:14px}
+#vod .poster.ixw,#vod .vrow.ixe{display:none!important}
 #nextBox{position:absolute;right:16px;bottom:78px;z-index:8;display:flex;align-items:center}
 #nextBox .btn{box-shadow:0 8px 24px rgba(0,0,0,.55)}#nextBox .btn small{font-size:12px;font-weight:500;opacity:.75;margin-left:2px}
 #nextBox span{display:flex;flex-direction:column}#nextBox small{font-size:11px;color:var(--text3)}#nextBox b{font-size:14px}
@@ -3519,7 +3520,7 @@ function ixNext() {
       const ok = rel.filter(x => (x.seeders || 0) >= (id[0] === 's' ? 1 : 3) && !(x._t || torTags(x.title)).cam), g = { kind: id[0] === 's' ? 'series' : 'movie', tm: { lang: m.l || '' } }, bx = ok.length ? torBest(ok, g) : null;
       const o = ixGet(); o[id] = bx ? { ok: 1, q: torQ(bx), s: bx.size || 0, at: Date.now() } : { ok: 0, at: Date.now() };
       const k = Object.keys(o); if (k.length > 1500) k.slice(0, k.length - 1500).forEach(x => delete o[x]);
-      LS.set('dev.ix', o); if (!bx) ixHide(id);
+      LS.set('dev.ix', o); if (!bx) ixHide(id); else ixShow(id);
     }).catch(() => {}).finally(() => { IX.run--; setTimeout(ixNext, 1000); });
   }
 }
@@ -3528,25 +3529,31 @@ function ixNext() {
 const ixIdOf = it => it && it.tor && it.tmdb ? (it.kind === 'series' ? 's' : 'm') + it.tmdb : '';
 function ixHide(id, now) {
   document.querySelectorAll('#vod .poster[data-v]:not([data-jfv])').forEach(p => {
-    if (ixIdOf(V.shown[+p.dataset.v]) !== id) return;
+    if (ixIdOf(V.shown[+p.dataset.v]) !== id || p.closest('[data-soon]')) return;
     const row = p.closest('.vrow');
     if (now) { p.remove(); if (row && !row.querySelector('.poster')) row.remove(); return; }   // déjà connu : retiré avant l'affichage p.style.transition = 'opacity .3s'; p.style.opacity = '0';
     setTimeout(() => { p.remove(); if (row && !row.querySelector('.poster')) row.remove(); }, 300);
   });
 }
+// rangée dont tous les titres sont cachés (pas encore vérifiés ou introuvables) : cachée aussi
+function ixRows() { document.querySelectorAll('#vod .vrow').forEach(r => { const ps = r.querySelectorAll('.poster'); if (ps.length) r.classList.toggle('ixe', ![...ps].some(p => !p.classList.contains('ixw'))); }); }
+function ixShow(id) { document.querySelectorAll('#vod .poster.ixw[data-v]').forEach(p => { if (ixIdOf(V.shown[+p.dataset.v]) === id) p.classList.remove('ixw'); }); ixRows(); }
 function ixScan() {
-  if (vodSrc() !== 'tor' || !document.body.classList.contains('vod') || ['jf', 'hist'].includes(V.tab)) return;
+  if (vodSrc() !== 'tor' || !vodOn() && !$('#vodInner .poster') || ['jf', 'hist'].includes(V.tab)) return;
   const o = ixGet(), now = Date.now(), vh = innerHeight, vw = innerWidth, vis = [], rest = [], on = ixOn();
   document.querySelectorAll('#vod .poster[data-v]:not([data-jfv])').forEach(p => {
+    if (p.closest('[data-soon]')) return;                     // Prochainement : justement ceux qui manquent
     const it = V.shown[+p.dataset.v], id = ixIdOf(it); if (!id) return;
     const c = o[id];
     // introuvable : toujours masqué ; au bout de 2 semaines, cherché à nouveau en coulisse (il ne revient que s'il est trouvé)
     if (c && !c.ok) { ixHide(id, true); if (now - c.at < 14 * 864e5) return; }
-    if (c && c.ok) return;
-    if (!on) return;                              // trouvé une fois : plus recherché (s'il a disparu, la lecture le dira et le retirera)
+    if (c && c.ok) { p.classList.remove('ixw'); return; }
+    if (!on) return;
+    p.classList.add('ixw');                       // pas encore vérifié : caché jusqu'à ce qu'il soit trouvé (ixShow)                              // trouvé une fois : plus recherché (s'il a disparu, la lecture le dira et le retirera)
     const r = p.getBoundingClientRect(), vi = r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
     (vi ? vis : rest).push([id, { t: it.name, o: it.orig || '', y: it.year || 0, l: it.ol || '' }]);
   });
+  ixRows();
   // file refaite dans l'ordre : écran d'abord
   if (!on) return;
   const want = new Set(vis.concat(rest).map(x => x[0])), keep = IX.q.filter(([id]) => !want.has(id));   // titres hors page (nouvelles recherches en coulisse) gardés, après
@@ -6455,13 +6462,13 @@ async function renderVod() {
     try { D = await loadVod(V.force); } catch (e) { box.innerHTML = `<div class="empty">Films et séries indisponibles : ${esc(e.message)}<br><br><button class="btn" data-reload>Réessayer</button></div>`; return; }
     finally { V.force = false; }
   }
-  if (!document.body.classList.contains('vod')) return;
+  if (!vodOn()) return;
   V.shown = [];
   // Films et séries étrangers proposés seulement en VF (pas de MULTI / VOSTFR) : retirés. La langue d'origine vient de TMDB
   // (titres de ses listes : tendances, plus vus et nouveautés par plateforme, plus ceux dont on a ouvert la fiche)
   const POP0 = LS.get('pref.tmdb', '') ? await loadPopular(false).catch(() => null) : null;
   if (POP0 && D._olFor !== POP0) { const P0 = popIndex(D.items); Object.keys(POP0.meta).forEach(id => popMatch(id, P0, POP0.meta)); D._olFor = POP0; V.pop = null; }
-  if (!document.body.classList.contains('vod')) return;
+  if (!vodOn()) return;
   const all = D.items.filter(it => langVisible(it) && qualVisible(it)), movies = all.filter(i => i.kind === 'movie'), series = all.filter(i => i.kind === 'series');
   const yr = new Date().getFullYear(), byAdded = (a, b) => b.added - a.added, byRate = (a, b) => b.rating - a.rating || b.added - a.added;
   let h = `<div class="vtop">
@@ -6485,7 +6492,7 @@ async function renderVod() {
     // (plus de chaînes ni de matchs ici : la recherche de Films & séries ne montre que des films et des séries)
     const X = V.x = { ch: [], ev: [], vod: [] };
     const PL = platOf(q); if (PL) h += await platRows(PL, all);
-    if (!document.body.classList.contains('vod') || norm(V.q).trim() !== q) return;
+    if (!vodOn() || norm(V.q).trim() !== q) return;
     if (X.ch.length || X.ev.length || X.evMore) h += `<div class="vxs">${extrasHtml(X)}</div>`;
     h += `<div class="vgrid">${res.map(it => posterHtml(it, V.shown.push(it) - 1)).join('')}</div>` + (res.length ? '' : '<div class="empty" id="vodNone">Aucun titre de ce nom dans le catalogue.</div>') + '<div id="vodTm"></div>';
     setTimeout(() => vodSearchMore(V.q, res), 0);
@@ -6533,7 +6540,7 @@ async function renderVod() {
     const pool = V.tab === 'movie' ? movies : V.tab === 'series' ? series : all;
     const recent = i => (i.year && i.year >= yr - 2) || (i.added && Date.now() / 1000 - i.added < 120 * 86400);
     const POP = await loadPopular(V.force2); V.force2 = false;
-    if (!document.body.classList.contains('vod')) return;
+    if (!vodOn()) return;
     const kinds = V.tab === 'movie' ? ['m'] : V.tab === 'series' ? ['s'] : ['m', 's'];
     // Reprendre (films commencés, épisode en cours ou suivant de chaque série) et Ma liste
     const hist = histAll().slice().sort((a, b) => (b.at || 0) - (a.at || 0)).map(e => ({ e, it: itemOf(e) })).filter(x => x.it && kinds.includes(x.e.k[0]))
@@ -6557,7 +6564,7 @@ async function renderVod() {
     let bc = '';
     if (POP) {
       const FY = await PRE.fy;
-      if (!document.body.classList.contains('vod')) return;
+      if (!vodOn()) return;
       h += '<!--MIX-->';                                   // « Notre sélection », composée plus bas une fois toutes les sources lues
       V.fy = FY;
       if (FY && FY.all.length >= 4) h += vodRow('Pour vous', 'd\'après ce que vous regardez', FY.all);
@@ -6690,6 +6697,13 @@ async function renderVod() {
       <div class="row"><input class="field" id="tmdbKey" type="password" placeholder="Clé d'API TMDB" value="${esc(key)}" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;margin:0"><button class="chip" data-tmdb>Enregistrer</button>${key ? '<button class="chip" data-tmdbre>↻</button>' : '<button class="chip" data-tmdbin>Activer la clé intégrée</button>'}</div></div>`;
     if (!key) h = h.replace('<div class="vrow">', tbox + '<div class="vrow">');   // sans clé : réglage en haut (avec la clé : Paramètres › Services)
   }
+  /* Prochainement : titres récents (sortis ces 4 derniers mois ou à venir) cherchés mais pas encore dans les indexeurs ;
+     ils rejoignent les autres rangées dès qu'une recherche en coulisse les trouve */
+  if (vodVirt() && !V.q && !V.cat && ['home', 'movie', 'series'].includes(V.tab)) {
+    const ix = ixGet(), lim = new Date(Date.now() - 120 * 864e5).getFullYear(), kd = V.tab === 'movie' ? 'm' : V.tab === 'series' ? 's' : 'ms';
+    const soon = [...IX.virt.entries()].filter(([id, v]) => kd.includes(id[0]) && ix[id] && !ix[id].ok && (v.year || 0) >= lim).map(x => x[1]);
+    if (soon.length) h += vodRow('Prochainement', 'récents, pas encore dans vos indexeurs · ils apparaîtront ailleurs dès qu’ils y seront', soon.slice(0, 40), false, true).replace('class="vrow"', 'class="vrow" data-soon="1"');
+  }
   // Accueil, Films, Séries : page gardée (affichée tout de suite au prochain clic sur l'onglet, voir vodQuick) ; recalculée
   // derrière, elle ne remplace l'affichage que si elle a changé
   const ck = !V.q && !V.cat && ['home', 'movie', 'series'].includes(V.tab) ? V.tab : null, bg = V.bgFor === V.tab; V.bgFor = null;
@@ -6705,6 +6719,14 @@ async function renderVod() {
   const qi = $('#vodQ'); if (V.q) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
 }
 const VQ = {};
+// Films & séries préparé en coulisse au lancement (sans l'ouvrir) : page prête, titres vérifiés dans les indexeurs d'avance
+const vodOn = () => document.body.classList.contains('vod') || !!V.pre;
+function vodPre() {
+  if (V.pre || VQ.home || document.body.classList.contains('vod') || V.q || V.cat || (V.tab && V.tab !== 'home')) return;
+  V.pre = 1; V.tab = 'home';
+  renderVod().catch(() => {}).finally(() => { V.pre = 0; });
+}
+setTimeout(() => { try { vodPre(); } catch (e) {} }, 8000);
 const vodCacheClear = () => Object.keys(VQ).forEach(k => delete VQ[k]);   // avis changé : pages gardées recalculées
 function vodPost(box) {
   vodDedupe(box);
