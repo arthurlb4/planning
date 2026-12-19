@@ -814,7 +814,7 @@ function _renderSideV2(d){window._svD=d; // repris par la page Suivi (téléphon
   var _bu=(S.bulletins||{})[d.mym],_bc=null,_bst=null;if(_bu){try{_bc=_bulCompare(_bu);_bst=_BUL_ST[_bc.status];}catch(e){}}
   // Bulletin comparé : ✓ conforme, ⚠ écart (rien si pas de bulletin ou écart ignoré), à gauche du montant
   var _ico=_bst?(_bc.status==='ecart'?(_bulIgn(d.mym,_bc)?'':'<span title="Écart avec le calcul" style="color:'+_bst[1]+';font-size:15px">⚠</span>'):'<span title="Bulletin conforme" style="color:var(--green);font-size:16px;font-weight:700">✓</span>'):'';
-  var paie='<div class="bloc clk" onclick="openBulletinModal('+d.mym+')">'
+  var paie='<div class="bloc clk" onclick="_openPayMonth('+d.mym+')">'
     +'<div class="sv2-t"><span>Paie <span style="text-transform:none;letter-spacing:0;font-size:.85em">• variables '+deMois(prevMn)+'</span></span></div>'
     +'<div class="sv2-pay" style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><span class="sv2-lbl" style="font-size:11px">'+(_bu?'Brut du bulletin':'Brut estimé')+'</span>'
     +'<span style="display:flex;align-items:baseline;gap:7px">'+_ico+'<span class="sv2-val" style="font-size:22px;color:'+(brutOk||_bu?'var(--gold-pay)':'var(--text3)')+'">'+(_bu?fmtEuro(_bu.brut):brutOk?fmtEuro(pt.total):'—')+'</span></span></div>'
@@ -1324,6 +1324,8 @@ function _svPayT(){_haptic();var ym=window._svM;window._svPay=window._svPay===ym
   var P=document.getElementById('sv-pay');if(P)P.classList.add('a-fd'); // le détail en fondu
   var nH=el.getBoundingClientRect().height;if(Math.abs(nH-oH)>1){el.style.height=oH+'px';el.style.overflow='hidden';void el.offsetHeight;el.style.transition='height .26s ease';el.style.height=nH+'px';
     setTimeout(function(){el.style.height='';el.style.overflow='';el.style.transition='';},300);}}
+// Accueil → Paie : page Paie de l'année (écarts), ce mois choisi et son détail ouvert
+function _openPayMonth(ym){window._svM=ym;window._svPay=ym;openBulletinsCal(Math.floor(ym/12));}
 function _svYearGo(y){var cur=window._svYear||NOW.getFullYear();_swipeGo(y>cur?1:-1,function(){openBulletinsCal(y);});}
 
 _ringSvg.n=0;
