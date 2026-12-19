@@ -2335,7 +2335,7 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
       out.push('<b style="color:var(--rend-text)">Rendus '+fmtMin(rd.reduce(function(t,k){return t+getDur(new Date(k+'T12:00:00'));},0))+'</b>'+(_cg2?' <span style="color:var(--text3)">· '+_cg2+' congé'+(_cg2>1?'s':'')+' changé'+(_cg2>1?'s':'')+' en rendu'+(_cg2>1?'s':'')+'</span>':'')+' <span style="color:'+(def>0?'var(--red)':'var(--text3)')+'">· '+(def>0?'manque '+fmtMin(def):'reste '+fmtMin(Math.max(0,dispo))+' '+_deMois(lym).replace(/^d[e’']\s?/,'en ')+(Math.floor(lym/12)!==NOW.getFullYear()?' '+Math.floor(lym/12):''))+'</span>');}
   }finally{K.forEach(function(k){if(keep[k]===undefined)delete S.conges[k];else S.conges[k]=keep[k];});S.cgT=keepT;}
   if(ab.length)out.push('<b>Absence '+ab.length+' j</b>');
-  if(dl.length)out.push('<b style="color:var(--red)">Retirer '+dl.length+' j</b>'+dlTxt);
+  if(dl.length)out.push('<b style="color:var(--blue)">Retirer '+dl.length+' j</b>'+dlTxt);
   return out.join('<br>');}
 // ── Mode pose : congés, rendus, absences sur le grand calendrier ──
 // Toucher des jours (ou glisser pour une période), au type choisi dans la barre du bas ; « Retirer » enlève des jours déjà posés.
