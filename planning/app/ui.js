@@ -2338,7 +2338,7 @@ function _pmEnd(){window._PM=null;_pmPaint(true);if(window.pcSync)setTimeout(pcS
   setTimeout(function(){if(window._PM)return;B.classList.remove('pm-on','pm-leave');B.classList.add('pm-back');setTimeout(function(){B.classList.remove('pm-back');},400);},500);}
 // jour sélectionnable : à poser (travaillé, libre) ou, pour Retirer, déjà posé
 function _pmOk(k,t){return t==='del'?!!(S.conges||{})[k]:_psOk(k);}
-function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('pm-bar');if(!b){b=document.createElement('div');b.id='pm-bar';var pc=document.body.classList.contains('pc')&&document.getElementById('pc-body');if(pc)pc.insertBefore(b,pc.firstChild);else document.body.appendChild(b);} // PC : dans le panneau de droite
+function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('pm-bar');if(!b){b=document.createElement('div');b.id='pm-bar';if(window.MutationObserver)new MutationObserver(function(){requestAnimationFrame(_segSync);}).observe(b,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});var pc=document.body.classList.contains('pc')&&document.getElementById('pc-body');if(pc)pc.insertBefore(b,pc.firstChild);else document.body.appendChild(b);} // PC : dans le panneau de droite
   if(!document.getElementById('pm-cap')){var c=document.createElement('div');c.id='pm-cap';c.innerHTML='<span class="pm-dot"></span>Mode pose<button type="button" onclick="_pmEnd()">Quitter</button>';document.body.appendChild(c);}
   b.innerHTML='<div class="pm-mo"><button type="button" onclick="_pmMonth(-1)" aria-label="Mois précédent">‹</button><b id="pm-mt">'+MC[curM]+' '+curY+'</b><button type="button" onclick="_pmMonth(1)" aria-label="Mois suivant">›</button></div>'
     +'<div class="cv-seg" id="pm-type">'+[['cg','Congé'],['rend','Rendu'],['absent','Absence'],['del','Retirer']].map(function(x){return '<button type="button" data-v="'+x[0]+'"'+(P.type===x[0]?' class="on"':'')+' onclick="_pmType(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'
@@ -6446,7 +6446,7 @@ function openAutreVacModal(){
 }
 
 // Pastille des sélecteurs : placée sous le choix « on », elle glisse quand il change (première pose sans animation)
-function _segSync(){document.querySelectorAll('#modal-root .cv-seg,#modal-root .bpseg').forEach(function(g){var on=g.querySelector('.on');
+function _segSync(){document.querySelectorAll('#modal-root .cv-seg,#modal-root .bpseg,#pm-bar .cv-seg').forEach(function(g){var on=g.querySelector('.on');
   if(!on||!on.offsetWidth){g.style.setProperty('--so',0);return;}
   g.style.setProperty('--sx',on.offsetLeft+'px');g.style.setProperty('--sw',on.offsetWidth+'px');g.style.setProperty('--so',1);
   if(!g.classList.contains('seg-anim'))requestAnimationFrame(function(){g.classList.add('seg-anim');});});}
