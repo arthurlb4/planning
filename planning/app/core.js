@@ -1387,7 +1387,7 @@ function _payPageHtml(ym){
   (function(){var cum=0,paid=0,nb=0,nBad=0,nIg=0;for(var mm=0;mm<=m;mm++){var pp=calcPayeMois(y,mm);if(pp&&pp.configured)cum+=pp.total;var bb=(S.bulletins||{})[y*12+mm];if(bb){paid+=bb.brut||0;nb++;try{var cc=_bulCompare(bb);if(cc.status==='ecart'){if(_bulIgn(y*12+mm,cc))nIg++;else nBad++;}}catch(e){}}}
     // comme « payé depuis janvier » de Paie de l'année : ⚠ s'il reste un bulletin à vérifier, ✓ si tous conformes (rien si les écarts restants sont ignorés)
     h+='<div class="pp-r" style="padding:3px 0"><span class="pp-l">Depuis janvier</span>'+(c?'<span class="pp-n" style="color:var(--text3);width:auto">'+(nb?fe(paid)+(nBad?' <span style="color:var(--amber)">⚠</span>':nIg?'':' <span style="color:var(--green)"><span class="tk">✓</span></span>'):'')+'</span>':'')+'<b style="color:var(--gold-pay)">'+fe(cum)+'</b></div>';})();
-  h+='</div>';
+  h+='</div><!--pp-split-->'; // fin de la case des totaux (Paie de l'année : toujours montrée, le reste se déplie avec « Détail »)
   var fn=function(lbl,av){var f=fixBy[lbl];return c?(f?bul(f.ok,f.bm,'f:'+lbl):bul(Math.abs(av)<=0.05,0,'f:'+lbl)):null;},fsum=function(ls){return ls.reduce(function(s,l){var f=fixBy[l];return s+(f?f.bm:0);},0);};
   // Avantage individuel acquis : complète le salaire de qualification (salariés embauchés avant l'accord), affiché avec le salaire de base
   // mais hors du taux horaire (le bulletin calcule la nuit sur qualification + ancienneté seulement)
@@ -1583,7 +1583,9 @@ function _svSalHtml(y){
   // mois choisi : sa page Paie se déplie sous les écarts (sans ses propres écarts, déjà au-dessus)
   var pOn=selM!=null&&window._svPay===selM;
   var lkM=selM!=null?'<div class="tg-bar"><span class="tg-fold" onclick="_svPayT()">Détail <i class="ti ti-chevron-down rv-ch'+(pOn?' r':'')+'"></i></span></div>':'';
-  var pay='';if(pOn){window._ppNoEc=1;try{pay=_payPageHtml(selM);}finally{window._ppNoEc=0;}pay='<div id="sv-pay">'+pay+'</div>';}
+  // mois choisi : la case des totaux de sa page Paie (même case que sur la page du mois), le reste (salaire, variables, primes) se déplie avec « Détail »
+  var pay='';if(selM!=null){var ph='';window._ppNoEc=1;try{ph=_payPageHtml(selM);}finally{window._ppNoEc=0;}var cut=ph.indexOf('<!--pp-split-->');
+    pay=cut<0?ph:ph.slice(0,cut)+(pOn?'<div id="sv-pay">'+ph.slice(cut)+'</div>':'');}
   var ecC=rows?'<div class="hd-card out" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span><span></span>'+pill+'</div>'+fr
     +'<div class="tg-list"><div style="border-top:0.5px solid var(--border2);padding-top:3px">'+lst+'</div>'
     +(igL?'<div class="tg-bar"><span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+nIgT+' <i class="ti ti-chevron-down rv-ch'+(selM!=null?' r':'')+'"></i></span></div>'
@@ -1591,8 +1593,8 @@ function _svSalHtml(y){
     // détail du mois choisi (sa page Paie), sous les ignorés
     +lkM
     +'</div></div>':'';
-  // détail ouvert : il a déjà les totaux du mois et « depuis janvier », la case des totaux de l'année est retirée
-  if(pOn)return ecC+pay;
+  // mois choisi : sa case des totaux à la place de celle de l'année
+  if(selM!=null)return ecC+pay;
   return ecC
     // En-tête des colonnes au-dessus de la case, à la même place que sur la page Paie du mois
     +(rows?'<div class="sv-pr" style="cursor:default;color:var(--text3);font-size:11px;padding:0 0 2px"><span class="l"></span><span class="s" style="color:var(--text3)">bulletin</span><b style="color:var(--text3);font-weight:400">app</b></div>':'')

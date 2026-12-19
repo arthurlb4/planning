@@ -1314,7 +1314,7 @@ function _svPayT(){_haptic();var ym=window._svM;window._svPay=window._svPay===ym
   // comme le changement de mois : seul le contenu change, en fondu, et la page s'allonge ou se raccourcit en douceur
   var oH=el.getBoundingClientRect().height;el.innerHTML=_svSalHtml(window._svYear||NOW.getFullYear());
   if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  [].slice.call(el.children,1).forEach(function(c){c.classList.add('a-fd');}); // ce qui suit la case des écarts : le détail, ou les totaux de l'année
+  var P=document.getElementById('sv-pay');if(P)P.classList.add('a-fd'); // le détail en fondu
   var nH=el.getBoundingClientRect().height;if(Math.abs(nH-oH)>1){el.style.height=oH+'px';el.style.overflow='hidden';void el.offsetHeight;el.style.transition='height .26s ease';el.style.height=nH+'px';
     setTimeout(function(){el.style.height='';el.style.overflow='';el.style.transition='';},300);}}
 function _svYearGo(y){var cur=window._svYear||NOW.getFullYear();_swipeGo(y>cur?1:-1,function(){openBulletinsCal(y);});}
