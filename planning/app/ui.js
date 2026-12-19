@@ -2625,8 +2625,8 @@ function _rhView(mode){var rh=_rhStored();if(!rh){_infoToast('Aucun tableau gard
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
   if(mode==='sheet')_rhRenderOriginal();
 }
-function _rdOpenMonth(ym,home){_haptic();window._mmFrom=home?null:'rendus';openMergedMoisModal(ym,0);} // depuis l'accueil (Soldes) : pas de retour vers Rendus
-function _mmGoBack(){window._mmFrom=null;openMergedRenduCgModal(6,0);}
+function _rdOpenMonth(ym,home){_haptic();window._mmFrom=home?'home':'rendus';openMergedMoisModal(ym,0);} // depuis l'accueil : retour vers Soldes
+function _mmGoBack(){var f=window._mmFrom;window._mmFrom=null;if(f==='home'){if(typeof pcTab==='function')pcTab('home');else closeModal();return;}openMergedRenduCgModal(6,0);}
 function _rvGoBack(){const t=window._rvFrom==='rendus'?0:2;window._rvFrom=null;openMergedRenduCgModal(6,t);}
 
 function rhCompareOpen(mode){
@@ -4662,7 +4662,7 @@ function openMergedMoisModal(mym,tab){
   document.getElementById('modal-root').innerHTML=
     '<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet tabmod" data-title="Variables '+(/^[aeiouéâ]/.test(MLf[m].toLowerCase())?'d’':'de ')+MLf[m].toLowerCase()+'">'
     +'<div class="sh"></div>'
-    +(window._mmFrom?'<div style="display:flex;justify-content:space-between;align-items:baseline"><div class="nav-back" style="'+_navBackCss+'" onclick="_mmGoBack()">‹ Rendus</div><span style="font-size:13px;font-weight:600;color:var(--text2)">'+MLf[m]+' '+y+'</span></div>':'')
+    +(window._mmFrom?'<div style="display:flex;justify-content:space-between;align-items:baseline"><div class="nav-back" style="'+_navBackCss+'" onclick="_mmGoBack()">‹ '+(window._mmFrom==='home'?'Soldes':'Rendus')+'</div><span style="font-size:13px;font-weight:600;color:var(--text2)">'+MLf[m]+' '+y+'</span></div>':'')
     +'<div class="stabs-row">'
     +'<div class="stabs-sp"></div>'
     +'<div id="mtp-bar" class="stabs-bar stabs-bar5" style="display:flex;background:var(--bg3);border-radius:10px;padding:3px;gap:2px;position:relative;z-index:0">'
