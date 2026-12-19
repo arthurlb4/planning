@@ -1534,17 +1534,19 @@ function _bulEcart(){
 // Salaire de l'année, style de l'onglet Paie : tous les mois, brut du bulletin s'il est importé, sinon estimé
 function _svSalHtml(y){
   // Comme la paie du mois : brut estimé à droite, écart avec le payé (bulletin) dans la colonne à sa gauche
-  var nowYM=NOW.getFullYear()*12+NOW.getMonth(),rows='',tot=0,tB=0,tBe=0,nB=0,nBad=0,adjT=0,nIg=0;
+  var nowYM=NOW.getFullYear()*12+NOW.getMonth(),rows='',tot=0,tB=0,tBe=0,nB=0,nBad=0,adjT=0,nIg=0,chips=[];
   var fe=function(x){return fmtEuro(x).replace(/\s*€/,'');};
   for(var m=0;m<12;m++){
-    var ym=y*12+m,pt;try{pt=calcPayeMois(y,m);}catch(e){continue;}
-    if(!(pt&&pt.configured&&pt.salQ&&pt.heures))continue;
+    var ym=y*12+m,pt;chips[m]=null;try{pt=calcPayeMois(y,m);}catch(e){continue;}
+    if(!(pt&&pt.configured&&pt.salQ&&pt.heures))continue;chips[m]={v:'',c:''};
     var bu=(S.bulletins||{})[ym],fut=ym>nowYM,est=pt.total,st='';
     tot+=est;
     if(bu){nB++;tB+=bu.brut||0;tBe+=est;var cc=null;try{cc=_bulCompare(bu);}catch(e){}
       var d=Math.round(((bu.brut||0)-est)*100)/100,ig=cc&&cc.status==='ecart'&&_bulIgn(ym,cc),bad=cc&&cc.status==='ecart'&&!ig;if(bad)nBad++;if(ig)nIg++;if(cc&&!ig)adjT+=cc.adj||0;
       // Écart expliqué par des rattrapages (payés un autre mois, ou ce mois pour un mois passé) : tout va bien
       var rat=cc&&!bad&&!ig&&(Math.abs(d)>0.05||cc.status==='later'||cc.panUsed>0.005);
+      // pastille du mois : ✓, ou l'écart arrondi à l'euro
+      chips[m]=bad&&!rat?(function(){var e=cc?cc.adj:d;return Math.abs(e)<=0.05?{v:'⚠',c:'var(--amber)',b:1}:{v:(e>0?'+':'−')+Math.round(Math.abs(e))+'\u202f€',c:e>0?'var(--green)':'var(--red)',b:1};})():{v:'✓',c:'var(--green)',b:1};
       if(rat)st='<span style="color:var(--text3)">'+(cc.later&&cc.later.length?'rattrapé en '+MCs[cc.later[0]%12]:'dont rattrapage')+' <span style="color:var(--green)"><span class="tk">✓</span></span></span>';
       // Écart affiché = celui de la page du mois (paniers compris, rattrapages et lignes ignorées déduits)
       else{var e=cc?cc.adj:d;
@@ -1556,7 +1558,11 @@ function _svSalHtml(y){
   }
   // Écart total après rattrapages (un rattrapage versé un autre mois n'est pas un écart)
   var dT=Math.round(adjT*100)/100,dS=!nB?'':Math.abs(dT)<=0.05?'<span style="color:var(--green)"><span class="tk">✓</span></span>':'<span style="color:'+(dT>0?'var(--green)':'var(--red)')+'">'+(dT>0?'+':'−')+fe(Math.abs(dT))+'</span>';
-  return ''
+  // Pastilles des mois (comme le Tableau Gestion) : écart du bulletin, ✓ sans écart, grisé sans bulletin ; toucher = paie du mois
+  var fr='<div class="tg-mos" style="margin:4px 0 14px">'+chips.map(function(x,m){var ym=y*12+m;
+    if(!x)return '<span class="tg-mo off"><small>'+MCs[m]+'</small><b>&nbsp;</b></span>';
+    return '<button class="tg-mo'+(x.b?'':' nb')+'" onclick="openBulletinModal('+ym+',\'recap\')"><small>'+MCs[m]+'</small><b style="color:'+(x.c||'var(--text3)')+'">'+(x.v||'&nbsp;')+'</b></button>';}).join('')+'</div>';
+  return (rows?fr:'')
     // En-tête des colonnes au-dessus de la case, à la même place que sur la page Paie du mois
     +(rows?'<div class="sv-pr" style="cursor:default;color:var(--text3);font-size:11px;padding:0 0 2px"><span class="l"></span><span class="s" style="color:var(--text3)">bulletin</span><b style="color:var(--text3);font-weight:400">app</b></div>':'')
     // Totaux alignés sur les colonnes des mois
