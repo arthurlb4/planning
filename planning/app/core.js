@@ -1535,13 +1535,13 @@ function _bulEcart(){
 // Salaire de l'année, style de l'onglet Paie : tous les mois, brut du bulletin s'il est importé, sinon estimé
 function _svSalHtml(y){
   // Comme la paie du mois : brut estimé à droite, écart avec le payé (bulletin) dans la colonne à sa gauche
-  var nowYM=NOW.getFullYear()*12+NOW.getMonth(),rows='',tot=0,tB=0,tBe=0,nB=0,nBad=0,adjT=0,nIg=0,chips=[],ecs=[];
+  var nowYM=NOW.getFullYear()*12+NOW.getMonth(),rows='',tot=0,tB=0,tBe=0,nB=0,nBad=0,adjT=0,nIg=0,chips=[],ecs=[],estM=[];
   var fe=function(x){return fmtEuro(x).replace(/\s*€/,'');};
   for(var m=0;m<12;m++){
     var ym=y*12+m,pt;chips[m]=null;try{pt=calcPayeMois(y,m);}catch(e){continue;}
     if(!(pt&&pt.configured&&pt.salQ&&pt.heures))continue;chips[m]={v:'',c:''};
     var bu=(S.bulletins||{})[ym],fut=ym>nowYM,est=pt.total,st='';
-    tot+=est;
+    tot+=est;estM[m]={a:est,b:bu?bu.brut||0:null};
     if(bu){nB++;tB+=bu.brut||0;tBe+=est;var cc=null;try{cc=_bulCompare(bu);}catch(e){}
       var d=Math.round(((bu.brut||0)-est)*100)/100,ig=cc&&cc.status==='ecart'&&_bulIgn(ym,cc),bad=cc&&cc.status==='ecart'&&!ig;if(bad)nBad++;if(ig)nIg++;if(cc&&!ig)adjT+=cc.adj||0;
       // Écart expliqué par des rattrapages (payés un autre mois, ou ce mois pour un mois passé) : tout va bien
@@ -1582,7 +1582,10 @@ function _svSalHtml(y){
     // En-tête des colonnes au-dessus de la case, à la même place que sur la page Paie du mois
     +(rows?'<div class="sv-pr" style="cursor:default;color:var(--text3);font-size:11px;padding:0 0 2px"><span class="l"></span><span class="s" style="color:var(--text3)">bulletin</span><b style="color:var(--text3);font-weight:400">app</b></div>':'')
     // Totaux alignés sur les colonnes des mois
-    +'<div class="hd-card out"><div class="sv-pr" style="cursor:default;padding:2px 0 4px"><span class="l" style="font-size:11px">total brut estimé</span><b style="width:auto;min-width:66px;font-size:17px;font-weight:700">'+(rows?fe(tot):'—')+'</b><i></i></div>'
+    +'<div class="hd-card out">'
+    // mois choisi : son brut (bulletin / estimé), au-dessus des totaux de l'année
+    +(selM!=null&&estM[selM%12]?'<div class="sv-pr" style="cursor:default;padding:2px 0 6px;margin-bottom:4px;border-bottom:0.5px solid var(--border2)"><span class="l" style="font-size:11px">brut '+ML[selM%12].toLowerCase()+'</span><span class="s" style="width:auto;min-width:78px;color:var(--text)">'+(estM[selM%12].b!=null?fe(estM[selM%12].b):'—')+'</span><b style="width:auto;min-width:66px;font-size:15px;font-weight:700">'+fe(estM[selM%12].a)+'</b><i></i></div>':'')
+    +'<div class="sv-pr" style="cursor:default;padding:2px 0 4px"><span class="l" style="font-size:11px">total brut estimé</span><b style="width:auto;min-width:66px;font-size:17px;font-weight:700">'+(rows?fe(tot):'—')+'</b><i></i></div>'
     // Payé depuis janvier au-dessus de la colonne bulletin : ✓ conforme, ⚠ à vérifier, rien si les écarts restants sont ignorés
     +(rows?'<div class="sv-pr" style="cursor:default;padding:2px 0 4px;font-size:11px"><span class="l" style="line-height:1.4">payé depuis janvier<br>'+(nB?nB+' bulletin'+(nB>1?'s':'')+(nBad?'<br>'+nBad+' à vérifier':''):'aucun bulletin')+'</span><span class="s" style="width:auto;min-width:78px;color:var(--text)">'+(nB?fe(tB)+(nBad?' <span style="color:var(--amber)">⚠</span>':nIg?'':' <span style="color:var(--green)"><span class="tk">✓</span></span>'):'—')+'</span><b style="width:auto;min-width:66px;opacity:.6">'+(nB?fe(tBe):'')+'</b><i></i></div>':'')
     +'</div>'
