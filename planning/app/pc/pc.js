@@ -31,15 +31,17 @@ function _unlockBodyScroll(){document.body.classList.remove('modal-open');}
 function pcTab(p){
   if(p==='pose'){if(window._PM){pcSync();return;}else{if(document.querySelector('#modal-root .overlay'))pcTab('home');_pmStart(null);}pcSync();return;}
   if(window._PM)_pmEnd(); // un autre onglet ferme le mode pose
+  window._navReset=p!=='home'; // page d'onglet : bas de la pile de navigation
   if(p==='home'){if(document.querySelector('#modal-root .overlay')){window._modalBack=null;closeModal();if(document.querySelector('#modal-root .overlay')){document.getElementById('modal-root').innerHTML='';_unlockBodyScroll();}}}
   else if(p==='suivi')openMergedRenduCgModal(6,2);
   else if(p==='rendus')openMergedRenduCgModal(6,0);
   else if(p==='conges')openMergedRenduCgModal(6,1);
+  else if(p==='paie'){window._svM=null;window._svPay=null;openBulletinsCal(curY);}
   else if(p==='set')openSettingsModal(window._stLast||0);
   pcSync();var b=document.getElementById('pc-body');if(b)b.scrollTop=0;}
 // onglet allumé : celui de la page affichée (aucun pour une autre page : fiche du jour, Modifier, Échanges…)
 function pcSync(){var ov=document.querySelector('#modal-root .overlay'),p='home';
-  if(ov)p=ov.querySelector('#rcc-wrap')?({2:'suivi',0:'rendus',1:'conges'}[window._rcgShown]||'suivi'):ov.querySelector('#stc-0')?'set':'';
+  if(ov)p=ov.querySelector('#rcc-wrap')?({2:'suivi',0:'rendus',1:'conges'}[window._rcgShown]||'suivi'):ov.querySelector('#stc-0')?'set':ov.querySelector('#sv-sal')?'paie':'';
   if(window._PM)p='pose';document.body.classList.toggle('pc-set',!!(ov&&ov.querySelector('#stc-0')));
   document.querySelectorAll('#pc-tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.p===p);});}
 // Réglages : menu déroulant sous le bouton de l'en-tête (un second appui, Échap ou un clic à côté le ferme)

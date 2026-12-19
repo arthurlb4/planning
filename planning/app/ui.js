@@ -1099,16 +1099,8 @@ function rhIgnC(k,v,on){pushUndo(/^(acq|wkm)/.test(k)?(on?'Différence reprise d
 function rhIgnMany(L,on){pushUndo(on?'Différences reprises du tableau':'Reprises du tableau annulées');var pr=S.profile;if(!pr.ignRhC)pr.ignRhC={};L.forEach(function(x){if(on)pr.ignRhC[x[0]]=x[1];else delete pr.ignRhC[x[0]];});delete pr.ignRh;try{recalcAllMatelas();}catch(e){}saveState();rhOpenFrom(window._rvFrom||'recap');render();}
 
 
-function openBulletinModal(ym,from){
-  if(!document.body.classList.contains('modal-open'))_lockBodyScroll();
-  var y=Math.floor(ym/12),cy=TODAY_YM!=null?Math.floor(TODAY_YM/12):y,arr='font-size:18px;padding:0 10px;color:var(--text2);cursor:pointer;user-select:none';
-  document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet pp-sheet"><div class="sh"></div>'
-    +'<div class="nav-back" style="'+_navBackCss+'" onclick="openBulletinsCal('+y+')">‹ Paie '+y+'</div>'
-    +'<div class="st" style="display:flex;align-items:center;justify-content:space-between"><span style="'+arr+'" onclick="_swipeGo(-1,function(){openBulletinModal('+(ym-1)+')})">‹</span><span>Paie '+_deMois(ym)+(y!==cy?' '+y:'')+'</span><span style="'+arr+'" onclick="_swipeGo(1,function(){openBulletinModal('+(ym+1)+')})">›</span></div>'
-    +_payPageHtml(ym)
-    +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
-  _swipeNav(function(nd){openBulletinModal(ym+nd);},function(){openBulletinsCal(Math.floor(ym/12));});
-}
+// Paie d'un mois : la page Paie de l'année, ce mois choisi et son détail ouvert (plus de page à part)
+function openBulletinModal(ym){_openPayMonth(ym);}
 
 
 
@@ -1302,12 +1294,12 @@ function openBulletinsCal(y){
   var arr='font-size:18px;padding:0 10px;color:var(--text2);cursor:pointer;user-select:none';
   if(!document.body.classList.contains('modal-open'))_lockBodyScroll();
   document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet tabmod"><div class="sh"></div>'
-    +'<div class="nav-back" style="'+_navBackCss+'" onclick="openMergedRenduCgModal(6,2)">‹ '+('Contrôle')+'</div>'
+    +_navPage('paie',function(){return 'Paie '+(window._svYear||NOW.getFullYear());},function(){openBulletinsCal(window._svYear);})
     +'<div class="st" style="display:flex;align-items:center;justify-content:space-between"><span style="'+arr+'" onclick="_svYearGo('+(y-1)+')">‹</span><span>Paie '+y+'</span><span style="'+arr+'" onclick="_svYearGo('+(y+1)+')">›</span></div><div id="sv-sal" style="padding:0 12px">'+_svSalHtml(y)+'</div>'
     +'<div style="display:flex;gap:8px;margin:14px 0 14px"><button onclick="window._bulFrom=\'recap\';importBulletins()" style="white-space:nowrap;font-size:11px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--btn);cursor:pointer;font-family:var(--font);color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>Importer des bulletins</button>'
       +'</div>'
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
-  _swipeNav(function(nd){window._svYear=y+nd;openBulletinsCal(y+nd);},function(){openMergedRenduCgModal(6,2);}); // glisser : année voisine ; depuis le bord gauche : retour à Suivi
+  _swipeNav(function(nd){window._svYear=y+nd;openBulletinsCal(y+nd);},_navBackFn()); // glisser : année voisine ; depuis le bord gauche : page précédente
 }
 
 // Paie de l'année : un mois touché ne montre que ses écarts (le même une seconde fois : toute l'année)
@@ -1958,9 +1950,9 @@ function _tbGo(t){if(t==='pose'){if(!window._PM)_pmStart(null);return;} // déj�
   if(t==='cal'){if(document.querySelector('#modal-root .overlay')){window._modalBack=null;window._tbRoot=null;closeModal();if(document.querySelector('#modal-root .overlay')){document.getElementById('modal-root').innerHTML='';_unlockBodyScroll();}}
     // déjà sur l'accueil : vers aujourd'hui ; déjà sur le mois en cours : actualiser (comme tirer vers le bas)
     else if(!annualOpen&&curM===NOW.getMonth()&&curY===NOW.getFullYear()&&window.scrollY<=0&&window._ptrRefresh)window._ptrRefresh();else goToday();}
-  else if(t==='suivi'){window._rgYM=null;openSuiviRoot();}
-  else if(t==='swap')openSwaps();
-  else if(t==='set')openSettingsModal();
+  else if(t==='suivi'){window._rgYM=null;window._navReset=1;openSuiviRoot();}
+  else if(t==='swap'){window._navReset=1;openSwaps();}
+  else if(t==='set'){window._navReset=1;openSettingsModal();}
   _tbSync();}
 
 // Sous-pages (téléphone) : glisser depuis le bord gauche pour revenir, comme sur iPhone ; la page suit le doigt
@@ -2343,6 +2335,7 @@ function _pmStart(k,type,stay){if(document.querySelector('#modal-root .overlay')
 // sortie animée : la barre redescend, le bandeau remonte, le liseré s'efface, puis la barre d'onglets revient
 function _pmEnd(){window._PM=null;_pmPaint(true);if(window.pcSync)setTimeout(pcSync,0);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
   if(!B.classList.contains('pm-on')){els.forEach(function(e){e.remove();});return;}
+  if(B.classList.contains('pc')){els.forEach(function(e){e.remove();});B.classList.remove('pm-on','pm-leave','pm-back');return;} // PC : le panneau revient tout de suite
   B.classList.add('pm-leave');els.forEach(function(e){e.classList.add('out');});
   setTimeout(function(){els.forEach(function(e){e.remove();});},230);
   setTimeout(function(){if(window._PM)return;B.classList.remove('pm-on','pm-leave');B.classList.add('pm-back');setTimeout(function(){B.classList.remove('pm-back');},400);},500);}
@@ -2613,7 +2606,7 @@ function _rhView(mode){var rh=_rhStored();if(!rh){_infoToast('Aucun tableau gard
       +'<td style="'+td+(al?';color:var(--orange)':'')+'">'+(v?fd(v):'')+(l.rep?' <span style="color:var(--text3)">(+'+l.rep*3+' m)</span>':'')+'</td></tr>'
       +(l.com?'<tr'+(al?' style="background:rgba(200,128,72,.14)"':'')+'><td colspan="6" style="padding:0 6px 6px;font-size:11px;color:var(--text3);text-align:left;white-space:normal">'+_h(l.com)+'</td></tr>':'');}).join('');
   document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet tabmod"><div class="sh"></div>'
-    +'<div class="nav-back" style="'+_navBackCss+'" onclick="rhOpenFromRecap()">‹ Tableau Gestion</div>'
+    +_navPage('gestion-t','Tableau',function(){_rhView(mode);})
     +'<div class="st" style="text-align:center">Tableau du '+ed.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+'</div>'
     +(o.name?'<div style="text-align:center;font-size:11px;color:var(--text3);margin:-6px 0 12px">'+_h(o.name)+'</div>':'')
     +'<div style="display:flex;justify-content:center;margin:-2px 0 12px"><button class="adj-pill" style="width:auto;padding:0 14px;height:30px;font-size:13px" onclick="_rhOpenOriginal()"><i class="ti ti-file-spreadsheet" style="margin-right:5px"></i>Fichier original'+(S.profile.rhFile&&S.profile.rhFile.name===o.name?'':' (si gardé)')+'</button></div>'
@@ -2625,9 +2618,17 @@ function _rhView(mode){var rh=_rhStored();if(!rh){_infoToast('Aucun tableau gard
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
   if(mode==='sheet')_rhRenderOriginal();
 }
-function _rdOpenMonth(ym,home){_haptic();window._mmFrom=home?'home':'rendus';openMergedMoisModal(ym,0);} // depuis l'accueil : retour vers Soldes
-function _mmGoBack(){var f=window._mmFrom;window._mmFrom=null;if(f==='home'){if(typeof pcTab==='function')pcTab('home');else closeModal();return;}openMergedRenduCgModal(6,0);}
-function _rvGoBack(){const t=window._rvFrom==='rendus'?0:2;window._rvFrom=null;openMergedRenduCgModal(6,t);}
+// Ligne d'un mois d'acquisition (Rendus, accueil) : son détail (rendus acquis par sorte et par semaine) se déplie dessous
+function _mmRendHtml(ym){window._mmRet=1;var h='';try{openMergedMoisModal(ym,0);h=typeof window._mmRet==='string'?window._mmRet:'';}finally{window._mmRet=0;}return h;}
+function _rdOpenMonth(ym,row){_haptic();var R=row&&row.closest?row.closest('.eph-urow'):null,nx=R&&R.nextElementSibling,open=nx&&nx.classList.contains('eph-det');
+  window._rdOpen=open?null:ym;
+  // un seul mois déplié à la fois
+  document.querySelectorAll('.eph-det').forEach(function(d){_rdFold(d,0);});
+  if(!R||open)return;var d=document.createElement('div');d.className='eph-det';d.innerHTML=_mmRendHtml(ym);R.after(d);_rdFold(d,1);}
+function _rdFold(d,on){var rm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;if(rm){if(!on)d.remove();return;}
+  var h=d.getBoundingClientRect().height;d.style.overflow='hidden';d.style.height=(on?0:h)+'px';d.style.opacity=on?'0':'1';void d.offsetHeight;
+  d.style.transition='height .26s ease,opacity .26s ease';d.style.height=(on?h:0)+'px';d.style.opacity=on?'1':'0';
+  setTimeout(function(){if(on){d.style.height='';d.style.overflow='';d.style.transition='';}else d.remove();},290);}
 
 function rhCompareOpen(mode){
   let inp=document.getElementById('rh-file');
@@ -3096,7 +3097,7 @@ function rhCompareShow(rh,silent){
     if(JSON.stringify(_g)!==JSON.stringify(S.profile.rhGrace||{})){if(Object.keys(_g).length)S.profile.rhGrace=_g;else delete S.profile.rhGrace;try{saveState();}catch(e){}}}}catch(e){}
   let R=_verifSim(rh);if(_rhAutoUnaccept(rh,R).length)R=_verifSim(rh);
   const fd=k=>new Date(k+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}).replace(/^1 /,'1er ');
-  const head='<div class="sh"></div>'+(window._rvFrom?'<div class="nav-back" style="'+_navBackCss+'" onclick="_rvGoBack()">‹ '+(window._rvFrom==='rendus'?'Rendus':'Contrôle')+'</div>':'')
+  const head='<div class="sh"></div>'+_navPage('gestion','Tableau Gestion',function(){var r=_rhStored();if(r)rhCompareShow(r);else _navBack();})
     +'<div class="st" style="display:flex;justify-content:center;text-align:center;margin-bottom:2px">Tableau Gestion</div>';
   const btn='<button class="rv-b2" onclick="rhCompareOpen()">Importer un tableau plus récent</button>';
   if(!R){if(S.profile)delete S.profile.rhCmp;if(silent)return;
@@ -3286,7 +3287,7 @@ function rhCompareShow(rh,silent){
       L.classList.add(_pm==null?'a-in':selM==null?'a-out':selM>_pm?'a-r':'a-l');
       const nH=L.getBoundingClientRect().height;if(_oH&&Math.abs(nH-_oH)>1){L.style.height=_oH+'px';L.style.overflow='hidden';void L.offsetHeight;L.style.transition='height .26s ease';L.style.height=nH+'px';
         setTimeout(()=>{L.style.height='';L.style.overflow='';L.style.transition='';},300);}}}
-  if(window._rvFrom&&!_inpl)_swipeNav(null,function(){_rvGoBack();});
+  if(!_inpl&&_navBackFn())_swipeNav(null,_navBackFn());
 }
 // Tableau Gestion : un mois de la frise (le même une seconde fois : retour à tous), vue simple ou tous les écarts
 function _tgPick(ym){_haptic();window._tgM=ym===window._tgM?null:ym;window._tgAll=false;if(window._rhLast)rhCompareShow(window._rhLast);}
@@ -3946,7 +3947,7 @@ function _ephRowsHtml(yms,limit,sv){
         +'';
     }
     // Toucher la ligne : ouvre Variables du mois sur l'onglet Rendus (d'où viennent les heures), avec retour ici
-    rendRows+='<div class="eph-urow clk'+(isExp?' expired':'')+(isFut?' fut':'')+'" onclick="_rdOpenMonth('+ym+(limit?'':',1')+')">'
+    rendRows+='<div class="eph-urow clk'+(isExp?' expired':'')+(isFut?' fut':'')+'" onclick="_rdOpenMonth('+ym+',this)">'
       +'<div class="eph-u-mc">'+ML2[m]+' '+String(y).slice(2)+'</div>'
       +'<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;margin-right:14px">'
       +'<div class="eph-u-flow" style="display:flex;align-items:center;justify-content:space-between"><div>'+((S.monet||{})[ym]?'<span style="color:#e0b050;font-size:11px;margin-right:4px">€ '+fmtMin(S.monet[ym].min)+'</span>':'')+'<span style="color:var(--blue);font-size:11px">'+fmtMin(orig)+'</span><span style="color:var(--text3);font-size:11px;margin:0 2px">→</span><span style="font-weight:500;color:'+availColor+'">'+fmtMin(avail)+'</span>'+'</div></div>'
@@ -3955,7 +3956,7 @@ function _ephRowsHtml(yms,limit,sv){
       +'<div class="eph-bw"><div class="eph-b2" style="width:'+origPct+'%;background:rgba(255,250,243,.16)"></div><div class="eph-b" style="width:'+(isExp&&lostMinM>0?Math.round(lostMinM/maxV*100):barPct)+'%;background:'+_urgC+'"></div></div>'
       +'</div>'
       +'<div class="eph-u-exp">'+expLblM+'</div>'
-      +'</div>';
+      +'</div>'+(window._rdOpen===ym?'<div class="eph-det">'+_mmRendHtml(ym)+'</div>':'');
   });
   return rendRows;}
 function openMergedRenduCgModal(limit,tab){
@@ -4250,9 +4251,11 @@ function openMergedRenduCgModal(limit,tab){
     +_expireCol
     +'</div>';
   const tabBtnS='flex:1;padding:8px 4px;font-size:13px;border:none;cursor:pointer;border-radius:8px;text-align:center;';
+  // titre suivant l'onglet affiché au moment où une autre page s'ouvre par-dessus
+  const _rcgNb=_navPage('rcg',function(){return ['Rendus','Congés','Contrôle'][window._rcgShown||0];},function(){openMergedRenduCgModal(6,window._rcgShown||0);});
   document.getElementById('modal-root').innerHTML=
     '<div class="overlay"'+(_modalWasOpen?' style="animation:none"':'')+' onclick="if(event.target===this)closeModal()"><div class="sheet smod'+(_isPhone()?' tabmod sv-one" data-title="'+(tab===1?'Congés '+nowY:_SV_T[tab||0])+'"':'"')+(_modalWasOpen?' style="animation:none"':'')+'>'
-    +'<div class="sh"></div>'
+    +'<div class="sh"></div>'+_rcgNb
     +'<div class="stabs-row">'
     +'<div class="stabs-sp"></div>'
     +'<div class="stabs-bar">'
@@ -4302,6 +4305,7 @@ function openMergedRenduCgModal(limit,tab){
 
 function openSuiviRoot(){
   if(!_isPhone())return openMergedRenduCgModal(6,window._rcgShown??2);
+  _navPage('suivi','Suivi',openSuiviRoot);
   // retour depuis une sous-page (ou page redessinée) : la courbe ne se redessine pas
   var _noAnim=!!(window._tbPop||document.body.classList.contains('tb-sub')||document.getElementById('sv-root'));
   if(!document.body.classList.contains('modal-open'))_lockBodyScroll();
@@ -4309,7 +4313,7 @@ function openSuiviRoot(){
   var y=NOW.getFullYear(),MF=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   var cell=function(l,v,c){return '<span class="svr-k"><small>'+l+'</small><b style="color:'+c+'">'+v+'</b></span>';};
   var ok='var(--green)',am='var(--amber)',mu='var(--text3)';
-  var block=function(i,ic,icc,t,cells,lines,extra){return '<div class="svr-b" role="button" onclick="openMergedRenduCgModal(6,'+i+')"><span class="svr-h"><span class="svr-i" style="color:'+icc+'"><i class="ti '+ic+'"></i></span><b>'+t+'</b><i class="ti ti-chevron-right svr-ch"></i></span>'
+  var block=function(i,ic,icc,t,cells,lines,extra){return '<div class="svr-b" role="button" onclick="'+(typeof i==='string'?i:'openMergedRenduCgModal(6,'+i+')')+'"><span class="svr-h"><span class="svr-i" style="color:'+icc+'"><i class="ti '+ic+'"></i></span><b>'+t+'</b><i class="ti ti-chevron-right svr-ch"></i></span>'
     +'<span class="svr-ks">'+cells.join('')+'</span>'+(extra||'')+(lines||[]).filter(Boolean).map(function(l){return '<span class="svr-l">'+l+'</span>';}).join('')+'</div>';};
   // Contrôle : bulletins, tableau Gestion, règles de travail
   var nb=0,bb=0;Object.keys(S.bulletins||{}).forEach(function(k){nb++;var c;try{c=_bulCompare(S.bulletins[k]);}catch(e){return;}if(c.status==='ecart'&&!_bulIgn(+k,c))bb+=(c.badList&&c.badList.length)||1;});
@@ -4340,7 +4344,13 @@ function openSuiviRoot(){
     cell('Restants',cr+' j',cr>0?ok:mu),
     cell('Posés',cu+' j',cu>0?'var(--text)':mu),
     cell('CET',ce?ce+' j':'—',ce?am:mu)]);
-  document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet" data-title="Suivi"><div id="sv-root">'+ctrl+rend+cg+'</div></div></div>';
+  // Paie : brut du mois (bulletin, sinon estimé), écart avec les bulletins, bulletins importés
+  var pay='';try{var pm=TODAY_YM,pb=(S.bulletins||{})[pm],pe=calcPayeMois(Math.floor(pm/12),pm%12),E=_bulEcart(),eb=E&&E.nBad?E.bal:0;
+    pay=block('_openPayMonth('+pm+')','ti-receipt-2','var(--gold-pay)','Paie '+y,[
+      cell('Brut '+['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][pm%12],pb&&pb.brut?fmtEuro(pb.brut).replace(/\s*€/,''):pe&&pe.configured?fmtEuro(pe.total).replace(/\s*€/,''):'—',pe&&pe.configured?'var(--gold-pay)':mu),
+      cell('Écart',!nb?'—':Math.abs(eb)>0.05?(eb>0?'+':'−')+fmtEuro(Math.abs(eb)).replace(/\s*€/,''):'✓',!nb?mu:Math.abs(eb)>0.05?(eb<0?'var(--red)':ok):ok),
+      cell('Bulletins',nb?String(nb):'—',nb?'var(--text)':mu)]);}catch(e){}
+  document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet" data-title="Suivi"><div id="sv-root">'+ctrl+pay+rend+cg+'</div></div></div>';
   var cv=!_noAnim&&document.querySelector('#sv-root .svr-cv');if(cv)requestAnimationFrame(function(){try{_cvAnim(cv);}catch(e){}});}
 function _rgStep(d){_haptic();var c=window._rgYM!=null?window._rgYM:(typeof curY!=='undefined'?curY*12+curM:TODAY_YM);window._rgYM=d?c+d:TODAY_YM;
   var sh=document.querySelector('#modal-root .sheet'),y=sh?sh.scrollTop:0;openMergedRenduCgModal(6,0);sh=document.querySelector('#modal-root .sheet');if(sh)sh.scrollTop=y;}
@@ -4481,8 +4491,9 @@ function openDetailMois(mym){
 }
 
 function openMergedMoisModal(mym,tab){
-  document.querySelectorAll('[onclick*="openMergedMoisModal"]').forEach(el=>el.classList.add('active'));
-  _lockBodyScroll();
+  // window._mmRet : seulement le détail des rendus acquis (dépliant sous une ligne de Rendus), sans ouvrir la page
+  if(!window._mmRet){document.querySelectorAll('[onclick*="openMergedMoisModal"]').forEach(el=>el.classList.add('active'));
+  _lockBodyScroll();}
   const VAC=getVAC();
   const y=Math.floor(mym/12),m=mym%12;
   const MLf=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
@@ -4659,10 +4670,12 @@ function openMergedMoisModal(mym,tab){
     +(crRows?_mmBox(crRows):'')
     +_moCfgBtn;
 
+  if(window._mmRet){window._mmRet=crSection;return;}
+  const _mmNb=_navPage('mois','Variables '+(/^[aeiouéâ]/.test(MLf[m].toLowerCase())?'d’':'de ')+MLf[m].toLowerCase(),function(){openMergedMoisModal(mym,window._mtShown||0);});
   document.getElementById('modal-root').innerHTML=
     '<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet tabmod" data-title="Variables '+(/^[aeiouéâ]/.test(MLf[m].toLowerCase())?'d’':'de ')+MLf[m].toLowerCase()+'">'
     +'<div class="sh"></div>'
-    +(window._mmFrom?'<div style="display:flex;justify-content:space-between;align-items:baseline"><div class="nav-back" style="'+_navBackCss+'" onclick="_mmGoBack()">‹ '+(window._mmFrom==='home'?'Soldes':'Rendus')+'</div><span style="font-size:13px;font-weight:600;color:var(--text2)">'+MLf[m]+' '+y+'</span></div>':'')
+    +(_mmNb?'<div style="display:flex;justify-content:space-between;align-items:baseline">'+_mmNb+'<span style="font-size:13px;font-weight:600;color:var(--text2)">'+MLf[m]+' '+y+'</span></div>':'')
     +'<div class="stabs-row">'
     +'<div class="stabs-sp"></div>'
     +'<div id="mtp-bar" class="stabs-bar stabs-bar5" style="display:flex;background:var(--bg3);border-radius:10px;padding:3px;gap:2px;position:relative;z-index:0">'
@@ -4717,7 +4730,7 @@ function _icoPop(el){if(!el||!el.id||_icoSeen[el.id])return;_icoSeen[el.id]=1;
   var n=0;el.querySelectorAll('i.ti:not([class*="chevron"])').forEach(function(i){if(n>=14||!i.offsetParent)return;
     i.style.animationDelay=(60+n++*35)+'ms';i.classList.add('ico-pop');i.addEventListener('animationend',function(){i.classList.remove('ico-pop');i.style.animationDelay='';},{once:true});});}
 function moisTab(idx){
-  if(idx>3)idx=0;var _mt=document.getElementById('mtc-'+idx);if(_mt&&_mt.style.visibility==='hidden')_haptic();
+  if(idx>3)idx=0;window._mtShown=idx;var _mt=document.getElementById('mtc-'+idx);if(_mt&&_mt.style.visibility==='hidden')_haptic();
   if(idx>3)idx=0; // ancien onglet Paie : remplacé par la page Paie du Suivi
   var _tx=['translateX(0)','translateX(calc(100% + 2px))','translateX(calc(200% + 4px))','translateX(calc(300% + 6px))'];
   for(let i=0;i<4;i++){
@@ -4788,6 +4801,18 @@ function rcgTab(idx){
 })();
 function _lockBodyScroll(){var sy=window.scrollY;document.body.style.top='-'+sy+'px';document.body.classList.add('modal-open');}
 function _unlockBodyScroll(){var top=parseInt(document.body.style.top||'0');document.body.classList.remove('modal-open');document.body.style.top='';window.scrollTo(0,-top);}
+// ── Navigation : une seule pile de pages. Chaque page s'y inscrit en s'ouvrant (clé, titre, comment la rouvrir) ;
+// rouverte (autre mois, redessin) elle reprend sa place, sinon elle s'empile. Le retour « ‹ page précédente » en vient toujours.
+// Ouverte depuis l'accueil : l'Accueil en bas de la pile ; depuis un onglet (_navReset) : la page de l'onglet en bas.
+var _NAV=[];
+function _navPage(k,t,f){var ov=document.querySelector('#modal-root .overlay');
+  if(window._navReset)_NAV=[];else if(!ov)_NAV=[{k:'home',t:'Accueil',f:_navHome}];window._navReset=0;
+  for(var j=0;j<_NAV.length;j++)if(_NAV[j].k===k){_NAV.length=j;break;}
+  _NAV.push({k:k,t:t,f:f});var p=_NAV[_NAV.length-2];
+  return p?'<div class="nav-back" style="'+_navBackCss+'" onclick="_navBack()">‹ '+(typeof p.t==='function'?p.t():p.t)+'</div>':'';}
+function _navBackFn(){return _NAV.length>1?_navBack:null;}
+function _navBack(){_haptic();_NAV.pop();var p=_NAV[_NAV.length-1];if(p)p.f();else closeModal();}
+function _navHome(){_NAV=[];if(typeof pcTab==='function')pcTab('home');else{window._modalBack=null;window._tbRoot=null;closeModal();}}
 function closeModal(){
   window._poolTmp=null; // équipe essayée dans « Changer de ligne » sans valider
   // fenêtre ouverte par-dessus une autre (message au gestionnaire…) : la fermer ramène à la page d'avant
@@ -4798,7 +4823,7 @@ function closeModal(){
     window._svYear=null;window._rvFrom=null;window._mmFrom=null;window._tgM=null;window._tgAll=false;pendingKey=null;if(document.body.classList.contains('tb-sub'))window._tbPop=1;
     if(_rt==='suivi')openSuiviRoot();else if(_rt==='set')openSettingsModal(window._stLast||0);else openSwaps();
     return;}
-  window._tbRoot=null;window._rgYM=null;
+  window._tbRoot=null;window._rgYM=null;_NAV=[];window._rdOpen=null;
   window._svYear=null; // le salaire du Suivi revient à l'année en cours
   // Tableau Gestion ouvert depuis le modal rendus : on y revient à la fermeture
   window._rvFrom=null;window._mmFrom=null;window._tgM=null;window._tgAll=false;window._cvDay=null;

@@ -118,7 +118,7 @@ function mockApi(route) {
         openDay([...document.querySelectorAll('#cal .dci[data-key]')][10].dataset.key); await w(80); out.day = st(); closeModal(); await w(80);
         return out; });
       ok('Navigation : page Suivi (onglet allumé, titre)', /^pg\/\/\/suivi\/.*\/Suivi\//.test(r.suivi), r.suivi);
-      ok('Navigation : page Suivi = trois cases, Contrôle en sous-page (retour « Suivi »)', r.cards === 3 && /^pg\/sub\/\/suivi\/tbpush\/Contrôle\/Suivi$/.test(r.ctrl), r.cards + ' ' + r.ctrl);
+      ok('Navigation : page Suivi = quatre cases (Contrôle, Paie, Rendus, Congés), Contrôle en sous-page (retour « Suivi »)', r.cards === 4 && /^pg\/sub\/\/suivi\/tbpush\/Contrôle\/Suivi$/.test(r.ctrl), r.cards + ' ' + r.ctrl);
       ok('Navigation : sous-page Paie depuis Contrôle (arrive par la droite, retour « Contrôle »)', /^pg\/sub\/\/suivi\/tbpush\/Paie/.test(r.bul) && /\/Contrôle$/.test(r.bul), r.bul);
       ok('Navigation : retour de Paie à Contrôle (revient de la gauche)', /^pg\/sub\/\/suivi\/tbpop\/Contrôle\//.test(r.back1), r.back1);
       ok('Navigation : retour à la page Suivi (revient de la gauche)', /^pg\/\/\/suivi\/tbpop\/Suivi\//.test(r.back), r.back);
