@@ -5440,7 +5440,7 @@ function openSettingsModal(tab){
     var on=_todayEff[x[0]];
     return '<div style="display:flex;flex-direction:column;align-items:center;gap:3px">'
       +'<span style="font-size:10px;color:var(--text3)">'+x[1]+'</span>'
-      +'<span style="font-size:18px;color:'+(on?'var(--blue)':'var(--text3)')+'">'+(on?'●':'○')+'</span>'
+      +'<span style="width:12px;height:12px;margin:3px 0;box-sizing:border-box;border-radius:50%;'+(on?'background:var(--blue)':'border:1.5px solid var(--text3)')+'"></span>'
       +'</div>';
   }).join('');
   var tab2=''
