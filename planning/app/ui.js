@@ -675,7 +675,7 @@ function updateCounters(){
   });
   // Bars in recap tile (PC only)
   // Lignes « récupérations par mois d'acquisition » de la colonne de droite
-  const _bRows=[];
+  const _bRows=[];let _ephYms=[],_ephMax=1;
   {
     const _bGenPast=Object.keys(gen).map(Number).filter(ym=>ym<=TODAY_YM).sort();
     const _bFut=Object.keys(gen).map(Number).filter(ym=>ym>TODAY_YM).sort();
@@ -687,6 +687,7 @@ function updateCounters(){
     const _bExpired=_bYmsAll.filter(ym=>getExpYm(ym)<TODAY_YM);
     const _bYms=[..._bActive,..._bExpired].slice(0,5);
     const _bMaxV=Math.max(..._bYms.map(function(ym){const o=gen[ym]?Object.values(gen[ym]).reduce(function(s,v){return s+v;},0):0;return Math.max(o,ym>TODAY_YM?(prevEph[ym]||0):(realAvail[ym]||0));}),1);
+    _ephYms=_bYms;_ephMax=_bMaxV;
     _bYms.forEach(function(ym){
       const isFut=ym>TODAY_YM,avail=isFut?(prevEph[ym]||0):(realAvail[ym]||0);
       const orig=gen[ym]?Object.values(gen[ym]).reduce(function(s,v){return s+v;},0):0;
@@ -712,7 +713,7 @@ function updateCounters(){
     }
     _fitSideMonth();
   }
-  _renderSideV2({mym,matelas,cRest,dispAtView,viewPast:_viewPast,expViewAmt:_expViewAmt,repViewAmt:_repViewAmt,rows:_bRows,gt,hsTotal,useHSRendu,nuitTotal,paye_tc,primeParts});
+  _renderSideV2({mym,matelas,cRest,dispAtView,viewPast:_viewPast,expViewAmt:_expViewAmt,repViewAmt:_repViewAmt,rows:_bRows,ephYms:_ephYms,ephSv:{gen,realAvail,prevEph,preExpiry,maxV:_ephMax},gt,hsTotal,useHSRendu,nuitTotal,paye_tc,primeParts});
   updateRecap();
 }
 
@@ -780,16 +781,8 @@ function _renderSideV2(d){window._svD=d; // repris par la page Suivi (téléphon
   else monthLine='rien n’expire';
   // Mobile : la page ne défile pas, la liste est retirée (comme dans l'ancienne colonne)
   // Barre bleue = heures acquises, barre verte = heures restantes (même échelle pour tous les mois)
-  var _rMax=Math.max(1,...d.rows.map(function(r){return Math.max(r.orig,r.avail);}));
-  var rows=(_isPhone()?[]:d.rows).map(function(r){
-    var exp=r.isExp?(r.lostMin>0?'<span style="color:var(--red)">−'+fmtMin(r.lostMin)+'</span>':'expirées')
-      :'→ '+(r.ext>0?'<span style="color:var(--green)">'+MCs[r.expM]+' '+String(r.expY).slice(2)+'</span>':MCs[r.expM]+' '+String(r.expY).slice(2));
-    var oP=Math.round(r.orig/_rMax*100),aP=Math.round(r.avail/_rMax*100);
-    return '<div class="sv2-row'+(r.isExp?' exp':'')+(r.isFut?' fut':'')+'"><span class="m">'+MCs[r.m]+' '+String(r.y).slice(2)+'</span>'
-      +'<span class="sv2-rb"><span class="sv2-rf"><span style="color:var(--blue)">'+fmtMin(r.orig)+'</span><span style="color:var(--text3)"> → </span><b>'+fmtMin(r.avail)+'</b></span>'
-      +'<span class="eph-bw"><span class="eph-b2" style="width:'+oP+'%;background:var(--blue);opacity:'+(r.isFut?'.2':'.4')+'"></span><span class="eph-b" style="width:'+aP+'%;background:var(--rend-text);opacity:'+(r.isExp?'.15':r.isFut?'.35':'1')+'"></span></span></span>'
-      +'<span class="e">'+exp+'</span></div>';
-  }).join('');
+  // PC : mêmes lignes que la page Rendus (pastille d'expiration → menu des reports) ; le téléphone n'a pas la liste
+  var rows=_isPhone()?'':_ephRowsHtml(d.ephYms,0,d.ephSv);
   var soldes='<div class="bloc clk" onclick="openMergedRenduCgModal()">'
     +'<div class="sv2-t"><span>Soldes</span></div>'
     +'<div class="sv2-cols">'
@@ -797,7 +790,7 @@ function _renderSideV2(d){window._svD=d; // repris par la page Suivi (téléphon
     +col('Dispo '+moisC,d.dispAtView>0?fmtMin(d.dispAtView):'—',d.dispAtView<120?'var(--amber)':'var(--rend-text)',monthLine)
     +col('Congés '+curY,d.cRest+' j','var(--green)','restants','openMergedRenduCgModal(6,1)')
     +'</div>'
-    +(rows?'<div class="sv2-sep"></div><div class="sv2-t" style="margin-bottom:4px"><span>Récupérations par mois d’acquisition</span></div>'+rows:'')
+    +(rows?'<div class="sv2-sep"></div><div class="sv2-t" style="margin-bottom:4px"><span>Heures par mois d’acquisition</span></div><div class="sv2-eph" onclick="event.stopPropagation()"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-bottom:4px"><span style="padding-left:46px">acquises → restantes</span><span style="padding-right:21px">expirent</span></div>'+rows+'</div>':'')
     +'</div>';
   // Activité du mois (heures + primes gagnées ce mois-ci, payées le mois suivant)
   var PN={Pan:'Panier',Mat:'Matin',Ant:'Antenne','Réal':'Réal',Crd:'Coord'};
@@ -2214,7 +2207,7 @@ function monetSet(ym,on){var m=monetInfo(ym);if(on&&!(m.open&&m.min>0))return;
   if(on){S.monet[ym]={min:m.min,req:TODAY_YM,at:dk(NOW)};logH('Rendus de '+MF_(ym)+' : '+fmtMin(m.min)+' monétisées','#e0b050',dk(NOW));}
   else{delete S.monet[ym];if(S.history)S.history=S.history.filter(function(h){return String(h.d||'').indexOf('Rendus de '+MF_(ym)+' :')!==0;});}
   saveState();render();}
-function _monetAct(ym,on,limit){_haptic();_closeDayMenu();monetSet(ym,on);openMergedRenduCgModal(limit,0);}
+function _monetAct(ym,on,limit){_haptic();_closeDayMenu();monetSet(ym,on);if(limit)openMergedRenduCgModal(limit,0);else render();}
 // Menu des reports d'un mois de rendus : sans report, +3, +6, +9 mois (dates d'expiration), le choix du tableau Gestion signalé
 function _openRepMenu(btn,ym,limit,rr){
   var ext=getEphExtensions(ym),auto=(S.autoExtend&&S.autoExtend[ym])||0,dl=function(e){return MCs[e%12]+' '+String(Math.floor(e/12)).slice(2);};
@@ -2265,7 +2258,7 @@ function _repMenuAct(ym,n,limit){
   _haptic();_closeDayMenu();
   if(n===getEphExtensions(ym))return;
   pushUndo('Report modifié');if(!S.ephExtend)S.ephExtend={};if(n>0)S.ephExtend[ym]=n;else delete S.ephExtend[ym];
-  saveState();render();openMergedRenduCgModal(limit,0);
+  saveState();render();if(limit)openMergedRenduCgModal(limit,0);
 }
 function _dayMenuAct(key,act){
   _haptic();
@@ -3889,42 +3882,14 @@ function openRestantsModal(){
     +'</div></div>';
 }
 
-function openMergedRenduCgModal(limit,tab){
-  limit=limit||6;
-  const _modalWasOpen=document.body.classList.contains('modal-open');
-  if(!_modalWasOpen){_lockBodyScroll();_foldOpen={};}
-  _rhCmpRefresh(); // tuiles Écart Rendus (Suivi, Rendus) à jour
-  window._rcgRedraw=!!document.getElementById('rcc-wrap'); // même fenêtre redessinée (+/−, réglage) : pas de nouvelle animation
-  // même fenêtre redessinée (Voir plus, +/−) : on garde la position de défilement
-  var _rcgTop=window._rcgRedraw?((document.querySelector('#modal-root .sheet')||{}).scrollTop||0):0;
-  // … sauf l'en-tête Congés, qui glisse de l'ancien état au nouveau (+/− CET, congés principaux)
-  var _cgPrev=null;(function(){var rg=window._rcgRedraw&&window._rcgShown===1&&document.querySelector('#rcc-1 .cg-ring');if(!rg)return;
-    var cu=_cgAnim.cur||{g:+rg.dataset.g,c:+rg.dataset.c,u:+rg.dataset.u};
-    _cgPrev={g:cu.g,c:cu.c,u:cu.u,n:[].map.call(document.querySelectorAll('#rcc-1 .cg-n'),function(n){return +n.textContent||0;})};
-  })();
-  // === Rendus éphémères ===
-  const{gen,realAvail,prevEph,preExpiry,matelas:matelasVal}=calcSoldes();
-  const ML2=MCs;
-  const genPast=Object.keys(gen).map(Number).filter(ym=>ym<=TODAY_YM).sort().slice(-24);
-  const allPrev2=Object.keys(prevEph).map(Number).filter(ym=>prevEph[ym]>0).sort();
-  const extM=Object.keys(S.ephExtend||{}).map(Number).filter(ym=>ym<=TODAY_YM&&getExpYm(ym)>=TODAY_YM);
-  const actM=Object.keys(realAvail).map(Number).filter(ym=>ym<=TODAY_YM&&realAvail[ym]>0); // mois avec des heures encore à poser : toujours affichés
-  const futureGen=Object.keys(gen).map(Number).filter(ym=>ym>TODAY_YM).sort();
-  const allYms=[...new Set([...genPast,...allPrev2,...extM,...actM,...futureGen])].sort();
-  const hasMore=allYms.length>limit;
-  // Months with recoverable balance always shown; fill remaining slots by proximity
-  const alwaysShow=new Set([...extM,...actM,...Object.keys(preExpiry).map(Number).filter(ym=>preExpiry[ym]>0)]);
-  const proxRest=allYms.filter(ym=>!alwaysShow.has(ym)).sort(function(a,b){return Math.abs(a-TODAY_YM)-Math.abs(b-TODAY_YM);}).slice(0,Math.max(0,limit-alwaysShow.size));
-  const yms=[...new Set([...alwaysShow,...proxRest])].sort(function(a,b){return a-b;});
-  // En plus : le mois qui précède le premier affiché (déjà expiré le plus souvent, pour voir ce qui a été perdu ou utilisé)
-  if(yms.length){const _pv=allYms.filter(function(ym){return ym<yms[0];}).pop();if(_pv!=null)yms.unshift(_pv);}
-  const maxV=Math.max(...yms.map(ym=>{const o=gen[ym]?Object.values(gen[ym]).reduce(function(s,v){return s+v;},0):0;return Math.max(o,ym>TODAY_YM?(prevEph[ym]||0):(realAvail[ym]||0));}),1);
+// Lignes « heures par mois d'acquisition » (page Rendus, et colonne Soldes sur PC) : barre, pastille d'expiration qui ouvre le menu des reports
+// limit : nombre de lignes de la page Rendus, rouverte après un report (0 : colonne Soldes, rien à rouvrir)
+function _ephRowsHtml(yms,limit,sv){
   // Reports d'après le dernier tableau Gestion : comparés mois par mois à ceux de l'app
   const _rhT=(function(){try{return _rhStored();}catch(e){return null;}})(),_rhRep={};
   const _rhEY=_rhT&&_rhT.edition?_rhT.edition.getFullYear()*12+_rhT.edition.getMonth():TODAY_YM;
   if(_rhT&&_rhT.lines){const _eY=_rhEY;_rhT.lines.forEach(function(l){if(l.ym<_eY)_rhRep[l.ym]=Math.max(_rhRep[l.ym]||0,l.rep||0);});}
-  let rendRows='';
-  const btnS='font-size:11px;padding:4px 8px;border:0.5px solid var(--border);border-radius:6px;background:var(--btn);cursor:pointer;min-width:36px;';
+  let rendRows='';const ML2=MCs,gen=sv.gen,realAvail=sv.realAvail,prevEph=sv.prevEph,preExpiry=sv.preExpiry,maxV=sv.maxV;
   yms.forEach(function(ym){
     const isFut=ym>TODAY_YM,avail=isFut?(prevEph[ym]||0):(realAvail[ym]||0);
     const y=Math.floor(ym/12),m=ym%12,expYm=getExpYm(ym),expY=Math.floor(expYm/12),expM=expYm%12;
@@ -3975,6 +3940,38 @@ function openMergedRenduCgModal(limit,tab){
       +'<div class="eph-u-exp">'+expLblM+'</div>'
       +'</div>';
   });
+  return rendRows;}
+function openMergedRenduCgModal(limit,tab){
+  limit=limit||6;
+  const _modalWasOpen=document.body.classList.contains('modal-open');
+  if(!_modalWasOpen){_lockBodyScroll();_foldOpen={};}
+  _rhCmpRefresh(); // tuiles Écart Rendus (Suivi, Rendus) à jour
+  window._rcgRedraw=!!document.getElementById('rcc-wrap'); // même fenêtre redessinée (+/−, réglage) : pas de nouvelle animation
+  // même fenêtre redessinée (Voir plus, +/−) : on garde la position de défilement
+  var _rcgTop=window._rcgRedraw?((document.querySelector('#modal-root .sheet')||{}).scrollTop||0):0;
+  // … sauf l'en-tête Congés, qui glisse de l'ancien état au nouveau (+/− CET, congés principaux)
+  var _cgPrev=null;(function(){var rg=window._rcgRedraw&&window._rcgShown===1&&document.querySelector('#rcc-1 .cg-ring');if(!rg)return;
+    var cu=_cgAnim.cur||{g:+rg.dataset.g,c:+rg.dataset.c,u:+rg.dataset.u};
+    _cgPrev={g:cu.g,c:cu.c,u:cu.u,n:[].map.call(document.querySelectorAll('#rcc-1 .cg-n'),function(n){return +n.textContent||0;})};
+  })();
+  // === Rendus éphémères ===
+  const{gen,realAvail,prevEph,preExpiry,matelas:matelasVal}=calcSoldes();
+  const ML2=MCs;
+  const genPast=Object.keys(gen).map(Number).filter(ym=>ym<=TODAY_YM).sort().slice(-24);
+  const allPrev2=Object.keys(prevEph).map(Number).filter(ym=>prevEph[ym]>0).sort();
+  const extM=Object.keys(S.ephExtend||{}).map(Number).filter(ym=>ym<=TODAY_YM&&getExpYm(ym)>=TODAY_YM);
+  const actM=Object.keys(realAvail).map(Number).filter(ym=>ym<=TODAY_YM&&realAvail[ym]>0); // mois avec des heures encore à poser : toujours affichés
+  const futureGen=Object.keys(gen).map(Number).filter(ym=>ym>TODAY_YM).sort();
+  const allYms=[...new Set([...genPast,...allPrev2,...extM,...actM,...futureGen])].sort();
+  const hasMore=allYms.length>limit;
+  // Months with recoverable balance always shown; fill remaining slots by proximity
+  const alwaysShow=new Set([...extM,...actM,...Object.keys(preExpiry).map(Number).filter(ym=>preExpiry[ym]>0)]);
+  const proxRest=allYms.filter(ym=>!alwaysShow.has(ym)).sort(function(a,b){return Math.abs(a-TODAY_YM)-Math.abs(b-TODAY_YM);}).slice(0,Math.max(0,limit-alwaysShow.size));
+  const yms=[...new Set([...alwaysShow,...proxRest])].sort(function(a,b){return a-b;});
+  // En plus : le mois qui précède le premier affiché (déjà expiré le plus souvent, pour voir ce qui a été perdu ou utilisé)
+  if(yms.length){const _pv=allYms.filter(function(ym){return ym<yms[0];}).pop();if(_pv!=null)yms.unshift(_pv);}
+  const maxV=Math.max(...yms.map(ym=>{const o=gen[ym]?Object.values(gen[ym]).reduce(function(s,v){return s+v;},0):0;return Math.max(o,ym>TODAY_YM?(prevEph[ym]||0):(realAvail[ym]||0));}),1);
+  let rendRows=_ephRowsHtml(yms,limit,{gen,realAvail,prevEph,preExpiry,maxV});
   const moreBtn=hasMore?'<button id="rcg-more" onclick="window._rcgMoreTop=this.getBoundingClientRect().top;openMergedRenduCgModal('+(limit+4)+')" style="display:block;margin:8px auto 0;padding:6px 16px;font-size:13px;color:var(--text2);background:var(--btn);border:none;cursor:pointer;font-family:var(--font)">＋ Voir plus</button>':'';
   // === Congés ===
   const nowY=curY;
