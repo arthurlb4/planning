@@ -1426,7 +1426,7 @@ function _payPageHtml(ym){
   h+=(b?'':'<div style="font-size:11px;color:var(--text3);line-height:1.5;margin:14px 0 0">Importer le PDF du bulletin pour que l’app compare chaque ligne. Le fichier est lu sur le téléphone et n’est envoyé nulle part ; seuls les montants sont gardés.</div>')
     +'<div style="display:flex;gap:8px;margin:12px 0 14px">'+(window._ppNoEc?'':'<button onclick="window._bulFrom=\'recap\';importBulletins()" style="'+btn+';color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>'+(b?'Importer / réimporter':'Importer le bulletin (PDF)')+'</button>')+(b?'<button onclick="deleteBulletin('+ym+')" style="'+btn+';color:var(--text3)">Retirer</button>':'')+'</div>';
   // Contenu en retrait de la largeur d'une case : la case d'en-tête prend toute la largeur, les colonnes restent alignées
-  return '<div style="font-size:11px;padding:0 12px">'+h+'</div>';
+  return '<div'+(window._ppNoEc?' class="pp-nc"':'')+' style="font-size:11px;padding:0 12px">'+h+'</div>';
 }
 function calcNuitMinShift(v){
   if(!v||!v.deb||!v.fin)return 0;
@@ -1588,7 +1588,7 @@ function _svSalHtml(y){
     // + le total brut estimé de l'année, en bas de cette case
     var top=cut<0?ph:ph.slice(0,cut);if(cut>=0&&rows&&/<\/div>$/.test(top))top=top.slice(0,-6)+'<div class="pp-r" style="margin-top:4px;padding-top:7px;border-top:0.5px solid var(--border2)"><span class="pp-l">Total brut estimé '+y+'</span><b style="color:var(--gold-pay)">'+fe(tot)+'</b></div></div>';
     pay=cut<0?ph:top+(pOn?'<div id="sv-pay">'+ph.slice(cut)+'</div>':'');}
-  var ecC=rows?'<div class="hd-card out" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span><span></span>'+pill+'</div>'+fr
+  var ecC=rows?'<div class="hd-card" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span><span></span>'+pill+'</div>'+fr
     +'<div class="tg-list"><div style="border-top:0.5px solid var(--border2);padding-top:3px">'+lst+'</div>'
     +(igL?'<div class="tg-bar"><span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+nIgT+' <i class="ti ti-chevron-down rv-ch'+(selM!=null?' r':'')+'"></i></span></div>'
       +'<div class="rv-det'+(selM!=null?' on':'')+'">'+igL+'</div>':'')
