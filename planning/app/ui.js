@@ -1311,8 +1311,11 @@ function openBulletinsCal(y){
 }
 
 // Paie de l'année : un mois touché ne montre que ses écarts (le même une seconde fois : toute l'année)
-function _svPick(ym){_haptic();window._svM=window._svM===ym?null:ym;var sh=document.querySelector('#modal-root .sheet'),st=sh?sh.scrollTop:0;openBulletinsCal(window._svYear);
-  var s2=document.querySelector('#modal-root .sheet');if(s2){s2.style.animation='none';s2.scrollTop=st;var L=s2.querySelector('#sv-sal .tg-list');if(L)L.classList.add('a-in');}}
+function _svPick(ym){_haptic();window._svM=window._svM===ym?null:ym;var el=document.querySelector('#modal-root #sv-sal');if(!el){openBulletinsCal(window._svYear);return;}
+  // seul le contenu change (pas de nouvelle ouverture de la page) ; la liste des écarts en fondu, la hauteur en douceur
+  var oL=el.querySelector('.tg-list'),oH=oL?oL.getBoundingClientRect().height:0;el.innerHTML=_svSalHtml(window._svYear||NOW.getFullYear());
+  var L=el.querySelector('.tg-list');if(L&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){L.classList.add('a-in');var nH=L.getBoundingClientRect().height;
+    if(oH&&Math.abs(nH-oH)>1){L.style.height=oH+'px';L.style.overflow='hidden';void L.offsetHeight;L.style.transition='height .26s ease';L.style.height=nH+'px';setTimeout(function(){L.style.height='';L.style.overflow='';L.style.transition='';},300);}}}
 function _svYearGo(y){var cur=window._svYear||NOW.getFullYear();_swipeGo(y>cur?1:-1,function(){openBulletinsCal(y);});}
 
 _ringSvg.n=0;
@@ -3248,7 +3251,10 @@ function rhCompareShow(rh,silent){
   // changement de mois (ou retour à l'année) : ignorés dépliés pour un mois, repliés pour l'année ; liste animée
   const _oL=document.querySelector('#modal-root .tg-page .tg-list'),_oH=_oL?_oL.getBoundingClientRect().height:0,_pm=window._tgPrevM,_chg=!!_oL&&_pm!==selM;window._tgPrevM=selM;
   const _old=document.querySelector('#modal-root .rv-sheet'),_op=_old?[...(_old.querySelectorAll('.rv-det.on'))].map(e=>(e.previousElementSibling||{}).textContent):[],_sy=_old?_old.scrollTop:0;
-  document.getElementById('modal-root').innerHTML=html;
+  // page déjà ouverte (mois choisi, ligne cochée) : seul le contenu de la feuille change, sans rejouer l'ouverture du panneau
+  const _inpl=!!(_old&&_old.classList.contains('tg-page'));
+  if(_inpl){const _t=document.createElement('div');_t.innerHTML=html;_old.innerHTML=_t.querySelector('.rv-sheet').innerHTML;}
+  else document.getElementById('modal-root').innerHTML=html;
   const ns=document.querySelector('#modal-root .rv-sheet');
   if(_old&&ns){ns.querySelectorAll('.rv-det').forEach(e=>{const p=e.previousElementSibling;if(p&&_op.indexOf(p.textContent)>=0){e.classList.add('on');const c=p.querySelector('.rv-ch');if(c)c.classList.add('r');}});ns.scrollTop=_sy;}
   if(_chg&&ns){const ig=ns.querySelector('.tg-ig');if(ig){ig.classList.toggle('on',selM!=null);const c=ig.previousElementSibling&&ig.previousElementSibling.querySelector('.rv-ch');if(c)c.classList.toggle('r',selM!=null);}
@@ -3256,7 +3262,7 @@ function rhCompareShow(rh,silent){
       L.classList.add(_pm==null?'a-in':selM==null?'a-out':selM>_pm?'a-r':'a-l');
       const nH=L.getBoundingClientRect().height;if(_oH&&Math.abs(nH-_oH)>1){L.style.height=_oH+'px';L.style.overflow='hidden';void L.offsetHeight;L.style.transition='height .26s ease';L.style.height=nH+'px';
         setTimeout(()=>{L.style.height='';L.style.overflow='';L.style.transition='';},300);}}}
-  if(window._rvFrom)_swipeNav(null,function(){_rvGoBack();});
+  if(window._rvFrom&&!_inpl)_swipeNav(null,function(){_rvGoBack();});
 }
 // Tableau Gestion : un mois de la frise (le même une seconde fois : retour à tous), vue simple ou tous les écarts
 function _tgPick(ym){_haptic();window._tgM=ym===window._tgM?null:ym;window._tgAll=false;if(window._rhLast)rhCompareShow(window._rhLast);}
