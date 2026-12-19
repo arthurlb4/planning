@@ -1601,9 +1601,9 @@ function _svSalHtml(y){
   if(selM!=null)return ecC+pay;
   return ecC
     // En-tête des colonnes au-dessus de la case, à la même place que sur la page Paie du mois
-    +(rows?'<div class="sv-pr" style="cursor:default;color:var(--text3);font-size:11px;padding:0 0 2px"><span class="l"></span><span class="s" style="color:var(--text3)">bulletin</span><b style="color:var(--text3);font-weight:400">app</b></div>':'')
+    +(rows?'<div class="sv-pr" style="cursor:default;color:var(--text3);font-size:11px;padding:0 12px 2px"><span class="l"></span><span class="s" style="color:var(--text3)">bulletin</span><b style="color:var(--text3);font-weight:400">app</b></div>':'')
     // Totaux alignés sur les colonnes des mois
-    +'<div class="hd-card out">'
+    +'<div class="hd-card">'
     // mois choisi : son brut (bulletin / estimé), au-dessus des totaux de l'année
     +(selM!=null&&!pOn&&estM[selM%12]?'<div class="sv-pr" style="cursor:default;padding:2px 0 6px;margin-bottom:4px;border-bottom:0.5px solid var(--border2)"><span class="l" style="font-size:11px">brut '+ML[selM%12].toLowerCase()+'</span><span class="s" style="width:auto;min-width:78px;color:var(--text)">'+(estM[selM%12].b!=null?fe(estM[selM%12].b):'—')+'</span><b style="width:auto;min-width:66px;font-size:15px;font-weight:700">'+fe(estM[selM%12].a)+'</b><i></i></div>':'')
     +'<div class="sv-pr" style="cursor:default;padding:2px 0 4px"><span class="l" style="font-size:11px">total brut estimé</span><b style="width:auto;min-width:66px;font-size:17px;font-weight:700">'+(rows?fe(tot):'—')+'</b><i></i></div>'
