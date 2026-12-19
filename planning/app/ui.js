@@ -2347,11 +2347,11 @@ function _pmMonth(n){_haptic();navDir(n);setTimeout(function(){var t=document.ge
 function _pmType(v){var P=window._PM;_haptic();var was=P.type;P.type=v;window._PM0=v==='del'?window._PM0:v;if((v==='absent')!==(was==='absent')||(v==='cg')!==(was==='cg'))_pmBar();else[].forEach.call(document.querySelectorAll('#pm-type [data-v]'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===v);});_pmPaint();}
 function _pmSum(){var P=window._PM,e=document.getElementById('pm-sum');if(!P||!e)return;var t=_psSum(P.tmp||P.sel);e.innerHTML=(P.warn?'<b style="color:var(--red)">'+P.warn+'</b>'+(t?'<br>':''):'')+(t||(P.warn?'':'<span style="color:var(--text3)">Toucher des jours, ou glisser pour une période</span>'));
   var ns=document.querySelectorAll('#pm-cgt .pm-n');if(ns.length){var L=_cgLeftY(curY,P.tmp||P.sel,P.cgk);[].forEach.call(ns,function(n){var v=L[n.getAttribute('data-t')];n.textContent=(v<0?'−'+(-v):v)+' j';n.style.color=v<0?'var(--red)':v===0?'var(--text3)':'';});}}
-var _CGDR={cpp:getSoldeAnnee,anc:getCongesAnc,fra:function(y){return getFractionnes(y).total;},flo:getFlottants},_CGN={cpp:'congés principaux',anc:'jours d’ancienneté',fra:'jours fractionnés',flo:'jours flottants'};
+var _CGN={cpp:'congés principaux',anc:'jours d’ancienneté',fra:'jours fractionnés',flo:'jours flottants'};
 // jours restants par type pour l'année y, congés choisis en mode pose (sel, types cgk) compris
 function _cgLeftY(y,sel,cgk){sel=sel||{};cgk=cgk||{};if(!S.conges)S.conges={};var K=Object.keys(sel).filter(function(k){return sel[k]==='cg'&&+k.slice(0,4)===y;}),keep={},keepT=Object.assign({},S.cgT||{}),out={};
   K.forEach(function(k){keep[k]=S.conges[k];});S.cgT=S.cgT||{};
-  try{K.forEach(function(k){S.conges[k]='cg';if(CG_T[cgk[k]])S.cgT[k]=cgk[k];});var A=_cgAlloc(y);Object.keys(CG_T).forEach(function(t){out[t]=_CGDR[t](y)-Object.keys(A).filter(function(k){return A[k]===t;}).length;});}
+  try{K.forEach(function(k){S.conges[k]='cg';if(CG_T[cgk[k]])S.cgT[k]=cgk[k];});out=cgRestByType(y).left;}
   finally{K.forEach(function(k){if(keep[k]===undefined)delete S.conges[k];else S.conges[k]=keep[k];});S.cgT=keepT;}
   return out;}
 // ajoute des jours au type choisi ; en congé, seulement tant qu'il reste des jours de ce type (sinon refusés, avec un message)
@@ -3995,11 +3995,8 @@ function openMergedRenduCgModal(limit,tab){
   const cgSection=
     (function(){
       // restants / droits pour chaque type (jours posés répartis par type : choisi, sinon principaux d'abord)
-      var A=_cgAlloc(nowY),n={};Object.keys(A).forEach(function(k){n[A[k]]=(n[A[k]]||0)+1;});
-      // jours mis au CET et jours décomptés en plus des jours posés (semaine complète…) : pris sur les principaux, puis ancienneté, fractionnés, flottants
-      var DR={cpp:soldeNow,anc:ancNow,fra:fractTotal,flo:flottants},ex=Math.max(0,usedNow-Object.keys(A).length)+cet;
-      ['cpp','anc','fra','flo'].forEach(function(t){var tk=Math.min(ex,Math.max(0,DR[t]-(n[t]||0)));n[t]=(n[t]||0)+tk;ex-=tk;});if(ex>0)n.cpp+=ex;
-      var rd=function(t,dr){var r=dr-(n[t]||0);return `<span style="color:${r<0?'var(--red)':r>0?'var(--green)':'var(--text3)'}">${r}</span><span style="color:var(--text3);font-weight:400"> / ${dr} j</span>`;};
+      var RB=cgRestByType(nowY);
+      var rd=function(t,dr){var r=RB.left[t];return `<span style="color:${r<0?'var(--red)':r>0?'var(--green)':'var(--text3)'}">${r}</span><span style="color:var(--text3);font-weight:400"> / ${dr} j</span>`;};
       var row=function(l,t,dr){return `<div class="recap-row"><span style="color:var(--text3)">${l}</span><b>${rd(t,dr)}</b></div>`;};
       var hd=t=>`${t}<span style="float:right;text-transform:none;letter-spacing:0;font-weight:400">restants / droits</span>`;
       var cpp=`<div class="recap-row"><span style="color:var(--text3)">Congés principaux</span><div style="display:flex;align-items:center;gap:6px">${_adjBtn('adjSoldeAnnee',nowY+',-1','−')}${_adjBtn('adjSoldeAnnee',nowY+',1','+')}<b style="text-align:right">${rd('cpp',soldeNow)}</b></div></div>`;

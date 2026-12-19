@@ -762,6 +762,12 @@ function _cgAlloc(year){
   ks.forEach(function(k){if(out[k])return;var t=['anc','fra','flo'].filter(function(x){return cap[x]>0;})[0]||'cpp';out[k]=t;if(cap[t]!=null)cap[t]--;});
   return out;
 }
+// Jours restants par type (page Congés, mode pose) : jours posés répartis par type (choisi, sinon principaux d'abord),
+// puis jours mis au CET et jours décomptés en plus des jours posés (semaine complète…) pris sur les principaux, l'ancienneté, les fractionnés, les flottants
+function cgRestByType(year){var A=_cgAlloc(year),n={},dr={cpp:getSoldeAnnee(year),anc:getCongesAnc(year),fra:getFractionnes(year).total,flo:getFlottants(year)};
+  Object.keys(A).forEach(function(k){n[A[k]]=(n[A[k]]||0)+1;});var ex=Math.max(0,calcCongesUsedForYear(year)-Object.keys(A).length)+getCETForYear(year);
+  ['cpp','anc','fra','flo'].forEach(function(t){var tk=Math.min(ex,Math.max(0,dr[t]-(n[t]||0)));n[t]=(n[t]||0)+tk;ex-=tk;});if(ex>0)n.cpp=(n.cpp||0)+ex;
+  var left={};Object.keys(dr).forEach(function(t){left[t]=dr[t]-(n[t]||0);});return{left:left,dr:dr};}
 function cgTypeOf(k){var y=+k.slice(0,4);return _cgAlloc(y)[k]||null;}
 // Total des droits à congés de l'année (hors CET et jours posés)
 function getCongesDroits(year){return getSoldeAnnee(year)+getCongesAnc(year)+getFractionnes(year).total+getFlottants(year);}
