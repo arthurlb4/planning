@@ -1577,7 +1577,7 @@ function _svSalHtml(y){
   var E=ecs.filter(function(e){return selM==null||e.ym===selM;}),sE=Math.round(E.reduce(function(t,e){return t+e.r.s*(e.r.n?1:0);},0)*100)/100,nIgT=E.reduce(function(t,e){return t+e.r.ni;},0);
   // mois choisi sans bulletin : l'écart n'est pas connu (ni « 0,00 € », ni « Pas d'écart »)
   var noB=selM!=null&&!(S.bulletins||{})[selM];
-  var pill='<span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(noB?'var(--text3)':sE<-0.05?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+(noB?'—':Math.abs(sE)<=0.05?'0,00\u202f€':(sE>0?'+':'−')+fmtEuro(Math.abs(sE)))+'</span>';
+  var pill='<span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(noB?'var(--text3)':sE<-0.05?'var(--red)':'var(--green)')+';padding:4px 12px;display:inline-block;line-height:22px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+(noB?'—':Math.abs(sE)<=0.05?'0,00\u202f€':(sE>0?'+':'−')+fmtEuro(Math.abs(sE)))+'</span>';
   var mh=function(e){return selM==null?'<div class="tg-gh">'+ML[e.m]+'</div>':'';};
   var lst=E.filter(function(e){return e.r.n;}).map(function(e){return mh(e)+e.r.on;}).join('')
     ||'<div style="padding:8px 0 4px;color:var(--text3)">'+(noB?'Pas de bulletin importé : écart inconnu':'Pas d’écart')+'</div>';
