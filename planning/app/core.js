@@ -879,7 +879,7 @@ function _recapCol(col,y){
   var c=S.profile&&S.profile.rhCmp;if(c){n++;bad+=c.n||0;} // tableau Gestion : ses différences et ses heures sans report, comme les lignes de Suivi
   try{var RS=_ruleScanNow(),nr=RS.hard.length+RS.rest.length+RS.streak.length;if(nr){n++;bad+=nr;}}catch(e){} // règles de travail : un par jour signalé, comme dans Suivi
   var val=!n?'—':bad?'⚠ '+bad:'✓',color=bad?'var(--amber)':'var(--green)',sub=!n?'bilan':bad?'à vérifier':'conforme';
-  return col('Suivi',val,color,sub,'openMergedRenduCgModal(6,2)');
+  return col('Contrôle',val,color,sub,'openMergedRenduCgModal(6,2)');
 }
 // Report automatique (règle du gestionnaire) : un mois dont il reste 7h ou moins à son échéance est reporté de 3 mois,
 // de nouveau à chaque échéance tant qu'il en reste 7h ou moins, jusqu'à 12 mois. Appliqué à l'échéance, comme le gestionnaire.
@@ -1384,8 +1384,9 @@ function _payPageHtml(ym){
   // Remboursements hors brut (mobilité, frais) : à côté des paniers, versés par le bulletin, absents de l'app (comptés dans l'écart)
   if(c&&b&&b.hb)b.hb.forEach(function(x){h+='<div class="pp-r"><span class="pp-l"><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+_h(x.lbl.charAt(0)+x.lbl.slice(1).toLowerCase())+'</span></span>'+bul(false,x.mt,'h:'+x.lbl)+'<b style="color:var(--text3);font-weight:400">—</b></div>';});
   // Cumul depuis janvier : estimé de l'app ; colonne bulletin = brut des bulletins importés
-  (function(){var cum=0,paid=0,nb=0;for(var mm=0;mm<=m;mm++){var pp=calcPayeMois(y,mm);if(pp&&pp.configured)cum+=pp.total;var bb=(S.bulletins||{})[y*12+mm];if(bb){paid+=bb.brut||0;nb++;}}
-    h+='<div class="pp-r" style="padding:3px 0"><span class="pp-l">Depuis janvier</span>'+(c?'<span class="pp-n" style="color:var(--text3)">'+(nb?fe(paid):'')+'</span>':'')+'<b style="color:var(--gold-pay)">'+fe(cum)+'</b></div>';})();
+  (function(){var cum=0,paid=0,nb=0,nBad=0,nIg=0;for(var mm=0;mm<=m;mm++){var pp=calcPayeMois(y,mm);if(pp&&pp.configured)cum+=pp.total;var bb=(S.bulletins||{})[y*12+mm];if(bb){paid+=bb.brut||0;nb++;try{var cc=_bulCompare(bb);if(cc.status==='ecart'){if(_bulIgn(y*12+mm,cc))nIg++;else nBad++;}}catch(e){}}}
+    // comme « payé depuis janvier » de Paie de l'année : ⚠ s'il reste un bulletin à vérifier, ✓ si tous conformes (rien si les écarts restants sont ignorés)
+    h+='<div class="pp-r" style="padding:3px 0"><span class="pp-l">Depuis janvier</span>'+(c?'<span class="pp-n" style="color:var(--text3);width:auto">'+(nb?fe(paid)+(nBad?' <span style="color:var(--amber)">⚠</span>':nIg?'':' <span style="color:var(--green)"><span class="tk">✓</span></span>'):'')+'</span>':'')+'<b style="color:var(--gold-pay)">'+fe(cum)+'</b></div>';})();
   h+='</div>';
   var fn=function(lbl,av){var f=fixBy[lbl];return c?(f?bul(f.ok,f.bm,'f:'+lbl):bul(Math.abs(av)<=0.05,0,'f:'+lbl)):null;},fsum=function(ls){return ls.reduce(function(s,l){var f=fixBy[l];return s+(f?f.bm:0);},0);};
   // Avantage individuel acquis : complète le salaire de qualification (salariés embauchés avant l'accord), affiché avec le salaire de base
@@ -1423,7 +1424,7 @@ function _payPageHtml(ym){
     h+=c.alerts.map(function(a){return '<div style="font-size:11px;color:'+(_aIg?'var(--text3)':'var(--amber)')+';display:flex;gap:5px;padding:10px 0 0;line-height:1.45">'+(_aIg?'':'<span>⚠</span>')+'<span>'+a+(_aIg?' (ignoré)':'')+'</span></div>';}).join('');}
   h+='<div style="font-size:11px;color:var(--text3);text-align:center;margin-top:10px">taux : '+fmtEuro(P.tauxH)+'/h · '+P.heures.toFixed(2)+'h/mois</div>';
   h+=(b?'':'<div style="font-size:11px;color:var(--text3);line-height:1.5;margin:14px 0 0">Importer le PDF du bulletin pour que l’app compare chaque ligne. Le fichier est lu sur le téléphone et n’est envoyé nulle part ; seuls les montants sont gardés.</div>')
-    +'<div style="display:flex;gap:8px;margin:12px 0 14px"><button onclick="window._bulFrom=\'recap\';importBulletins()" style="'+btn+';color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>'+(b?'Importer / réimporter':'Importer le bulletin (PDF)')+'</button>'+(b?'<button onclick="deleteBulletin('+ym+')" style="'+btn+';color:var(--text3)">Retirer</button>':'')+'</div>';
+    +'<div style="display:flex;gap:8px;margin:12px 0 14px">'+(window._ppNoEc?'':'<button onclick="window._bulFrom=\'recap\';importBulletins()" style="'+btn+';color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>'+(b?'Importer / réimporter':'Importer le bulletin (PDF)')+'</button>')+(b?'<button onclick="deleteBulletin('+ym+')" style="'+btn+';color:var(--text3)">Retirer</button>':'')+'</div>';
   // Contenu en retrait de la largeur d'une case : la case d'en-tête prend toute la largeur, les colonnes restent alignées
   return '<div style="font-size:11px;padding:0 12px">'+h+'</div>';
 }

@@ -1295,7 +1295,7 @@ function openBulletinsCal(y){
   var arr='font-size:18px;padding:0 10px;color:var(--text2);cursor:pointer;user-select:none';
   if(!document.body.classList.contains('modal-open'))_lockBodyScroll();
   document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet tabmod"><div class="sh"></div>'
-    +'<div class="nav-back" style="'+_navBackCss+'" onclick="openMergedRenduCgModal(6,2)">‹ '+(_isPhone()?'Contrôle':'Suivi')+'</div>'
+    +'<div class="nav-back" style="'+_navBackCss+'" onclick="openMergedRenduCgModal(6,2)">‹ '+('Contrôle')+'</div>'
     +'<div class="st" style="display:flex;align-items:center;justify-content:space-between"><span style="'+arr+'" onclick="_svYearGo('+(y-1)+')">‹</span><span>Paie '+y+'</span><span style="'+arr+'" onclick="_svYearGo('+(y+1)+')">›</span></div><div id="sv-sal" style="padding:0 12px">'+_svSalHtml(y)+'</div>'
     +'<div style="display:flex;gap:8px;margin:14px 0 14px"><button onclick="window._bulFrom=\'recap\';importBulletins()" style="white-space:nowrap;font-size:11px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--btn);cursor:pointer;font-family:var(--font);color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>Importer des bulletins</button>'
       +'</div>'
@@ -3087,7 +3087,7 @@ function rhCompareShow(rh,silent){
     if(JSON.stringify(_g)!==JSON.stringify(S.profile.rhGrace||{})){if(Object.keys(_g).length)S.profile.rhGrace=_g;else delete S.profile.rhGrace;try{saveState();}catch(e){}}}}catch(e){}
   let R=_verifSim(rh);if(_rhAutoUnaccept(rh,R).length)R=_verifSim(rh);
   const fd=k=>new Date(k+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}).replace(/^1 /,'1er ');
-  const head='<div class="sh"></div>'+(window._rvFrom?'<div class="nav-back" style="'+_navBackCss+'" onclick="_rvGoBack()">‹ '+(window._rvFrom==='rendus'?'Rendus':_isPhone()?'Contrôle':'Suivi')+'</div>':'')
+  const head='<div class="sh"></div>'+(window._rvFrom?'<div class="nav-back" style="'+_navBackCss+'" onclick="_rvGoBack()">‹ '+(window._rvFrom==='rendus'?'Rendus':'Contrôle')+'</div>':'')
     +'<div class="st" style="display:flex;justify-content:center;text-align:center;margin-bottom:2px">Tableau Gestion</div>';
   const btn='<button class="rv-b2" onclick="rhCompareOpen()">Importer un tableau plus récent</button>';
   if(!R){if(S.profile)delete S.profile.rhCmp;if(silent)return;
@@ -4248,7 +4248,7 @@ function openMergedRenduCgModal(limit,tab){
     +'<div class="stabs-sp"></div>'
     +'<div class="stabs-bar">'
     +'<div id="rcp-pill" class="seg-pill" style="position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 10px) / 3);border-radius:8px;background:var(--bg2);box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s ease;pointer-events:none;z-index:-1"></div>'
-    +'<button id="rcp-2" onclick="rcgTab(2)" style="'+tabBtnS+'background:transparent;font-weight:400;color:var(--seg-tx)">Suivi</button>'
+    +'<button id="rcp-2" onclick="rcgTab(2)" style="'+tabBtnS+'background:transparent;font-weight:400;color:var(--seg-tx)">Contrôle</button>'
     +'<button id="rcp-0" onclick="rcgTab(0)" style="'+tabBtnS+'background:transparent;font-weight:600;color:var(--seg-tx-on)">Rendus</button>'
     +'<button id="rcp-1" onclick="rcgTab(1)" style="'+tabBtnS+'background:transparent;font-weight:400;color:var(--seg-tx)">Congés</button>'
     +'</div>'
