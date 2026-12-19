@@ -1930,7 +1930,7 @@ function openHdrMenu(){
   m.innerHTML='<div class="hm-row">'+it('ti-arrow-back-up','var(--text2)','Annuler','undoAction()'+pg,ub&&ub.disabled)+it('ti-arrow-forward-up','var(--text2)','Rétablir','redoAction()'+pg,rb&&rb.disabled)+'</div>'
     +it('ti-history','var(--text2)','Historique','openHistModal()')
     +(document.body.classList.contains('tb-pg')?'':'<div class="hm-sep"></div>'
-    +it('ti-arrows-exchange','var(--amber)','Échanges'+(swNew?'<span class="hm-dot"></span>':''),'openSwaps()')
+    +(SWAP_ON?it('ti-arrows-exchange','var(--amber)','Échanges'+(swNew?'<span class="hm-dot"></span>':''),'openSwaps()'):'')
     +it('ti-calendar-time','var(--amber)','Sirhius',ext('Sirhius'))+it('ti-send','var(--green)','Demande de congés',ext('Demande'))
     +'<div class="hm-sep"></div>'
     +it('ti-calendar-month','var(--blue)',annualOpen?'Vue du mois':'Vue de l’année','toggleAnnual()')
@@ -2052,10 +2052,12 @@ async function _swapApi(path,body){
 // Point rouge sur le bouton : nouvelle proposition de l'équipe, nouvelle réponse à une des miennes, échange conclu avec moi
 function _swapBadge(){var t=_swSeen(),me=_SW.me,n=_SW.offers.some(function(o){return o.uid!==me?(!o.done&&o.at>t)||(o.done&&o.done.uid===me&&o.done.at>t):o.answers.some(function(a){return a.at>t;});});
   ['swap-btn','menu-btn'].forEach(function(id){var b=document.getElementById(id);if(b)b.classList.toggle('sw-new',n);});}
-function _swapRefresh(force){if(!window._authToken||(!force&&Date.now()-_SW.at<60000))return;_swapApi('/swap/list').then(function(){if(document.getElementById('sw-list'))_swapList();}).catch(function(){});}
+function _swapRefresh(force){if(!SWAP_ON||!window._authToken||(!force&&Date.now()-_SW.at<60000))return;_swapApi('/swap/list').then(function(){if(document.getElementById('sw-list'))_swapList();}).catch(function(){});}
 
 
-function openSwaps(tab){
+// Échanges entre collègues : mis de côté pour l'instant (bouton de l'en-tête, menu, « Proposer à l'équipe »)
+var SWAP_ON=false;
+function openSwaps(tab){if(!SWAP_ON)return;
   if(!window._authToken){_infoToast('Se connecter pour voir les échanges');return;}
   if(tab!=null)_SW.tab=tab;_lockBodyScroll();
   document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet"><div class="sh"></div>'
@@ -2136,7 +2138,7 @@ function _openDayMenu(cell){
     items='<button onclick="_dayMenuAct(\''+key+'\',\'rend\')"'+(noRend?' disabled':'')+'><i class="ti ti-clock" style="color:var(--rend-text)"></i>Rendu</button>'
       +'<button onclick="_dayMenuAct(\''+key+'\',\'cg\')"'+(cR<=0?' disabled':'')+'><i class="ti ti-beach" style="color:var(--green)"></i>Congé</button>'
       +'<button onclick="_dayMenuAct(\''+key+'\',\'mod\')"><i class="ti ti-pencil" style="color:var(--blue)"></i>Modifier</button>'
-      +(key>=dk(NOW)&&window._authToken?'<button onclick="_dayMenuAct(\''+key+'\',\'swap\')"><i class="ti ti-arrows-exchange" style="color:var(--amber)"></i>Proposer à l’équipe</button>':'');
+      +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button onclick="_dayMenuAct(\''+key+'\',\'swap\')"><i class="ti ti-arrows-exchange" style="color:var(--amber)"></i>Proposer à l’équipe</button>':'');
   }
   items+='<button onclick="_dayMenuAct(\''+key+'\',\'open\')" style="color:var(--text2)"><i class="ti ti-dots"></i>Ouvrir la journée</button>';
   _haptic();
@@ -2278,7 +2280,7 @@ function _dayMenuAct(key,act){
   if(act==='del'){removeCongé();return;}
   if(act==='unex'){cancelExchange(key);return;}
   if(act==='mod'){window._cvReq=null;openCustomVacModal();return;}
-  if(act==='swap'){_swapPostModal(key);return;}
+  if(act==='swap'){if(SWAP_ON)_swapPostModal(key);return;}
   if(act==='ex')openExchange(key);else openPoseModal(act,1);
 }
 // Motif d'une absence (congé exceptionnel de l'accord, ou sans motif) ; rentrée scolaire = ½ journée…
@@ -6336,7 +6338,7 @@ function openCustomVacModal(){
     +(key?'<div style="display:flex;gap:8px;margin:0 0 10px"><button type="button" class="adj-pill" id="cv-more-b" style="flex:1 1 0;min-width:0;white-space:nowrap;padding:0 10px;height:30px;font-size:13px;'+((x&&x.dur>0)||n?'display:none':'')+'" onclick="this.style.display=\'none\';document.getElementById(\'cv-more\').style.display=\'\'">+ Rendu acquis, note</button>'
       +'<button type="button" class="adj-pill" style="flex:1 1 0;min-width:0;white-space:nowrap;padding:0 10px;height:30px;font-size:13px" onclick="_cvSetWhen(\'week\')">Échanger la semaine…</button></div>'
       // proposer ce jour à l'équipe (bourse aux échanges) : jour à venir, compte connecté
-      +(key>=dk(NOW)&&window._authToken?'<button type="button" class="adj-pill" style="width:100%;height:30px;font-size:13px;margin:-2px 0 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px;color:var(--amber)"></i>Proposer à l’équipe</button>':'')
+      +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button type="button" class="adj-pill" style="width:100%;height:30px;font-size:13px;margin:-2px 0 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px;color:var(--amber)"></i>Proposer à l’équipe</button>':'')
       +'<div id="cv-more"'+((x&&x.dur>0)||n?'':' style="display:none"')+'>':'')
     +(key?'<div class="hd-card" style="'+card+'"><div class="btit" style="margin:0 0 8px">Heures de rendu acquises</div>'
       +'<div style="display:flex;gap:8px"><input id="cv-exr-lbl" placeholder="Réunion, formation…" value="'+String((x&&x.label)||'').replace(/"/g,'&quot;')+'" style="flex:1;min-width:0;'+fs+'"><select id="cv-exr-dur" onchange="_cvRmSync()" style="width:96px;'+fs+'">'+dO+'</select><button id="cv-exr-rm" class="cv-rm'+(x&&x.dur>0?' on':'')+'" type="button" aria-label="Retirer les heures acquises" onclick="_cvRmClick(this)"><i class="ti ti-trash"></i></button></div></div>'

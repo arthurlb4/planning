@@ -85,14 +85,14 @@ function mockApi(route) {
         alert('Libellé requis.'); return [txt, await a, await b, document.getElementById('undo-toast').textContent]; });
       ok('Question dans l’app (titre, détail, réponse)', r[0] === 'Question ?|Détail|Oui' && r[1] === true && r[2] === '4,5' && r[3] === 'Libellé requis.', JSON.stringify(r));
       ok('Aucune fenêtre du navigateur', nat === 0); await p.waitForTimeout(300); }
-    // Bourse aux échanges : liste de l'équipe, mes propositions, point rouge, proposition depuis le menu du jour
-    { const r = await p.evaluate(async () => { localStorage.removeItem('swap_seen'); await _swapApi('/swap/list'); const dot = document.getElementById('swap-btn').classList.contains('sw-new');
+    // Bourse aux échanges (mise de côté dans l'app : SWAP_ON=false) : liste de l'équipe, mes propositions, point rouge, proposition depuis le menu du jour
+    { const r = await p.evaluate(async () => { SWAP_ON = true; localStorage.removeItem('swap_seen'); await _swapApi('/swap/list'); const dot = document.getElementById('swap-btn').classList.contains('sw-new');
         openSwaps(0); await new Promise(r => setTimeout(r, 300)); const team = [...document.querySelectorAll('#sw-list .swc')].map(e => e.textContent).join('|');
         _SW.tab = 1; _swapList(); const mine = document.querySelector('#sw-list .swc-a') && document.querySelector('#sw-list .swc-a').textContent;
         const dot2 = document.getElementById('swap-btn').classList.contains('sw-new'); closeModal();
         const k = Object.keys(document.querySelectorAll('#cal .dci[data-key]')).length && [...document.querySelectorAll('#cal .dci[data-key]')].map(e => e.dataset.key).find(k => k > dk(NOW) && getVac(new Date(k + 'T12:00:00')).vac && getVac(new Date(k + 'T12:00:00')).vac !== 'RH' && !(S.conges || {})[k]);
         _swapPostModal(k); const post = !!document.getElementById('sw-note'); document.getElementById('sw-k1').click(); await _swapPost(k, 'X', '');
-        const sent = window._lastSwapBody; closeModal(); return [dot, team, mine, dot2, post, k]; });
+        const sent = window._lastSwapBody; closeModal(); SWAP_ON = false; return [dot, team, mine, dot2, post, k]; });
       ok('Échanges : point rouge sur le bouton, effacé une fois la liste vue', r[0] && !r[3], JSON.stringify([r[0], r[3]]));
       ok('Échanges : jour proposé par l’équipe (cédé, nom, ma vacation ce jour-là)', /Cédé/.test(r[1]) && /Bob/.test(r[1]) && /Ce jour-là, vous/.test(r[1]) && /Je le prends/.test(r[1]), r[1]);
       ok('Échanges : réponses à mes propositions, avec Choisir', /Chloé/.test(r[2] || '') && /Choisir/.test(r[2] || ''), r[2]);

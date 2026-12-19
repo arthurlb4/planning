@@ -28,7 +28,7 @@ function _lockBodyScroll(){document.body.classList.add('modal-open');}
 function _unlockBodyScroll(){document.body.classList.remove('modal-open');}
 
 // onglets du panneau : Soldes (colonne de l'accueil), Poser (mode pose sur le calendrier), Contrôle, Rendus, Congés
-function pcTab(p){
+function pcTab(p){if(window._pcStash){window._pcStash=null;var og=document.getElementById('pc-ghost');if(og)og.remove();}
   if(p==='pose'){if(window._PM){pcSync();return;}else{if(document.querySelector('#modal-root .overlay'))pcTab('home');_pmStart(null);}pcSync();return;}
   if(window._PM)_pmEnd(); // un autre onglet ferme le mode pose
   window._navReset=p!=='home'; // page d'onglet : bas de la pile de navigation
@@ -43,9 +43,21 @@ function pcTab(p){
 function pcSync(){var ov=document.querySelector('#modal-root .overlay'),p='home';
   if(ov)p=ov.querySelector('#rcc-wrap')?({2:'suivi',0:'rendus',1:'conges'}[window._rcgShown]||'suivi'):ov.querySelector('#stc-0')?'set':ov.querySelector('#sv-sal')?'paie':'';
   if(window._PM)p='pose';document.body.classList.toggle('pc-set',!!(ov&&ov.querySelector('#stc-0')));
+  if(window._pcStash&&document.body.classList.contains('pc-set'))p=window._pcStash.t; // réglages ouverts par-dessus une page : son onglet reste allumé
   document.querySelectorAll('#pc-tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.p===p);});}
 // Réglages : menu déroulant sous le bouton de l'en-tête (un second appui, Échap ou un clic à côté le ferme)
-function pcSettings(){if(document.body.classList.contains('pc-set')){closeModal();pcSync();return;}openSettingsModal(window._stLast||0);pcSync();}
+// la page affichée (Paie, Contrôle…) est mise de côté pendant les réglages, puis remise telle quelle : l'onglet ne change pas
+function pcSettings(){if(document.body.classList.contains('pc-set')){closeModal();pcSync();return;}
+  var mr=document.getElementById('modal-root'),on=document.querySelector('#pc-tabs button.on');window._pcStash=null;
+  var og=document.getElementById('pc-ghost');if(og)og.remove();
+  if(mr&&mr.querySelector('.overlay')){var n=[].slice.call(mr.childNodes),g=document.createElement('div');g.id='pc-ghost';g.setAttribute('aria-hidden','true');g.inert=true;
+    window._pcStash={n:n,nav:_NAV.slice(),t:on?on.dataset.p:''};mr.innerHTML='';n.forEach(function(x){g.appendChild(x);});mr.parentNode.insertBefore(g,mr);}
+  openSettingsModal(window._stLast||0);pcSync();}
+(function(){var c0=window.closeModal;if(typeof c0!=='function')return;
+  window.closeModal=function(){var st=window._pcStash,r=c0.apply(this,arguments),mr=document.getElementById('modal-root');
+    if(st&&mr&&!mr.querySelector('#stc-0')){window._pcStash=null;var og=document.getElementById('pc-ghost');if(og)og.remove();
+      if(!mr.querySelector('.overlay')){mr.innerHTML='';st.n.forEach(function(x){mr.appendChild(x);});_NAV=st.nav;if(!document.body.classList.contains('modal-open'))_lockBodyScroll();pcSync();}}
+    return r;};})();
 document.addEventListener('mousedown',function(e){if(!document.body.classList.contains('pc-set'))return;var t=e.target;
   if(t.closest&&(t.closest('#modal-root .overlay .sheet')||t.closest('#pc-set-btn')||t.closest('#ask')||t.closest('#lp-menu')))return;closeModal();pcSync();},true);
 (function(){var r=document.getElementById('modal-root');if(r&&window.MutationObserver)new MutationObserver(function(){pcSync();}).observe(r,{childList:true,subtree:true});
