@@ -1296,7 +1296,7 @@ function openBulletinsCal(y){
   document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet tabmod"><div class="sh"></div>'
     +_navPage('paie',function(){return 'Paie '+(window._svYear||NOW.getFullYear());},function(){openBulletinsCal(window._svYear);})
     +'<div class="st" style="display:flex;align-items:center;justify-content:space-between"><span style="'+arr+'" onclick="_svYearGo('+(y-1)+')">‹</span><span>Paie '+y+'</span><span style="'+arr+'" onclick="_svYearGo('+(y+1)+')">›</span></div><div id="sv-sal" style="padding:0 12px">'+_svSalHtml(y)+'</div>'
-    +'<div style="display:flex;gap:8px;margin:14px 0 14px"><button onclick="window._bulFrom=\'recap\';importBulletins()" style="white-space:nowrap;font-size:11px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--btn);cursor:pointer;font-family:var(--font);color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>Importer des bulletins</button>'
+    +'<div style="display:flex;gap:8px;margin:14px 12px 14px"><button onclick="window._bulFrom=\'recap\';importBulletins()" style="white-space:nowrap;font-size:11px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--btn);cursor:pointer;font-family:var(--font);color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>Importer des bulletins</button>'
       +'</div>'
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
   _swipeNav(function(nd){window._svYear=y+nd;openBulletinsCal(y+nd);},_navBackFn()); // glisser : année voisine ; depuis le bord gauche : page précédente
