@@ -3171,7 +3171,9 @@ function torSeasonR(it, tm, s, g) {
 async function torSeasonPlay(c, s, n) {
   const A = c && c.torAlts; if (!A || !A.g || !A.g.tm) return;
   chStart(A.it.name + ' S' + pad2(s) + 'E' + pad2(n));
-  const R = torSeasonR(A.it, A.g.tm, s, A.g), loc = await epLocal(A.g.tm.id, s, n);   // déjà téléchargé : relu tout de suite
+  const loc = await epLocal(A.g.tm.id, s, n);   // déjà téléchargé : relu tout de suite
+  if (loc && loc.jf) { const cur = S.current; if (cur && curPos() > 30) { LS.set(posK(cur.url), Math.floor(curPos())); try { histTrack(cur); } catch (e) {} } return jfPlay(loc.jf, A.it); }
+  const R = torSeasonR(A.it, A.g.tm, s, A.g);
   if (!R.done && !loc) { toast('Recherche de la saison ' + s + ' dans vos indexeurs…'); await R.p; }
   chMark('search');
   const eps = (await tmdbSeason(A.g.tm.id, s).catch(() => null)) || [];
@@ -3184,11 +3186,30 @@ async function torSeasonPlay(c, s, n) {
 const EPH = { k: '', at: 0, m: null };
 // titres connus de chaque série (fiche ouverte, lecture) : pour retrouver aussi ses torrents par leur nom
 const TVT = new Map(), tvTitles = (id, ...t) => { if (id) TVT.set(+id, [...new Set([...(TVT.get(+id) || []), ...t.filter(Boolean)])]); };
+/* Épisodes de la série dans Ma médiathèque (Jellyfin) : rangés par Sonarr, ils peuvent ne plus être dans qBittorrent ni dans
+   l'appli ; clé « saison:épisode » → épisode Jellyfin (lu par jfPlay). Gardé 60 s. */
+const JFE = new Map();
+async function jfEps(tmdbId) {
+  const c = jfConf(); if (!c || !tmdbId) return new Map();
+  const h = JFE.get(+tmdbId); if (h && Date.now() - h.at < 60e3) return h.m;
+  const m = new Map();
+  try {
+    if (!JF.ser || Date.now() - JF.ser.at > 60e3) { const j = await jfGet('/Users/' + c.uid + '/Items?Recursive=true&IncludeItemTypes=Series&Fields=ProviderIds'); JF.ser = { at: Date.now(), l: j.Items || [] }; }
+    const sr = JF.ser.l.find(x => +((x.ProviderIds || {}).Tmdb || 0) === +tmdbId);
+    if (sr) { const e = await jfGet('/Shows/' + sr.Id + '/Episodes?UserId=' + c.uid + '&Fields=' + JF_FIELDS + ',MediaSources');
+      (e.Items || []).forEach(x => { if (x.LocationType !== 'Virtual' && x.ParentIndexNumber != null && x.IndexNumber != null) m.set(x.ParentIndexNumber + ':' + x.IndexNumber, x); }); }
+  } catch (er) {}
+  JFE.set(+tmdbId, { at: Date.now(), m }); return m;
+}
 async function epHave(tmdbId) {
-  if (!torOk() || !tmdbId) return new Map();
+  if (!tmdbId) return new Map();
+  const J = await jfEps(tmdbId).catch(() => new Map());
+  // épisodes de Ma médiathèque : complets, lus depuis Jellyfin (sauf si le torrent l'a aussi, voir plus bas)
+  const jfAdd = (m, src) => { J.forEach((x, key) => { if (!((m.get(key) || 0) >= 0.995)) { m.set(key, 1); src.set(key, { jf: x }); } }); return m; };
+  if (!torOk()) { const m = new Map(), src = new Map(); jfAdd(m, src); EPH.k = 'jf'; EPH.tv = +tmdbId; EPH.at = Date.now(); EPH.m = m; EPH.src = src; return m; }
   const o = LS.get('vod.tordl', {}) || {}, ids = Object.keys(o).filter(h => o[h] && o[h].kind === 'series' && +o[h].tmdb === +tmdbId), q = (TVT.get(+tmdbId) || []).join('|');
-  if (!ids.length && !q) return new Map();
-  const k = ids.join(',') + '#' + q; if (EPH.k === k && EPH.tv === +tmdbId && EPH.m && Date.now() - EPH.at < 5000) return EPH.m;
+  if (!ids.length && !q) { const m = new Map(), src = new Map(); jfAdd(m, src); EPH.k = 'jf'; EPH.tv = +tmdbId; EPH.at = Date.now(); EPH.m = m; EPH.src = src; return m; }
+  const k = ids.join(',') + '#' + q + '#' + J.size; if (EPH.k === k && EPH.tv === +tmdbId && EPH.m && Date.now() - EPH.at < 5000) return EPH.m;
   const j = await fetch(window.desktop.remux + '/torrent/have?ids=' + ids.join(',') + '&q=' + encodeURIComponent(q)).then(r => {
     if (r.status === 404 && !EPH.old) { EPH.old = true; toastLong('Mettez à jour l\'appli (Paramètres) pour voir les épisodes déjà téléchargés'); }
     return r.ok ? r.json() : {}; }).catch(() => ({})), m = new Map(), src = new Map();
@@ -3198,12 +3219,14 @@ async function epHave(tmdbId) {
     const key = +x[1] + ':' + +x[2], p = +f.p || 0, vids = l.filter(z => /\.(mkv|mp4|avi|m4v|mov|ts|m2ts|webm)$/i.test(z.name)).length;
     if (p >= (m.get(key) || 0)) { m.set(key, p); src.set(key, { h, pack: vids > 1 }); }   // torrent qui l'a le plus avancé
   }));
+  jfAdd(m, src);
   EPH.k = k; EPH.tv = +tmdbId; EPH.at = Date.now(); EPH.m = m; EPH.src = src; return m;
 }
 // épisode entièrement téléchargé sur ce PC : son torrent (à relire tel quel), sinon null
 async function epLocal(tvId, s, n) {
   if (!tvId) return null;
   const H = await epHave(tvId).catch(() => null), loc = H && H.get(s + ':' + n) >= 0.995 && EPH.src && EPH.src.get(s + ':' + n);
+  if (loc && loc.jf) return { jf: loc.jf };                       // dans Ma médiathèque (Jellyfin)
   return loc ? { magnetUrl: 'magnet:?xt=urn:btih:' + loc.h, title: '', size: 0, seeders: 0, infoHash: loc.h, _p: { season: s, ep: loc.pack ? null : n } } : null;
 }
 const DLI_SVG = '<svg viewBox="0 0 24 24"><path d="M12 5v10M7.5 11l4.5 4.5 4.5-4.5M6 19.5h12"/></svg>';
@@ -3324,6 +3347,7 @@ async function vodTorEp(n, b) {
   // épisode déjà téléchargé sur ce PC : relu depuis son torrent à lui, tout de suite (sans attendre la recherche, ni prendre
   // un autre torrent que celui déjà téléchargé)
   const loc = await epLocal(VTS.ti && VTS.ti.id, s, n);
+  if (loc && loc.jf) return jfPlay(loc.jf, it);
   if (loc) return torEpPlay({ it, s, g, eplist: VTS.eplist || [], R }, loc, n, 0);
   if (!R.done) { if (b) { b.classList.add('busy'); const d0 = b.querySelector('.d'); if (d0) d0.textContent = 'recherche du meilleur torrent…'; } await R.p; }
   chMark('search');
@@ -3378,6 +3402,8 @@ async function movPlay(it, b, fromStart) {
   const rp = v && r && v.h === r.id ? v.p : 0;
   // copie locale complète, ou commencée alors que rien n'est retenu (ou le retenu n'est pas sur ce PC)
   if (v && v.h && v.p >= 0.995) return torPlayHave(it, v.h, b, fromStart, true);       // complet sur le PC : lu depuis le disque
+  // rangé dans Ma médiathèque (Jellyfin) et plus dans les torrents : lu depuis là plutôt que retéléchargé
+  { const jx = JF.for === it && JF.link ? JF.link : await jfMovie(it).catch(() => null); if (jx && !(v && v.h && v.p > 0.02)) return jfPlay(jx, it); }
   if (v && v.h && v.h !== (r && r.id) && v.p > 0.02 && rp < 0.02) return torPlayHave(it, v.h, b, fromStart);
   if (r) return torPlayLast(it, b, fromStart);
   return torPlayBest(it, b);
@@ -3992,6 +4018,13 @@ async function xSearch(q0) {
 }
 /* Fiche d'un film de l'abonnement : même film dans Ma médiathèque (identifiant TMDB, sinon titre et année) ? Les versions
    sont comparées (vraie résolution) ; la meilleure est lancée par « Lecture », l'abonnement en priorité à égalité */
+// film de Ma médiathèque (Jellyfin) : même fiche TMDB, sinon même titre et même année à un an près
+async function jfMovie(it) {
+  const c = jfConf(); if (!c || !it || it.kind !== 'movie') return null;
+  const tm = String(it.tmdb || (VT.it === it && VT.g && VT.g.tm && VT.g.tm.id) || '');
+  const j = await jfGet('/Users/' + c.uid + '/Items?Recursive=true&Limit=10&IncludeItemTypes=Movie&Fields=MediaSources,UserData,ProviderIds,Container&searchTerm=' + encodeURIComponent(it.name)).catch(() => null);
+  return ((j && j.Items) || []).find(y => (tm && (y.ProviderIds || {}).Tmdb === tm) || (tnorm(y.Name) === tnorm(it.name) && (!it.year || !y.ProductionYear || Math.abs(y.ProductionYear - it.year) <= 1))) || null;
+}
 async function jfLink(it) {
   const c = jfConf(); if (!c || it.kind !== 'movie') return;
   const ti = await tmdbInfo(it).catch(() => null), tm = String(it.tmdb || (ti && ti.id) || '');
@@ -8941,6 +8974,7 @@ async function epKeep(sn, n, A) {
     if (curPack && cur) await send({ h: cur[1] }, n ? { s: sn, n } : null);
     else {
       const loc = n ? await epLocal(tm.id, sn, n) : null, src0 = !loc && n && EPH.src && EPH.src.get(sn + ':' + n);
+      if ((loc && loc.jf) || (src0 && src0.jf)) { toast(lab + ' est déjà dans Ma médiathèque'); return; }
       if (loc || src0) await send({ h: (loc && loc.infoHash) || src0.h }, { s: sn, n });
       else {
         const R = torSeasonR(A.it, tm, sn, A.g); if (!R.done) { toast('Recherche de la saison ' + sn + ' dans vos indexeurs…'); await R.p; }

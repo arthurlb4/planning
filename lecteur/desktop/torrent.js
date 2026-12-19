@@ -46,7 +46,7 @@ const idxRead = () => { try { return JSON.parse(fs.readFileSync(IDX, 'utf8')) ||
 const idxWrite = o => { try { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(IDX, JSON.stringify(o)); } catch (e) {} };
 // bf : morceaux reçus (pour ne pas tout relire et recontrôler à la réouverture : ~1 min pour un film 4K) ; mt : date des fichiers
 function idxTouch(t, extra) {
-  if (!t || !t.infoHash || !t.name) return; const o = idxRead(), e = Object.assign({ name: t.name, size: t.length || 0, at: Date.now(), dir: t.path || DIR, cat: t._cat || '' }, extra || {});
+  if (!t || !t.infoHash || !t.name) return; const o = idxRead(), p0 = o[t.infoHash] || {}, e = Object.assign({ name: t.name, size: t.length || 0, at: Date.now(), dir: t.path || DIR, cat: t._cat || '' }, p0.give ? { give: 1, w: p0.w } : {}, extra || {});   // « à rendre à qBittorrent » gardé
   if (t.ready && t.bitfield && t.bitfield.buffer) { e.bf = Buffer.from(t.bitfield.buffer).toString('base64'); e.np = t.pieces.length; e.mt = fileTimes(t); }
   o[t.infoHash] = e; idxWrite(o);
 }
@@ -354,7 +354,9 @@ async function qbtHas(h) {
   const l = await qbt('/api/v2/torrents/info?hashes=' + h); const t = Array.isArray(l) && l[0]; if (!t) return null;
   const files = await qbt('/api/v2/torrents/files?hash=' + h); if (!Array.isArray(files)) return null;
   // lu depuis le disque seulement si toutes les vidéos sont là (épisodes pas gardés : repris par l'appli, qui les télécharge)
-  const vids = files.filter(f => VID(f.name)), done = vids.length > 0 && vids.every(f => f.progress >= 1);
+  // épisodes écartés (priorité 0, saison gardée en partie) : ne comptent pas, sinon le torrent était retiré de qBittorrent
+  // pour être repris par l'appli, et parfois perdu (jamais rendu)
+  const vids = files.filter(f => VID(f.name)), kept = vids.filter(f => f.priority > 0), done = kept.length > 0 && kept.every(f => f.progress >= 1);
   const q = { h, t, files, done, save: t.save_path,
     info: { id: h, name: t.name, files: files.map((f, i) => ({ i: f.index != null ? f.index : i, name: path.basename(f.name), size: f.size, video: VID(f.name) })),
       progress: 1, peers: 0, known: 0, down: 0, up: 0, warn: '', err: '', qbt: true } };
@@ -368,6 +370,10 @@ async function qbtTakeBack(q) {
   WATCHED.set(q.h, q.files.map((f, i) => [f.index != null ? f.index : i, f]).filter(([, f]) => VID(f.name) && f.priority > 0).map(([i]) => i));
   if (!/^checking|^moving/i.test(t.state || '')) { const ps = await qbt('/api/v2/torrents/pieceStates?hash=' + q.h).catch(() => null); if (Array.isArray(ps)) RESUME.set(q.h, ps); }
   await qbt('/api/v2/torrents/stop', { method: 'POST', body: form({ hashes: q.h }) }).catch(() => qbt('/api/v2/torrents/pause', { method: 'POST', body: form({ hashes: q.h }) }).catch(() => {}));
+  /* Torrent retiré de qBittorrent le temps de la lecture : noté « à rendre » (avec son .torrent et les épisodes gardés),
+     pour qu'il lui revienne au lancement suivant si l'appli est fermée ou plante avant de le rendre (sinon perdu) */
+  try { const mf = path.join(META, q.h + '.torrent'); if (!fs.existsSync(mf)) { const b = await qbt('/api/v2/torrents/export?hash=' + q.h, { raw: true }); if (b && b.length) { fs.mkdirSync(META, { recursive: true }); fs.writeFileSync(mf, Buffer.from(b)); } } } catch (e) {}
+  { const o = idxRead(); o[q.h] = Object.assign({}, o[q.h] || {}, { name: t.name, dir: path.resolve(t.save_path), cat: t.category || q.cat || '', at: Date.now(), give: 1, w: WATCHED.get(q.h) || [] }); delete o[q.h].qbt; idxWrite(o); }
   await qbt('/api/v2/torrents/delete', { method: 'POST', body: form({ hashes: q.h, deleteFiles: 'false' }) });
   return path.resolve(t.save_path);
 }
@@ -691,7 +697,8 @@ module.exports = function handleTorrent(req, res, u) {
   // fin de lecture : confié à qBittorrent s'il a bien commencé (fini et partagé par lui), sinon fermé (fichiers gardés une semaine)
   if (u.pathname === '/torrent/stop') {
     const t = c.get(u.searchParams.get('id') || '');
-    if (t && worth(t) && !blocked) { give(t).then(() => json({ ok: true, qbt: true }), e => json({ ok: true, qbt: false, error: e.message })); return true; }
+    const fromQ = t && (idxRead()[t.infoHash] || {}).give;      // repris à qBittorrent : toujours rendu, même peu avancé
+    if (t && (worth(t) || fromQ) && !blocked) { give(t).then(() => json({ ok: true, qbt: true }), e => json({ ok: true, qbt: false, error: e.message })); return true; }
     if (t) { idxTouch(t); t.destroy({ destroyStore: false }); } json({ ok: true }); return true;
   }
   const m = /^\/torrent\/file\/([0-9a-f]{40})\/(\d+)\//i.exec(u.pathname);
