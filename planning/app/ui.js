@@ -2308,9 +2308,18 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
   var keep={};K.forEach(function(k){keep[k]=S.conges[k];});
   // type de chaque congé choisi (mode pose) : simulé aussi, pour le fractionnement et le détail
   var CK=(window._PM&&window._PM.cgk)||{},OT={};cg.forEach(function(k){if(keep[k]==='cg')OT[k]=cgTypeOf(k);});var keepT=Object.assign({},S.cgT||{});S.cgT=S.cgT||{};cg.forEach(function(k){var t=CK[k];if(t&&t!=='auto')S.cgT[k]=t;else delete S.cgT[k];});
-  var ys={};cg.forEach(function(k){ys[k.slice(0,4)]=1;});var b={},bu={},bd={};Object.keys(ys).forEach(function(y){b[y]=computeCongesRest(+y);bu[y]=calcCongesUsedForYear(+y);bd[y]=getCongesDroits(+y);});
-  var def=rd.length?canPlaceRendu(rd):0;
-  try{cg.forEach(function(k){S.conges[k]='cg';});rd.forEach(function(k){S.conges[k]='rend';});dl.forEach(function(k){delete S.conges[k];});
+  var ys={};cg.forEach(function(k){ys[k.slice(0,4)]=1;});var bu={},bd={},def=0,dlTxt='';
+  // jours à retirer : ce qu'ils rendent (congés par type, heures de rendus), compté avant les jours ajoutés
+  var dcg=dl.filter(function(k){return keep[k]==='cg';}),drd=dl.filter(function(k){return keep[k]==='rend'||keep[k]==='rend-hist';}),dys={},L0={};
+  dcg.forEach(function(k){dys[k.slice(0,4)]=1;});Object.keys(dys).forEach(function(y){L0[y]=cgRestByType(+y).left;});
+  try{dl.forEach(function(k){delete S.conges[k];});
+    var gv=[];Object.keys(dys).forEach(function(y){var L1=cgRestByType(+y).left;Object.keys(CG_T).forEach(function(t){var d=(L1[t]||0)-(L0[y][t]||0);if(d>0)gv.push(d+' j '+CG_TS[t].toLowerCase()+(Object.keys(dys).length>1?' en '+y:''));});});
+    if(gv.length)dlTxt+=' <span style="color:var(--green)">· rend '+gv.join(', ')+'</span>';
+    Object.keys(ys).forEach(function(y){bu[y]=calcCongesUsedForYear(+y);bd[y]=getCongesDroits(+y);});
+    def=rd.length?canPlaceRendu(rd):0;
+    cg.forEach(function(k){S.conges[k]='cg';});rd.forEach(function(k){S.conges[k]='rend';});
+    if(drd.length&&!rd.length){var ld=drd[drd.length-1],dym=+ld.slice(0,4)*12+(+ld.slice(5,7)-1);
+      dlTxt+=' <span style="color:var(--rend-text)">· '+fmtMin(drd.reduce(function(t,k){return t+getDur(new Date(k+'T12:00:00'));},0))+' de rendus récupérées</span> <span style="color:var(--text3)">· dispo '+fmtMin(Math.max(0,calcTrueDispo(dym).total))+' '+_deMois(dym).replace(/^d[e’']\s?/,'en ')+(Math.floor(dym/12)!==NOW.getFullYear()?' '+Math.floor(dym/12):'')+'</span>';}
     // jours décomptés (semaine complète = 5 j…) et, à part, ceux qu'ils font gagner (fractionnement)
     if(cg.length){var n=0,g=0,rest=[];Object.keys(ys).forEach(function(y){var a=computeCongesRest(+y);n+=calcCongesUsedForYear(+y)-bu[y];g+=getCongesDroits(+y)-bd[y];rest.push(a+' j'+(Object.keys(ys).length>1?' en '+y:''));});
       var tc={};cg.forEach(function(k){var t=cgTypeOf(k);if(t)tc[t]=(tc[t]||0)+1;});var tl=Object.keys(CG_T).filter(function(t){return tc[t];}).map(function(t){return tc[t]+' '+CG_TS[t].toLowerCase();});
@@ -2326,7 +2335,7 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
       out.push('<b style="color:var(--rend-text)">Rendus '+fmtMin(rd.reduce(function(t,k){return t+getDur(new Date(k+'T12:00:00'));},0))+'</b>'+(_cg2?' <span style="color:var(--text3)">· '+_cg2+' congé'+(_cg2>1?'s':'')+' changé'+(_cg2>1?'s':'')+' en rendu'+(_cg2>1?'s':'')+'</span>':'')+' <span style="color:'+(def>0?'var(--red)':'var(--text3)')+'">· '+(def>0?'manque '+fmtMin(def):'reste '+fmtMin(Math.max(0,dispo))+' '+_deMois(lym).replace(/^d[e’']\s?/,'en ')+(Math.floor(lym/12)!==NOW.getFullYear()?' '+Math.floor(lym/12):''))+'</span>');}
   }finally{K.forEach(function(k){if(keep[k]===undefined)delete S.conges[k];else S.conges[k]=keep[k];});S.cgT=keepT;}
   if(ab.length)out.push('<b>Absence '+ab.length+' j</b>');
-  if(dl.length)out.push('<b style="color:var(--red)">Retirer '+dl.length+' j</b>');
+  if(dl.length)out.push('<b style="color:var(--red)">Retirer '+dl.length+' j</b>'+dlTxt);
   return out.join('<br>');}
 // ── Mode pose : congés, rendus, absences sur le grand calendrier ──
 // Toucher des jours (ou glisser pour une période), au type choisi dans la barre du bas ; « Retirer » enlève des jours déjà posés.
@@ -2369,9 +2378,10 @@ function _pmSum(){var P=window._PM,e=document.getElementById('pm-sum');if(!P||!e
   var ns=document.querySelectorAll('#pm-cgt .pm-n');if(ns.length){var L=_cgLeftY(curY,P.tmp||P.sel,P.cgk);[].forEach.call(ns,function(n){var v=L[n.getAttribute('data-t')];n.textContent=(v<0?'−'+(-v):v)+' j';n.style.color=v<0?'var(--red)':v===0?'var(--text3)':'';});}}
 var _CGN={cpp:'congés principaux',anc:'jours d’ancienneté',fra:'jours fractionnés',flo:'jours flottants'};
 // jours restants par type pour l'année y, congés choisis en mode pose (sel, types cgk) compris
-function _cgLeftY(y,sel,cgk){sel=sel||{};cgk=cgk||{};if(!S.conges)S.conges={};var K=Object.keys(sel).filter(function(k){return sel[k]==='cg'&&+k.slice(0,4)===y;}),keep={},keepT=Object.assign({},S.cgT||{}),out={};
+// (jours à retirer et congés changés en rendus compris : ils rendent leurs jours)
+function _cgLeftY(y,sel,cgk){sel=sel||{};cgk=cgk||{};if(!S.conges)S.conges={};var K=Object.keys(sel).filter(function(k){return +k.slice(0,4)===y&&/^(cg|rend|del)$/.test(sel[k]);}),keep={},keepT=Object.assign({},S.cgT||{}),out={};
   K.forEach(function(k){keep[k]=S.conges[k];});S.cgT=S.cgT||{};
-  try{K.forEach(function(k){S.conges[k]='cg';if(CG_T[cgk[k]])S.cgT[k]=cgk[k];});out=cgRestByType(y).left;}
+  try{K.forEach(function(k){if(sel[k]==='del')delete S.conges[k];else if(sel[k]==='rend')S.conges[k]='rend';else{S.conges[k]='cg';if(CG_T[cgk[k]])S.cgT[k]=cgk[k];}});out=cgRestByType(y).left;}
   finally{K.forEach(function(k){if(keep[k]===undefined)delete S.conges[k];else S.conges[k]=keep[k];});S.cgT=keepT;}
   return out;}
 // ajoute des jours au type choisi ; en congé, seulement tant qu'il reste des jours de ce type (sinon refusés, avec un message)
