@@ -1561,7 +1561,7 @@ function openDay(key){
   var cR=Math.max(0,computeCongesRest(date.getFullYear()));
   var lbl=fmtDate(date),factor=renduFactor(date),ramee=isSemaineRamenée(getMonday(date)),hsW=calcHSWeek(getMonday(date)),sett=settingsForYM(date.getFullYear()*12+date.getMonth());
   var _ovData=(S.overrides||{})[key];
-  var tt=vac&&vac!=='RH'?vLbl(vac,VAC):'';if(absent)tt=_excOf(key)?_excL(_excOf(key)):'Absent';else if(isFer)tt=vac&&vac!=='RH'?vLbl(vac,VAC):'Férié';else if(!vac)tt='Repos';
+  var tt=vac&&vac!=='RH'?vLbl(vac,VAC):'';if(absent)tt=_excOf(key)?_excL(_excOf(key)):'Absent';else if(isFer)tt=vac&&vac!=='RH'?vLbl(vac,VAC):'Férié';else if(vac==='RH')tt='RH';else if(!vac)tt='Repos';
   var dw=date.getDay();
   var _dvr=_dayVacRows(date,VAC),rows=_dvr.rows;if(_dvr.sched){window._autreVacsForDay=_dvr.acc;window._cycleVacsShown=_dvr.sched;}
   const gridCols=3; // vacations sur 3 colonnes, semaine comme week-end
