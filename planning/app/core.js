@@ -1327,7 +1327,7 @@ function _payPageHtml(ym){
   if(!vl)vl='<div style="color:var(--text3);padding:3px 0">Aucune.</div>';
   // En-tête et total brut comme l'ancien onglet Paie ; la colonne bulletin s'ajoute à gauche
   // écart détaillé : « bulletin / app » passe au-dessus du total brut
-  var _hasEc=c&&c.status==='ecart'&&(!_bulIgn(ym,c)||c.allIgn)&&(c.items||[]).some(function(i){return Math.abs(i.d)>0.005;});
+  var _hasEc=!window._ppNoEc&&c&&c.status==='ecart'&&(!_bulIgn(ym,c)||c.allIgn)&&(c.items||[]).some(function(i){return Math.abs(i.d)>0.005;});
   var h=(_hasEc?'':'<div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 0 2px"><span style="flex:1"></span>'+(c?'<span class="pp-n">bulletin</span>':'')+'<span class="pp-v">app</span></div>')
     +'<div class="hd-card out">';
   // total brut : sous la ligne de l'écart (Ignorer…), avec les autres totaux
@@ -1581,14 +1581,18 @@ function _svSalHtml(y){
   var igL=E.filter(function(e){return e.r.ni;}).map(function(e){return mh(e)+e.r.ig;}).join('');
   // mois choisi : sa page Paie se déplie sous les écarts (sans ses propres écarts, déjà au-dessus)
   var pOn=selM!=null&&window._svPay===selM;
-  var lkM=selM!=null?'<a class="tg-lk" onclick="_svPayT()">Paie '+(/^[aeiouy]/i.test(ML[selM%12])?'d’':'de ')+ML[selM%12].toLowerCase()+' <i class="ti ti-chevron-down rv-ch'+(pOn?' r':'')+'"></i></a>':'';
+  var lkM=selM!=null?'<div class="tg-bar"><span class="tg-fold" onclick="_svPayT()">Détail <i class="ti ti-chevron-down rv-ch'+(pOn?' r':'')+'"></i></span></div>':'';
   var pay='';if(pOn){window._ppNoEc=1;try{pay=_payPageHtml(selM);}finally{window._ppNoEc=0;}pay='<div id="sv-pay">'+pay+'</div>';}
   var ecC=rows?'<div class="hd-card out" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span><span></span>'+pill+'</div>'+fr
     +'<div class="tg-list"><div style="border-top:0.5px solid var(--border2);padding-top:3px">'+lst+'</div>'
-    +(igL||lkM?'<div class="tg-bar">'+(igL?'<span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+nIgT+' <i class="ti ti-chevron-down rv-ch'+(selM!=null?' r':'')+'"></i></span>':'<span></span>')+lkM+'</div>'
-      +(igL?'<div class="rv-det'+(selM!=null?' on':'')+'">'+igL+'</div>':''):'')
+    +(igL?'<div class="tg-bar"><span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+nIgT+' <i class="ti ti-chevron-down rv-ch'+(selM!=null?' r':'')+'"></i></span></div>'
+      +'<div class="rv-det'+(selM!=null?' on':'')+'">'+igL+'</div>':'')
+    // détail du mois choisi (sa page Paie), sous les ignorés
+    +lkM
     +'</div></div>':'';
-  return ecC+pay
+  // détail ouvert : il a déjà les totaux du mois et « depuis janvier », la case des totaux de l'année est retirée
+  if(pOn)return ecC+pay;
+  return ecC
     // En-tête des colonnes au-dessus de la case, à la même place que sur la page Paie du mois
     +(rows?'<div class="sv-pr" style="cursor:default;color:var(--text3);font-size:11px;padding:0 0 2px"><span class="l"></span><span class="s" style="color:var(--text3)">bulletin</span><b style="color:var(--text3);font-weight:400">app</b></div>':'')
     // Totaux alignés sur les colonnes des mois
