@@ -4452,6 +4452,20 @@ async function play(c, alts) {
         // codecs trouvés dans le flux lui-même (quand la liste HLS ne les annonce pas)
         hls.on(Hls.Events.MANIFEST_PARSED, (ev, d) => { const hm = Math.max(0, ...(d.levels || []).map(l => l.height || 0)); if (hm) vresNote(c, hm); });
         hls.on(Hls.Events.BUFFER_CODECS, (ev, d) => { S.found = { v: d.video && d.video.codec, a: d.audio && d.audio.codec, ch: d.audio && d.audio.metadata && d.audio.metadata.channelCount }; });
+        /* Raccords du flux (entrée/sortie de pub) : repère de raccord (cc) et format du son ou de l'image qui change, notés au
+           journal des pannes ; son qui change de format (5.1 → stéréo…) : lecteur réinitialisé quand la lecture arrive au raccord
+           (sinon image figée et son qui se répète), au même endroit */
+        let sig = '', cc = -1;
+        hls.on(Hls.Events.FRAG_CHANGED, (ev, d) => { const f = d && d.frag; if (!f || c.vod) return; if (cc >= 0 && f.cc !== cc) incident(c, 'flux : repère de raccord (' + cc + ' → ' + f.cc + ')'); cc = f.cc; });
+        hls.on(Hls.Events.FRAG_PARSING_INIT_SEGMENT, (ev, d) => {
+          if (c.vod) return; const tr = (d && d.tracks) || {}, a = tr.audio || tr.audiovideo, v = tr.video;
+          const ns = [a && a.codec, a && a.metadata && a.metadata.channelCount, v && v.codec, v && v.metadata && v.metadata.height].map(x => x || '').join('|');
+          if (!sig) { sig = ns; return; } if (ns === sig) return;
+          const [a0, c0, v0, h0] = sig.split('|'), [a1, c1, v1, h1] = ns.split('|'), aud = a0 !== a1 || c0 !== c1; sig = ns;
+          incident(c, 'flux : ' + [aud ? 'son ' + (a0 + (c0 ? ' ' + c0 + 'c' : '')) + ' → ' + (a1 + (c1 ? ' ' + c1 + 'c' : '')) : '', v0 !== v1 || h0 !== h1 ? 'image ' + (h0 || v0) + ' → ' + (h1 || v1) : ''].filter(Boolean).join(', ') + (aud ? ' → réinitialisation' : ''));
+          // le morceau est lu d'avance : réinitialisation quand la lecture arrive au raccord (voir FRZ)
+          if (aud && d.frag && isFinite(d.frag.start) && d.frag.start > video.currentTime - 1) FRZ.splice = { c, at: d.frag.start };   // (déjà passé : relecture après une réinitialisation)
+        });
         hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => setTimeout(applyTrackPrefs, 0));
         hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => setTimeout(applyTrackPrefs, 0));
         hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, renderTrackMenu);
@@ -4508,12 +4522,19 @@ setInterval(() => {
   const c = S.current;
   if (!c || c.vod || video.paused || video.seeking || video.readyState < 3 || !/^(hls|mpegts|native)$/.test(S.engine || '')) { FRZ.n = 0; FRZ.f = -1; return; }
   const q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null, f = q ? q.totalVideoFrames : (video.webkitDecodedFrameCount || 0), t = video.currentTime;
+  // raccord où le format du son change (repéré à la lecture d'avance du flux) : atteint → réinitialisation
+  const sp = FRZ.splice; if (sp && (sp.c !== c || t > sp.at + 20)) FRZ.splice = null;
+  else if (sp && t >= sp.at - 0.25) { FRZ.splice = null; frzFix(c, 'raccord : format du son changé'); return; }
   if (!f || FRZ.f < 0) { FRZ.f = f; FRZ.t = t; FRZ.n = 0; return; }
   const back = t < FRZ.t - 0.3, stuck = f === FRZ.f && t > FRZ.t + 0.2;
   FRZ.n = back || stuck ? FRZ.n + (back ? 2 : 1) : 0; FRZ.f = f; FRZ.t = t;
   if (FRZ.n < 3 || Date.now() - FRZ.at < 8000) return;
+  frzFix(c, 'image figée, son en boucle (raccord de pub) → resynchronisation', true);
+}, 500);
+function frzFix(c, why, log) {
+  if (Date.now() - FRZ.at < 4000 || S.current !== c) return;
   FRZ.n = 0; FRZ.at = Date.now(); FRZ.f = -1;
-  incident(c, 'image figée, son en boucle (raccord de pub) → resynchronisation');
+  if (log) incident(c, why);
   try {
     if (S.engine === 'hls' && hls) {
       // reprise au même endroit (replay, différé) ; au direct si on y était
@@ -4523,7 +4544,7 @@ setInterval(() => {
     } else if (S.engine === 'mpegts' && mts) { mts.unload(); mts.load(); video.play().catch(() => {}); }
     else { const u = video.currentSrc || video.src, t0 = video.currentTime, keep = !!c.rp; if (u) { video.src = u; video.load(); if (keep) video.addEventListener('loadedmetadata', () => { video.currentTime = t0 + 0.2; }, { once: true }); video.play().catch(() => {}); } }
   } catch (e) {}
-}, 500);
+}
 
 video.addEventListener('error', () => { if (video.getAttribute('src') && attempt) attempt.ko(); });
 
