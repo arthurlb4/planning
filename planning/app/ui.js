@@ -2346,7 +2346,9 @@ function _pmEnd(){window._PM=null;_pmPaint(true);if(window.pcSync)setTimeout(pcS
 // jour sélectionnable : à poser (travaillé, libre) ou, pour Retirer, déjà posé
 // en Congé, un congé déjà posé se choisit aussi : il prend le type sélectionné (Principaux, Ancienneté…)
 // en Congé, un rendu posé se choisit aussi (il devient congé) ; en Rendu, un congé posé devient rendu
-function _pmOk(k,t){var c=(S.conges||{})[k];return t==='del'?!!c:t==='cg'&&(c==='cg'||c==='rend'||c==='rend-hist')?true:t==='rend'&&c==='cg'?true:_psOk(k);}
+function _pmOk(k,t){var c=(S.conges||{})[k];return t==='del'?!!c:t==='cg'&&(c==='cg'||c==='rend'||c==='rend-hist')?true:t==='rend'&&(c==='cg'||c==='rend'||c==='rend-hist')?true:_psOk(k);}
+// jour déjà posé du type choisi (congé du même type, ou rendu) : le toucher le retire
+function _pmSameDone(k,P){var c=(S.conges||{})[k];return P.type==='cg'?c==='cg'&&cgTypeOf(k)===P.cgT:P.type==='rend'?c==='rend'||c==='rend-hist':false;}
 // jour déjà posé autrement que le type choisi (rendu → congé, congé → rendu)
 function _pmConv(k,t){var c=(S.conges||{})[k];return t==='cg'?c==='rend'||c==='rend-hist':t==='rend'?c==='cg':false;}
 function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('pm-bar');if(!b){b=document.createElement('div');b.id='pm-bar';if(window.MutationObserver)new MutationObserver(function(){requestAnimationFrame(_segSync);}).observe(b,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});var pc=document.body.classList.contains('pc')&&document.getElementById('pc-body');if(pc)pc.insertBefore(b,pc.firstChild);else document.body.appendChild(b);} // PC : dans le panneau de droite
@@ -2402,8 +2404,8 @@ function _pmWeek(){var P=window._PM;if(!P||!P.last)return;var k=P.last,m=getMond
   var end=function(){var P=window._PM;if(!drag||!P)return;var D=drag;drag=null;P.last=D.b;
     // congé déjà choisi avec un autre type : le toucher (ou le glisser) lui donne le type sélectionné
     if(D.moved){var old=P.sel;P.sel=P.tmp||P.sel;if(!D.rm)_pmAdd(P,D.R||[],old);else P.warn=null;}
-    else if(_pmOk(D.a,P.type)){if(same(P,D.a)){delete P.sel[D.a];P.warn=null;}else _pmAdd(P,[D.a]);}
-    if(P.last&&!P.sel[P.last])P.last=null; // jour retiré : « Semaine » ne part plus de lui
+    else if(_pmOk(D.a,P.type)){if(same(P,D.a)||P.sel[D.a]==='del'){delete P.sel[D.a];P.warn=null;}else if(_pmSameDone(D.a,P)){P.sel[D.a]='del';P.warn=null;}else _pmAdd(P,[D.a]);}
+    if(P.last&&(!P.sel[P.last]||P.sel[P.last]==='del'&&P.type!=='del'))P.last=null; // jour retiré : « Semaine » ne part plus de lui
     P.tmp=null;_haptic();_pmPaint();};
   // seul un jour qu'on peut choisir (ou déjà choisi) démarre une sélection ; ailleurs (repos…), glisser change de mois comme d'habitude
   var on=function(e){var P=window._PM,k=P&&keyOf(e.target);return !!k&&(_pmOk(k,P.type)||!!P.sel[k]);};
