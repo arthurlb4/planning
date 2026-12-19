@@ -1309,6 +1309,10 @@ function _svPick(ym){_haptic();window._svM=window._svM===ym?null:ym;var el=docum
   var oL=el.querySelector('.tg-list'),oH=oL?oL.getBoundingClientRect().height:0;el.innerHTML=_svSalHtml(window._svYear||NOW.getFullYear());
   var L=el.querySelector('.tg-list');if(L&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){L.classList.add('a-in');var nH=L.getBoundingClientRect().height;
     if(oH&&Math.abs(nH-oH)>1){L.style.height=oH+'px';L.style.overflow='hidden';void L.offsetHeight;L.style.transition='height .26s ease';L.style.height=nH+'px';setTimeout(function(){L.style.height='';L.style.overflow='';L.style.transition='';},300);}}}
+// Paie du mois choisi : dépliée ou repliée sous les écarts, en fondu et hauteur douce
+function _svPayT(){_haptic();var ym=window._svM;window._svPay=window._svPay===ym?null:ym;var el=document.querySelector('#modal-root #sv-sal');if(!el)return;
+  el.innerHTML=_svSalHtml(window._svYear||NOW.getFullYear());var P=document.getElementById('sv-pay');
+  if(P&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){var h=P.getBoundingClientRect().height;P.style.height='0';P.style.overflow='hidden';P.style.opacity='0';void P.offsetHeight;P.style.transition='height .28s ease,opacity .28s ease';P.style.height=h+'px';P.style.opacity='1';setTimeout(function(){P.style.height='';P.style.overflow='';P.style.transition='';},320);}}
 function _svYearGo(y){var cur=window._svYear||NOW.getFullYear();_swipeGo(y>cur?1:-1,function(){openBulletinsCal(y);});}
 
 _ringSvg.n=0;

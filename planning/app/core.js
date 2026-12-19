@@ -1350,7 +1350,8 @@ function _payPageHtml(ym){
       // tout ignoré (ou le reste conforme) : le montant ignoré dans la colonne bulletin
       +(/cart?s? ignorés/i.test(msg)&&_iT?'<span class="pp-n" style="font-weight:400;color:var(--text3)">'+_iT.replace(/\s*€/,'')+'</span>':'')
       +(c.status==='ecart'&&c.items.length?'<a style="font-weight:400;color:var(--blue);cursor:pointer;margin-left:auto;min-width:66px;text-align:right;flex-shrink:0;white-space:nowrap" onclick="event.stopPropagation();_bulIgnAct('+ym+',\'*\','+(c.items.every(function(i){return i.ign;})?0:1)+')">'+(c.items.every(function(i){return i.ign;})?'Ne plus rien ignorer':'Tout ignorer')+'</a>':'')+'</div>';
-    h+=(_EH?_EH+_MLn+(c._fold?'<div class="rv-det">'+c._fold.det+'</div>':''):_MLn)
+    // window._ppNoEc : page ouverte sous les écarts de Paie de l'année, qui les montre déjà
+    h+=(window._ppNoEc?'':_EH?_EH+_MLn+(c._fold?'<div class="rv-det">'+c._fold.det+'</div>':''):_MLn)
     // Écarts ignorés en partie : combien et leur montant, sur une ligne à part
     // lignes que l'app ne calcule pas (indemnité, rattrapages…) : comprises dans le total ci-dessus, séparées ici
     // Montant des écarts ignorés dans la colonne bulletin (ligne à part si d'autres écarts restent)
@@ -1578,19 +1579,22 @@ function _svSalHtml(y){
   var lst=E.filter(function(e){return e.r.n;}).map(function(e){return mh(e)+e.r.on;}).join('')
     ||'<div style="padding:8px 0 4px;color:var(--text3)">Pas d’écart</div>';
   var igL=E.filter(function(e){return e.r.ni;}).map(function(e){return mh(e)+e.r.ig;}).join('');
-  var lkM=selM!=null?'<a class="tg-lk" onclick="openBulletinModal('+selM+',\'recap\')">Paie '+(/^[aeiouy]/i.test(ML[selM%12])?'d’':'de ')+ML[selM%12].toLowerCase()+' ›</a>':'';
+  // mois choisi : sa page Paie se déplie sous les écarts (sans ses propres écarts, déjà au-dessus)
+  var pOn=selM!=null&&window._svPay===selM;
+  var lkM=selM!=null?'<a class="tg-lk" onclick="_svPayT()">Paie '+(/^[aeiouy]/i.test(ML[selM%12])?'d’':'de ')+ML[selM%12].toLowerCase()+' <i class="ti ti-chevron-down rv-ch'+(pOn?' r':'')+'"></i></a>':'';
+  var pay='';if(pOn){window._ppNoEc=1;try{pay=_payPageHtml(selM);}finally{window._ppNoEc=0;}pay='<div id="sv-pay">'+pay+'</div>';}
   var ecC=rows?'<div class="hd-card out" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span><span></span>'+pill+'</div>'+fr
     +'<div class="tg-list"><div style="border-top:0.5px solid var(--border2);padding-top:3px">'+lst+'</div>'
     +(igL||lkM?'<div class="tg-bar">'+(igL?'<span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+nIgT+' <i class="ti ti-chevron-down rv-ch'+(selM!=null?' r':'')+'"></i></span>':'<span></span>')+lkM+'</div>'
       +(igL?'<div class="rv-det'+(selM!=null?' on':'')+'">'+igL+'</div>':''):'')
     +'</div></div>':'';
-  return ecC
+  return ecC+pay
     // En-tête des colonnes au-dessus de la case, à la même place que sur la page Paie du mois
     +(rows?'<div class="sv-pr" style="cursor:default;color:var(--text3);font-size:11px;padding:0 0 2px"><span class="l"></span><span class="s" style="color:var(--text3)">bulletin</span><b style="color:var(--text3);font-weight:400">app</b></div>':'')
     // Totaux alignés sur les colonnes des mois
     +'<div class="hd-card out">'
     // mois choisi : son brut (bulletin / estimé), au-dessus des totaux de l'année
-    +(selM!=null&&estM[selM%12]?'<div class="sv-pr" style="cursor:default;padding:2px 0 6px;margin-bottom:4px;border-bottom:0.5px solid var(--border2)"><span class="l" style="font-size:11px">brut '+ML[selM%12].toLowerCase()+'</span><span class="s" style="width:auto;min-width:78px;color:var(--text)">'+(estM[selM%12].b!=null?fe(estM[selM%12].b):'—')+'</span><b style="width:auto;min-width:66px;font-size:15px;font-weight:700">'+fe(estM[selM%12].a)+'</b><i></i></div>':'')
+    +(selM!=null&&!pOn&&estM[selM%12]?'<div class="sv-pr" style="cursor:default;padding:2px 0 6px;margin-bottom:4px;border-bottom:0.5px solid var(--border2)"><span class="l" style="font-size:11px">brut '+ML[selM%12].toLowerCase()+'</span><span class="s" style="width:auto;min-width:78px;color:var(--text)">'+(estM[selM%12].b!=null?fe(estM[selM%12].b):'—')+'</span><b style="width:auto;min-width:66px;font-size:15px;font-weight:700">'+fe(estM[selM%12].a)+'</b><i></i></div>':'')
     +'<div class="sv-pr" style="cursor:default;padding:2px 0 4px"><span class="l" style="font-size:11px">total brut estimé</span><b style="width:auto;min-width:66px;font-size:17px;font-weight:700">'+(rows?fe(tot):'—')+'</b><i></i></div>'
     // Payé depuis janvier au-dessus de la colonne bulletin : ✓ conforme, ⚠ à vérifier, rien si les écarts restants sont ignorés
     +(rows?'<div class="sv-pr" style="cursor:default;padding:2px 0 4px;font-size:11px"><span class="l" style="line-height:1.4">payé depuis janvier<br>'+(nB?nB+' bulletin'+(nB>1?'s':'')+(nBad?'<br>'+nBad+' à vérifier':''):'aucun bulletin')+'</span><span class="s" style="width:auto;min-width:78px;color:var(--text)">'+(nB?fe(tB)+(nBad?' <span style="color:var(--amber)">⚠</span>':nIg?'':' <span style="color:var(--green)"><span class="tk">✓</span></span>'):'—')+'</span><b style="width:auto;min-width:66px;opacity:.6">'+(nB?fe(tBe):'')+'</b><i></i></div>':'')
