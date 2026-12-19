@@ -3141,6 +3141,8 @@ function rhCompareShow(rh,silent){
   const igRest=bad(restH)&&_rhCIgn('rest',restH);let ignSum=igRest?restH:0;
   // Reports différents : gérés dans la page Rendus (rappelés dans les détails)
   const tRep=_rhRepOf(rh),repL=Object.keys(tRep).map(Number).filter(ym=>ym<asOfYM&&ym>=R.st.genFrom-3&&tRep[ym]!==getEphExtensions(ym)).sort((a,b)=>a-b);
+  // reports différents : une ligne d'écart (sans montant), le rond applique le report du tableau
+  repL.forEach(ym=>it({g:'cor',ym,rep:1,v:0,t:'Reports · '+MF[ym%12]+yr(ym),t2:'reports',s:'tableau '+(tRep[ym]?'+'+tRep[ym]*3+' mois':'aucun')+' <span style="color:var(--border)">|</span> app '+(getEphExtensions(ym)?'+'+getEphExtensions(ym)*3+' mois':'aucun'),go:'rhApplyReports('+JSON.stringify([[ym,tRep[ym]]])+')',lb:'Report comme le tableau'}));
   const G=g=>its.filter(o=>o.g===g),rec=G('rec'),cor=G('cor'),neu=G('neu'),done=G('done'),nTodo=rec.length+cor.length;
   const dTot=eH+eM,de=dTot-ignSum; // + : le tableau vous laisse plus
   if(S.profile){const _c={ed:dk(asOf),d:Math.round(-dTot),de:Math.round(-de),lost:lostL,n:nTodo};const _o=S.profile.rhCmp;if(!_o||_o.ed!==_c.ed||_o.d!==_c.d||_o.de!==_c.de||_o.n!==_c.n||JSON.stringify(_o.lost||[])!==JSON.stringify(lostL)){S.profile.rhCmp=_c;saveState();if(!silent)try{render();}catch(e){}}}
@@ -3196,7 +3198,7 @@ function rhCompareShow(rh,silent){
   // écarts à voir d'abord, réglés ensuite ; ceux déjà réglés à l'ouverture de la page sont rangés dans un dépliant
   const oid=o=>o.t+'|'+o.ym;if(!document.querySelector('#modal-root .tg-page'))window._tgDone0=new Set(its.filter(o=>o.g==='done').map(oid));
   const D0=window._tgDone0||new Set(),old=o=>o.g==='done'&&D0.has(oid(o));
-  const DT=its.filter(o=>(o.g==='rec'||o.g==='cor'||o.g==='done')&&(o.v||o.g==='done')&&(selM==null||o.ym===selM)).sort((a,b)=>((a.g==='done')-(b.g==='done'))||((a.ym!=null?a.ym:1e9)-(b.ym!=null?b.ym:1e9)));
+  const DT=its.filter(o=>(o.g==='rec'||o.g==='cor'||o.g==='done')&&(o.v||o.rep||o.g==='done')&&(selM==null||o.ym===selM)).sort((a,b)=>((a.g==='done')-(b.g==='done'))||((a.ym!=null?a.ym:1e9)-(b.ym!=null?b.ym:1e9)));
   const ON=DT.filter(o=>o.g!=='done');let sn=ON.reduce((t,o)=>t+(o.v<0?o.v:0),0),sp=ON.reduce((t,o)=>t+(o.v>0?o.v:0),0);
   // ce que les lignes n'expliquent pas (expiration, matelas…) : une ligne à part, pour que le total égale l'écart
   const oth=selM==null?de-(sn+sp):0;if(bad(oth)){DT.push({g:'neu',v:oth,t:'Autres écarts',s:'expiration, matelas : conséquence des écarts ci-dessus'});ON.push(DT[DT.length-1]);if(oth<0)sn+=oth;else sp+=oth;}
@@ -3231,14 +3233,14 @@ function rhCompareShow(rh,silent){
   const lostNote=its.filter(o=>o.g==='rec'&&!o.v&&o.vt).map(o=>'<div class="tg-note"><i class="ti ti-alert-triangle" style="color:var(--amber)"></i><div><b>'+o.t+' · '+o.vt+'</b><br>'+o.s+'. '+o.m+'</div></div>').join('');
   // « tableau / app » au-dessus de la case des totaux, comme « bulletin / app »
   const totCase='<div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 12px 2px"><span style="flex:1"></span><span class="pp-n">tableau</span><span class="pp-v">app</span></div>'
-    +'<div class="hd-card" style="font-size:13px">'+[['Heures de rendus',R.tabH,R.appH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM]]:[]).map((x,i)=>'<div class="pp-r" style="padding:3px 0"><span class="pp-l">'+x[0]+'</span><span class="pp-n" style="font-size:13px;color:'+(bad(x[1]-x[2])?'var(--amber)':'var(--text2)')+'">'+(bad(x[1]-x[2])?'⚠ ':'')+fmtMin(x[1])+'</span><b style="'+(i?'':'font-size:15px;')+'color:var(--text)">'+fmtMin(x[2])+'</b></div>').join('')
+    +'<div class="hd-card" style="font-size:13px">'+[['Heures de rendus',R.tabH,R.appH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM]]:[]).concat([['Rendus posés',R.consT+R.matT,cA0+mA0]]).map((x,i)=>'<div class="pp-r" style="padding:3px 0"><span class="pp-l">'+x[0]+'</span><span class="pp-n" style="font-size:13px;color:'+(bad(x[1]-x[2])?'var(--amber)':'var(--text2)')+'">'+(bad(x[1]-x[2])?'⚠ ':'')+fmtMin(x[1])+'</span><b style="'+(i?'':'font-size:15px;')+'color:var(--text)">'+fmtMin(x[2])+'</b></div>').join('')
     +'<div class="tg-pills"><button class="adj-pill" onclick="_rhView()"><i class="ti ti-table"></i>Voir le tableau</button><button class="adj-pill" onclick="rhCompareOpen()"><i class="ti ti-file-import"></i>Importer</button></div></div>';
   const html='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet rv-sheet tabmod tg-page">'+head
     +'<div style="font-size:11px;color:var(--text3);text-align:center;margin:0 0 10px">tableau du '+fd(dk(asOf))+'</div>'
     +ecCase+lostNote+totCase
     +(selM==null?restNote:'')
     +(selM==null&&neu.length?fold('Sans effet',neu.length+'',neu.map(row).join(''),false):'')
-    +(selM==null?fold('Détails','rendus déduits, reports, départ',consTbl+repTxt+depTxt):'')
+    +'<div class="tg-foot">Départ du calcul : '+_startTxt(R.st).split(' · ')[0]+' · '+link('Changer','openStartModal()')+'</div>'
     +'<div style="height:6px"></div><button class="mcancel mclose" onclick="closeModal()">Fermer</button>'
     +'</div></div>';
   // page redessinée (reprise, mois choisi) : les dépliants ouverts le restent, à la même hauteur
