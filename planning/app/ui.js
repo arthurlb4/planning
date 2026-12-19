@@ -3238,7 +3238,7 @@ function rhCompareShow(rh,silent){
     +'<div class="hd-card" style="font-size:13px">'+[['Heures de rendus',R.tabH,R.appH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM]]:[]).concat([['Rendus posés',R.consT+R.matT,R.consA+R.matA]]).map((x,i)=>'<div class="pp-r" style="padding:6px 0"><span class="pp-l">'+x[0]+'</span><span class="pp-n" style="font-size:13px;color:'+(bad(x[1]-x[2])?'var(--amber)':'var(--text2)')+'">'+(bad(x[1]-x[2])?'⚠ ':'')+fmtMin(x[1])+'</span><b style="'+(i?'':'font-size:15px;')+'color:var(--text)">'+fmtMin(x[2])+'</b></div>').join('')
     +'<div class="tg-pills"><button class="adj-pill" onclick="_rhView()"><i class="ti ti-table"></i>Voir le tableau</button><button class="adj-pill" onclick="rhCompareOpen()"><i class="ti ti-file-import"></i>Importer</button></div></div>';
   const html='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet rv-sheet tabmod tg-page">'+head
-    +ecCase+lostNote+totCase
+    +'<div style="height:14px"></div>'+ecCase+lostNote+totCase
     +(selM==null?restNote:'')
     +(selM==null&&neu.length?fold('Sans effet',neu.length+'',neu.map(row).join(''),false):'')
     +'<div class="tg-foot">Dernier tableau importé : '+fd(dk(asOf))+'<br>Départ du calcul : '+_startTxt(R.st).split(' · ')[0]+' · '+link('Changer','openStartModal()')+'</div>'
