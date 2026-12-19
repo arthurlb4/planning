@@ -3089,7 +3089,7 @@ function rhCompareShow(rh,silent){
   const tNat={};rh.lines.forEach(l=>{if(!l.nature)return;const k=_rhNatKey(l.nature);(tNat[l.ym]=tNat[l.ym]||{})[k]=((tNat[l.ym]||{})[k]||0)+l.acq;});
   const acqRows=[],acqIts=[];
   for(let ym=R.st.genFrom;ym<asOfYM;ym++){const T=tNat[ym]||{},A=R.nat[ym]||{},s=Object.values(T).reduce((a,b)=>a+b,0),a=R.acq[ym]||0,adj=R.adjM[ym]||0;if(!s&&!a)continue;acqRows.push({ym,s,a,adj});
-    const ks=[...new Set(Object.keys(A).filter(k=>A[k]>0).concat(Object.keys(T)))],diffs=ks.map(k=>({k,s:T[k]||0,a:k.startsWith('autre:')?0:(A[k]||0)})).filter(x=>bad(x.a-x.s)),used=new Set();
+    const ks=[...new Set(Object.keys(A).filter(k=>A[k]>0).concat(Object.keys(T)))],diffs=ks.map(k=>({k,s:Math.round(T[k]||0),a:k.startsWith('autre:')?0:Math.round(A[k]||0)})).filter(x=>bad(x.a-x.s)),used=new Set();
     const daysOf=k=>(k==='hs'?(R.det[ym+':hs']||[]).concat(R.det[ym+':ram']||[]):(R.det[ym+':'+k]||[])).map(x=>(/^\d{4}-/.test(x.lbl)?dayL(x.lbl).replace(/^./,c=>c.toUpperCase()).replace(/ 1 /,' 1er '):x.lbl)+' · '+fmtMin(x.v));
     // même durée rangée dans une autre catégorie : sans effet
     diffs.filter(x=>x.a>x.s).forEach(x=>{const y=diffs.find(z=>z.a<z.s&&!used.has(z)&&Math.abs((z.a-z.s)+(x.a-x.s))<2);if(!y||used.has(x))return;used.add(x);used.add(y);
@@ -3113,11 +3113,11 @@ function rhCompareShow(rh,silent){
       m:x.dl.join('<br>'),keys:[[x.ik,x.e]],lb:x.ig?'Annuler':'Prendre la valeur du tableau'});});
   // 2. Rendus des semaines citées par le gestionnaire (d = app − tableau : + le tableau en déduit moins)
   Object.keys(rh.weeks||{}).map(Number).sort((a,b)=>a-b).forEach(w=>{const mon=_rhWeekMon(asOf.getFullYear(),w);if(dk(new Date(mon.getTime()+6*864e5))<=R.st.from||(rh.lastWeek&&w>rh.lastWeek))return;
-    const c=rh.weeks[w],a=R.wkA[w]||0,d=a-c;if(!bad(d))return;const ik='wkm'+(mon.getFullYear()*12+mon.getMonth())+'s'+w,ig=_rhCIgn(ik,d);
+    const c=Math.round(rh.weeks[w]||0),a=Math.round(R.wkA[w]||0),d=a-c;if(!bad(d))return;const ik='wkm'+(mon.getFullYear()*12+mon.getMonth())+'s'+w,ig=_rhCIgn(ik,d);
     it({g:ig?'done':d<0?'rec':'cor',ym:mon.getFullYear()*12+mon.getMonth(),t:'Rendus semaine '+w,t2:'rendus semaine '+w,v:d,s:'déduits : tableau '+nil(c)+' <span style="color:var(--border)">|</span> app '+nil(a),keys:[[ik,d]],
       lb:ig?'Annuler':'Prendre la valeur du tableau'});});
   // 3. Matelas ou heures : le gestionnaire prend parfois sur des heures acquises après coup (même total)
-  const eH=R.tabH-R.appH,eM=R.hasMat?R.tabM-R.appM:0,acqE=acqRows.reduce((t,r)=>t+r.s-r.a,0),consE=R.consA-R.consT,matE=R.matA-R.matT;
+  const eH=Math.round(R.tabH)-Math.round(R.appH),eM=R.hasMat?Math.round(R.tabM)-Math.round(R.appM):0,acqE=acqRows.reduce((t,r)=>t+r.s-r.a,0),consE=R.consA-R.consT,matE=R.matA-R.matT;
   const xk=Object.keys(pr.ignRhC||{}).filter(k=>/^xfer\d+$/.test(k))[0],xv=xk?pr.ignRhC[xk]:0;
   const xfer=R.hasMat&&bad(matE)&&bad(consE)&&(matE>0)!==(consE>0)?Math.sign(matE)*Math.min(Math.abs(matE),Math.abs(consE)):0;
   if(bad(xfer)&&(matE>0&&R.matK.length||xk))it({g:'neu',t:'Matelas ou heures',v:0,s:matE>0?'Le gestionnaire a posé '+fmtMin(matE)+' sur vos heures, l’app sur le matelas':'Reprise à ajuster de '+fmtMin(-matE),
@@ -3219,7 +3219,6 @@ function rhCompareShow(rh,silent){
       +(bad(de)?'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(de<0?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+fH(de)+'</span>':'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:var(--green);padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">0h00</span>')+'</div>'
     +frise
     +'<div class="tg-list">'
-    +(selM!=null?'<div style="font-size:12px;margin:6px 0 0">'+MFc(selM)+yr(selM)+' · '+link('Tous les mois','_tgPick(null)')+'</div>':'')
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(DT.some(o=>!old(o))?grpE(DT.filter(o=>!old(o))):DT.length?'':selM!=null&&!DT.length?'<div style="padding:8px 0 4px;color:var(--text3)">Pas d’écart</div>':'<div class="tg-ok" style="padding:6px 0"><i class="ti ti-circle-check"></i> Identique au tableau</div>')
     // une seule ligne : dépliant des ignorés à gauche, « Tout ignorer » à droite ; les ignorés se déplient dessous
     +(()=>{const lk=open.length?(ks.length?link('Tout ignorer','rhIgnMany('+ksJs(ks)+',1)'):''):done.length?link('Ne plus rien ignorer','rhRevertAll()'):'',fo=DT.some(old);if(!lk&&!fo)return '';
@@ -3233,14 +3232,13 @@ function rhCompareShow(rh,silent){
   const lostNote=its.filter(o=>o.g==='rec'&&!o.v&&o.vt).map(o=>'<div class="tg-note"><i class="ti ti-alert-triangle" style="color:var(--amber)"></i><div><b>'+o.t+' · '+o.vt+'</b><br>'+o.s+'. '+o.m+'</div></div>').join('');
   // « tableau / app » au-dessus de la case des totaux, comme « bulletin / app »
   const totCase='<div class="pp-r" style="font-size:11px;color:var(--text3);padding:0 12px 2px"><span style="flex:1"></span><span class="pp-n">tableau</span><span class="pp-v">app</span></div>'
-    +'<div class="hd-card" style="font-size:13px">'+[['Heures de rendus',R.tabH,R.appH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM]]:[]).concat([['Rendus posés',R.consT+R.matT,R.consA+R.matA]]).map((x,i)=>'<div class="pp-r" style="padding:3px 0"><span class="pp-l">'+x[0]+'</span><span class="pp-n" style="font-size:13px;color:'+(bad(x[1]-x[2])?'var(--amber)':'var(--text2)')+'">'+(bad(x[1]-x[2])?'⚠ ':'')+fmtMin(x[1])+'</span><b style="'+(i?'':'font-size:15px;')+'color:var(--text)">'+fmtMin(x[2])+'</b></div>').join('')
+    +'<div class="hd-card" style="font-size:13px">'+[['Heures de rendus',R.tabH,R.appH]].concat(R.hasMat?[['Matelas',R.tabM,R.appM]]:[]).concat([['Rendus posés',R.consT+R.matT,R.consA+R.matA]]).map((x,i)=>'<div class="pp-r" style="padding:6px 0"><span class="pp-l">'+x[0]+'</span><span class="pp-n" style="font-size:13px;color:'+(bad(x[1]-x[2])?'var(--amber)':'var(--text2)')+'">'+(bad(x[1]-x[2])?'⚠ ':'')+fmtMin(x[1])+'</span><b style="'+(i?'':'font-size:15px;')+'color:var(--text)">'+fmtMin(x[2])+'</b></div>').join('')
     +'<div class="tg-pills"><button class="adj-pill" onclick="_rhView()"><i class="ti ti-table"></i>Voir le tableau</button><button class="adj-pill" onclick="rhCompareOpen()"><i class="ti ti-file-import"></i>Importer</button></div></div>';
   const html='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet rv-sheet tabmod tg-page">'+head
-    +'<div style="font-size:11px;color:var(--text3);text-align:center;margin:0 0 10px">tableau du '+fd(dk(asOf))+'</div>'
     +ecCase+lostNote+totCase
     +(selM==null?restNote:'')
     +(selM==null&&neu.length?fold('Sans effet',neu.length+'',neu.map(row).join(''),false):'')
-    +'<div class="tg-foot">Départ du calcul : '+_startTxt(R.st).split(' · ')[0]+' · '+link('Changer','openStartModal()')+'</div>'
+    +'<div class="tg-foot">Dernier tableau importé : '+fd(dk(asOf))+'<br>Départ du calcul : '+_startTxt(R.st).split(' · ')[0]+' · '+link('Changer','openStartModal()')+'</div>'
     +'<div style="height:6px"></div><button class="mcancel mclose" onclick="closeModal()">Fermer</button>'
     +'</div></div>';
   // page redessinée (reprise, mois choisi) : les dépliants ouverts le restent, à la même hauteur
