@@ -1099,7 +1099,7 @@ function bulIgnL(ym,id,on){var pr=S.profile,c=_bulCompare(S.bulletins[ym]),it=c.
   if(!pr.ignBulL)pr.ignBulL={};var m=pr.ignBulL[ym]||(pr.ignBulL[ym]={});
   if(id==='*')c.items.forEach(function(i){if(on)m[i.id]=i.d;else delete m[i.id];}); // tout ignorer / ne plus rien ignorer
   else if(on&&it)m[id]=it.d;else delete m[id];if(!Object.keys(m).length)delete pr.ignBulL[ym];
-  var sh=document.querySelector('#modal-root .sheet'),st=sh?sh.scrollTop:0;saveState();render();openBulletinModal(ym);var s2=document.querySelector('#modal-root .sheet');if(s2){s2.style.animation='none';s2.scrollTop=st;}}
+  var sh=document.querySelector('#modal-root .sheet'),st=sh?sh.scrollTop:0,yr=!!document.querySelector('#modal-root #sv-sal');saveState();render();if(yr)openBulletinsCal(window._svYear);else openBulletinModal(ym);var s2=document.querySelector('#modal-root .sheet');if(s2){s2.style.animation='none';s2.scrollTop=st;}}
 
 function rhIgnC(k,v,on){pushUndo(/^(acq|wkm)/.test(k)?(on?'Différence reprise du tableau':'Reprise du tableau annulée'):(on?'Différence ignorée':'Différence de nouveau comptée'));var pr=S.profile;if(!pr.ignRhC)pr.ignRhC={};if(on)pr.ignRhC[k]=v;else delete pr.ignRhC[k];delete pr.ignRh;try{recalcAllMatelas();}catch(e){}saveState();rhOpenFrom(window._rvFrom||'recap');render();}
 // Plusieurs différences d'un coup (un mois, les semaines) : reprises du tableau ou annulées, une seule étape à annuler
@@ -1310,6 +1310,9 @@ function openBulletinsCal(y){
   _swipeNav(function(nd){window._svYear=y+nd;openBulletinsCal(y+nd);},function(){openMergedRenduCgModal(6,2);}); // glisser : année voisine ; depuis le bord gauche : retour à Suivi
 }
 
+// Paie de l'année : un mois touché ne montre que ses écarts (le même une seconde fois : toute l'année)
+function _svPick(ym){_haptic();window._svM=window._svM===ym?null:ym;var sh=document.querySelector('#modal-root .sheet'),st=sh?sh.scrollTop:0;openBulletinsCal(window._svYear);
+  var s2=document.querySelector('#modal-root .sheet');if(s2){s2.style.animation='none';s2.scrollTop=st;var L=s2.querySelector('#sv-sal .tg-list');if(L)L.classList.add('a-in');}}
 function _svYearGo(y){var cur=window._svYear||NOW.getFullYear();_swipeGo(y>cur?1:-1,function(){openBulletinsCal(y);});}
 
 _ringSvg.n=0;

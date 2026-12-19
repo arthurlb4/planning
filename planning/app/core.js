@@ -1477,7 +1477,7 @@ function _bilanCount(y,toMonth,toDay){
 // Écart des bulletins, tous mois confondus (tuile Suivi et Vérification)
 // Détail de l'écart d'un bulletin : ce qui n'a pas été perçu, le trop perçu (ligne par ligne, avec les quantités), puis ce qui est hors écart
 var _ECL={antenne:'Prime antenne',matin:'Prime matin',reel:'Prime réalisation',coord:'Prime coordination',nuit:'Nuit',hsLow:'HS ≤8h',hsHigh:'HS >8h',fer:'Fériés',dim:'Dimanche',rh:'Repos hebdo',panier:'Paniers',absResto:'Abs. restauration',cp:'Congés payés',autre:'Autre'};
-function _bulEcartHtml(c,b,IT){
+function _bulEcartHtml(c,b,IT,ro){ // ro : seulement les lignes (comptées puis ignorées), pour la page Paie de l'année
   var fe=function(x){return fmtEuro(Math.abs(x));};
   // libellé + explication sur une 2e ligne (plus lisible qu'une phrase coupée dans la colonne)
   var lbl=function(i){
@@ -1498,6 +1498,7 @@ function _bulEcartHtml(c,b,IT){
   var N=IT.filter(function(i){return i.d<0;}),P=IT.filter(function(i){return i.d>0;}),sn=N.reduce(function(x,i){return x+i.d;},0),sp=P.reduce(function(x,i){return x+i.d;},0),s=sn+sp;
   var IGN=(c.items||[]).filter(function(i){return i.ign&&Math.abs(i.d)>0.005;});
   if(!IT.length&&!IGN.length)var h='';else{
+  if(ro){var _so=function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);};return {on:IT.slice().sort(_so).map(rw).join(''),ig:IGN.slice().sort(_so).map(rw).join(''),s:s,n:IT.length,ni:IGN.length};}
   // 1. l'écart, mis en valeur (montant dans la colonne de son signe) ; 2. total manque / trop perçu ; 3. détail des lignes
   var big=function(v,col){return '<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:700;font-size:16px;color:'+col+(v?';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)':'')+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
   var h='<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b></span>'+(IT.length?'<span></span>'+big(s,s<0?'var(--red)':'var(--green)'):'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--text3)">tout ignoré</span>')+'</div>'
@@ -1534,7 +1535,7 @@ function _bulEcart(){
 // Salaire de l'année, style de l'onglet Paie : tous les mois, brut du bulletin s'il est importé, sinon estimé
 function _svSalHtml(y){
   // Comme la paie du mois : brut estimé à droite, écart avec le payé (bulletin) dans la colonne à sa gauche
-  var nowYM=NOW.getFullYear()*12+NOW.getMonth(),rows='',tot=0,tB=0,tBe=0,nB=0,nBad=0,adjT=0,nIg=0,chips=[];
+  var nowYM=NOW.getFullYear()*12+NOW.getMonth(),rows='',tot=0,tB=0,tBe=0,nB=0,nBad=0,adjT=0,nIg=0,chips=[],ecs=[];
   var fe=function(x){return fmtEuro(x).replace(/\s*€/,'');};
   for(var m=0;m<12;m++){
     var ym=y*12+m,pt;chips[m]=null;try{pt=calcPayeMois(y,m);}catch(e){continue;}
@@ -1546,6 +1547,7 @@ function _svSalHtml(y){
       // Écart expliqué par des rattrapages (payés un autre mois, ou ce mois pour un mois passé) : tout va bien
       var rat=cc&&!bad&&!ig&&(Math.abs(d)>0.05||cc.status==='later'||cc.panUsed>0.005);
       // pastille du mois : ✓, ou l'écart arrondi à l'euro
+      if(cc&&cc.status==='ecart'){var _EIm=(cc.items||[]).filter(function(i){return !i.ign&&Math.abs(i.d)>0.005;}),_rr=_bulEcartHtml(cc,bu,_EIm,1);if(_rr)ecs.push({m:m,ym:ym,r:_rr});}
       chips[m]=bad&&!rat?(function(){var e=cc?cc.adj:d;return Math.abs(e)<=0.05?{v:'⚠',c:'var(--amber)',b:1}:{v:(e>0?'+':'−')+Math.round(Math.abs(e))+'\u202f€',c:e>0?'var(--green)':'var(--red)',b:1};})():{v:'✓',c:'var(--green)',b:1};
       if(rat)st='<span style="color:var(--text3)">'+(cc.later&&cc.later.length?'rattrapé en '+MCs[cc.later[0]%12]:'dont rattrapage')+' <span style="color:var(--green)"><span class="tk">✓</span></span></span>';
       // Écart affiché = celui de la page du mois (paniers compris, rattrapages et lignes ignorées déduits)
@@ -1559,10 +1561,24 @@ function _svSalHtml(y){
   // Écart total après rattrapages (un rattrapage versé un autre mois n'est pas un écart)
   var dT=Math.round(adjT*100)/100,dS=!nB?'':Math.abs(dT)<=0.05?'<span style="color:var(--green)"><span class="tk">✓</span></span>':'<span style="color:'+(dT>0?'var(--green)':'var(--red)')+'">'+(dT>0?'+':'−')+fe(Math.abs(dT))+'</span>';
   // Pastilles des mois (comme le Tableau Gestion) : écart du bulletin, ✓ sans écart, grisé sans bulletin ; toucher = paie du mois
-  var fr='<div class="tg-mos" style="margin:4px 0 14px">'+chips.map(function(x,m){var ym=y*12+m;
+  var selM=window._svM!=null&&Math.floor(window._svM/12)===y&&chips[window._svM%12]?window._svM:null;
+  var fr='<div class="tg-mos" style="margin:4px 0 6px">'+chips.map(function(x,m){var ym=y*12+m;
     if(!x)return '<span class="tg-mo off"><small>'+MCs[m]+'</small><b>&nbsp;</b></span>';
-    return '<button class="tg-mo'+(x.b?'':' nb')+'" onclick="openBulletinModal('+ym+',\'recap\')"><small>'+MCs[m]+'</small><b style="color:'+(x.c||'var(--text3)')+'">'+(x.v||'&nbsp;')+'</b></button>';}).join('')+'</div>';
-  return (rows?fr:'')
+    return '<button class="tg-mo'+(x.b?'':' nb')+(ym===selM?' on':'')+'" onclick="_svPick('+ym+')"><small>'+MCs[m]+'</small><b style="color:'+(x.c||'var(--text3)')+'">'+(x.v||'&nbsp;')+'</b></button>';}).join('')+'</div>';
+  // Case de l'écart (comme la Paie du mois) : pastilles, puis les écarts de chaque bulletin ; un mois touché : seulement ce mois
+  var E=ecs.filter(function(e){return selM==null||e.ym===selM;}),sE=Math.round(E.reduce(function(t,e){return t+e.r.s*(e.r.n?1:0);},0)*100)/100,nIgT=E.reduce(function(t,e){return t+e.r.ni;},0);
+  var pill='<span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(sE<-0.05?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+(Math.abs(sE)<=0.05?'0,00\u202f€':(sE>0?'+':'−')+fmtEuro(Math.abs(sE)))+'</span>';
+  var mh=function(e){return selM==null?'<div class="tg-gh">'+ML[e.m]+'</div>':'';};
+  var lst=E.filter(function(e){return e.r.n;}).map(function(e){return mh(e)+e.r.on;}).join('')
+    ||'<div style="padding:8px 0 4px;color:var(--text3)">Pas d’écart</div>';
+  var igL=E.filter(function(e){return e.r.ni;}).map(function(e){return mh(e)+e.r.ig;}).join('');
+  var lkM=selM!=null?'<a class="tg-lk" onclick="openBulletinModal('+selM+',\'recap\')">Paie '+(/^[aeiouy]/i.test(ML[selM%12])?'d’':'de ')+ML[selM%12].toLowerCase()+' ›</a>':'';
+  var ecC=rows?'<div class="hd-card out" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span><span></span>'+pill+'</div>'+fr
+    +'<div class="tg-list"><div style="border-top:0.5px solid var(--border2);padding-top:3px">'+lst+'</div>'
+    +(igL||lkM?'<div class="tg-bar">'+(igL?'<span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+nIgT+' <i class="ti ti-chevron-down rv-ch'+(selM!=null?' r':'')+'"></i></span>':'<span></span>')+lkM+'</div>'
+      +(igL?'<div class="rv-det'+(selM!=null?' on':'')+'">'+igL+'</div>':''):'')
+    +'</div></div>':'';
+  return ecC
     // En-tête des colonnes au-dessus de la case, à la même place que sur la page Paie du mois
     +(rows?'<div class="sv-pr" style="cursor:default;color:var(--text3);font-size:11px;padding:0 0 2px"><span class="l"></span><span class="s" style="color:var(--text3)">bulletin</span><b style="color:var(--text3);font-weight:400">app</b></div>':'')
     // Totaux alignés sur les colonnes des mois
@@ -1570,7 +1586,7 @@ function _svSalHtml(y){
     // Payé depuis janvier au-dessus de la colonne bulletin : ✓ conforme, ⚠ à vérifier, rien si les écarts restants sont ignorés
     +(rows?'<div class="sv-pr" style="cursor:default;padding:2px 0 4px;font-size:11px"><span class="l" style="line-height:1.4">payé depuis janvier<br>'+(nB?nB+' bulletin'+(nB>1?'s':'')+(nBad?'<br>'+nBad+' à vérifier':''):'aucun bulletin')+'</span><span class="s" style="width:auto;min-width:78px;color:var(--text)">'+(nB?fe(tB)+(nBad?' <span style="color:var(--amber)">⚠</span>':nIg?'':' <span style="color:var(--green)"><span class="tk">✓</span></span>'):'—')+'</span><b style="width:auto;min-width:66px;opacity:.6">'+(nB?fe(tBe):'')+'</b><i></i></div>':'')
     +'</div>'
-    +(rows||'<div style="font-size:11px;color:var(--text3);padding:6px 0">Renseigner la paie dans Réglages → Paie pour voir l’estimation.</div>');
+    +(rows?'':'<div style="font-size:11px;color:var(--text3);padding:6px 0">Renseigner la paie dans Réglages → Paie pour voir l’estimation.</div>');
 }
 // Compteurs de l'année (pour les curieux), façon anneaux d'activité : à ce jour, par rapport à toute l'année
 function _ringSvg(size,rings,wr){
