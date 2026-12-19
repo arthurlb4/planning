@@ -2625,7 +2625,7 @@ function _rhView(mode){var rh=_rhStored();if(!rh){_infoToast('Aucun tableau gard
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
   if(mode==='sheet')_rhRenderOriginal();
 }
-function _rdOpenMonth(ym){_haptic();window._mmFrom='rendus';openMergedMoisModal(ym,0);}
+function _rdOpenMonth(ym,home){_haptic();window._mmFrom=home?null:'rendus';openMergedMoisModal(ym,0);} // depuis l'accueil (Soldes) : pas de retour vers Rendus
 function _mmGoBack(){window._mmFrom=null;openMergedRenduCgModal(6,0);}
 function _rvGoBack(){const t=window._rvFrom==='rendus'?0:2;window._rvFrom=null;openMergedRenduCgModal(6,t);}
 
@@ -3946,7 +3946,7 @@ function _ephRowsHtml(yms,limit,sv){
         +'';
     }
     // Toucher la ligne : ouvre Variables du mois sur l'onglet Rendus (d'où viennent les heures), avec retour ici
-    rendRows+='<div class="eph-urow clk'+(isExp?' expired':'')+(isFut?' fut':'')+'" onclick="_rdOpenMonth('+ym+')">'
+    rendRows+='<div class="eph-urow clk'+(isExp?' expired':'')+(isFut?' fut':'')+'" onclick="_rdOpenMonth('+ym+(limit?'':',1')+')">'
       +'<div class="eph-u-mc">'+ML2[m]+' '+String(y).slice(2)+'</div>'
       +'<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;margin-right:14px">'
       +'<div class="eph-u-flow" style="display:flex;align-items:center;justify-content:space-between"><div>'+((S.monet||{})[ym]?'<span style="color:#e0b050;font-size:11px;margin-right:4px">€ '+fmtMin(S.monet[ym].min)+'</span>':'')+'<span style="color:var(--blue);font-size:11px">'+fmtMin(orig)+'</span><span style="color:var(--text3);font-size:11px;margin:0 2px">→</span><span style="font-weight:500;color:'+availColor+'">'+fmtMin(avail)+'</span>'+'</div></div>'
