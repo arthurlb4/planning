@@ -2620,15 +2620,16 @@ function _rhView(mode){var rh=_rhStored();if(!rh){_infoToast('Aucun tableau gard
 }
 // Ligne d'un mois d'acquisition (Rendus, accueil) : son détail (rendus acquis par sorte et par semaine) se déplie dessous
 function _mmRendHtml(ym){window._mmRet=1;var h='';try{openMergedMoisModal(ym,0);h=typeof window._mmRet==='string'?window._mmRet:'';}finally{window._mmRet=0;}return h;}
-function _rdOpenMonth(ym,row){_haptic();var R=row&&row.closest?row.closest('.eph-urow'):null,nx=R&&R.nextElementSibling,open=nx&&nx.classList.contains('eph-det');
-  window._rdOpen=open?null:ym;
-  // un seul mois déplié à la fois
-  document.querySelectorAll('.eph-det').forEach(function(d){_rdFold(d,0);});
-  if(!R||open)return;var d=document.createElement('div');d.className='eph-det';d.innerHTML=_mmRendHtml(ym);R.after(d);_rdFold(d,1);}
-function _rdFold(d,on){var rm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;if(rm){if(!on)d.remove();return;}
-  var h=d.getBoundingClientRect().height;d.style.overflow='hidden';d.style.height=(on?0:h)+'px';d.style.opacity=on?'0':'1';void d.offsetHeight;
-  d.style.transition='height .26s ease,opacity .26s ease';d.style.height=(on?h:0)+'px';d.style.opacity=on?'1':'0';
-  setTimeout(function(){if(on){d.style.height='';d.style.overflow='';d.style.transition='';}else d.remove();},290);}
+function _rdOpenMonth(ym,row){
+  var y=Math.floor(ym/12),h='<div class="lp-h">Heures acquises en '+MC[ym%12]+' '+y+'</div><div class="lp-cr">'+_mmRendHtml(ym)+'</div>';
+  _haptic();var veil=document.createElement('div');veil.id='lp-veil';veil.style.zIndex=450;
+  veil.addEventListener('click',function(e){e.stopPropagation();_closeDayMenu();});
+  veil.addEventListener('touchmove',function(e){e.preventDefault();},{passive:false});
+  var m=document.createElement('div');m.id='lp-menu';m.style.zIndex=451;m.innerHTML=h;document.body.appendChild(veil);document.body.appendChild(m);
+  var el=row&&row.closest?row.closest('.eph-urow')||row:row,r=el.getBoundingClientRect(),mw=m.offsetWidth,mh=m.offsetHeight,vw=window.innerWidth,vh=window.innerHeight;
+  var left=Math.min(Math.max(12,r.left+(r.width-mw)/2),vw-mw-12),below=r.bottom+8+mh<vh-12,top=below?r.bottom+8:Math.max(12,r.top-8-mh);
+  m.style.left=left+'px';m.style.top=top+'px';m.style.transformOrigin=(r.left+r.width/2-left)+'px '+(below?'0':'100%');
+  requestAnimationFrame(function(){veil.classList.add('on');m.classList.add('on');});}
 
 function rhCompareOpen(mode){
   let inp=document.getElementById('rh-file');
@@ -3956,7 +3957,7 @@ function _ephRowsHtml(yms,limit,sv){
       +'<div class="eph-bw"><div class="eph-b2" style="width:'+origPct+'%;background:rgba(255,250,243,.16)"></div><div class="eph-b" style="width:'+(isExp&&lostMinM>0?Math.round(lostMinM/maxV*100):barPct)+'%;background:'+_urgC+'"></div></div>'
       +'</div>'
       +'<div class="eph-u-exp">'+expLblM+'</div>'
-      +'</div>'+(window._rdOpen===ym?'<div class="eph-det">'+_mmRendHtml(ym)+'</div>':'');
+      +'</div>';
   });
   return rendRows;}
 function openMergedRenduCgModal(limit,tab){
@@ -4823,7 +4824,7 @@ function closeModal(){
     window._svYear=null;window._rvFrom=null;window._mmFrom=null;window._tgM=null;window._tgAll=false;pendingKey=null;if(document.body.classList.contains('tb-sub'))window._tbPop=1;
     if(_rt==='suivi')openSuiviRoot();else if(_rt==='set')openSettingsModal(window._stLast||0);else openSwaps();
     return;}
-  window._tbRoot=null;window._rgYM=null;_NAV=[];window._rdOpen=null;
+  window._tbRoot=null;window._rgYM=null;_NAV=[];
   window._svYear=null; // le salaire du Suivi revient à l'année en cours
   // Tableau Gestion ouvert depuis le modal rendus : on y revient à la fermeture
   window._rvFrom=null;window._mmFrom=null;window._tgM=null;window._tgAll=false;window._cvDay=null;
