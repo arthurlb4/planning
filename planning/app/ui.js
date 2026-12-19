@@ -1665,7 +1665,7 @@ function openDay(key){
     // Vacation cédée par échange (je ne la fais pas) : barrée, sans nuit ni primes, avec la mention de l'échange
     var _given=echange&&!ecSelf,_ttH=_given&&tt?'<span style="text-decoration:line-through;color:var(--text3)">'+tt+'</span>':tt;
     _dayBox='<div class="dbox" onclick="openCustomVacModal()" style="cursor:pointer;background:var(--bg3);border-radius:10px;padding:10px 14px;margin-bottom:12px">'
-      +_renduBtn+'<div style="display:flex;align-items:center;gap:8px;height:22px;overflow:hidden"><div style="font-size:15px;font-weight:600;color:var(--text);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(date.getFullYear()===NOW.getFullYear()?lbl.replace(' '+date.getFullYear(),''):lbl)+(tt?' — '+_ttH:'')+'</div></div>'
+      +_renduBtn+'<div style="display:flex;align-items:center;gap:8px;height:22px;overflow:hidden"><div style="font-size:15px;font-weight:600;color:var(--text);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(date.getFullYear()===NOW.getFullYear()?lbl.replace(' '+date.getFullYear(),''):lbl)+(tt?' | '+_ttH:'')+'</div></div>'
       +'<div class="dtm" style="font-size:13px;color:'+(_given?'var(--text3);text-decoration:line-through':'var(--text2)')+';margin-top:3px">'+VAC[vac].deb+'→'+VAC[vac].fin+' · '+fmtMin(dur)+'</div>'
       +(echange?'<div style="font-size:13px;color:#e09a9a;margin-top:3px;display:flex;align-items:center;gap:5px"><i class="ti ti-arrows-exchange" style="font-size:15px"></i>'+_mvTxt(key,_given)+'</div>':'')
       +(epvHtml&&!_given?'<div style="margin-top:3px">'+epvHtml+'</div>':'')
@@ -1675,7 +1675,7 @@ function openDay(key){
       +'</div>';
   } else {
     _dayBox='<div class="dbox" onclick="openCustomVacModal()" style="cursor:pointer;background:var(--bg3);border-radius:10px;padding:10px 14px;margin-bottom:12px">'
-      +_renduBtn+'<div style="display:flex;align-items:center;gap:8px;height:22px;overflow:hidden"><div style="font-size:15px;font-weight:600;color:var(--text);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(date.getFullYear()===NOW.getFullYear()?lbl.replace(' '+date.getFullYear(),''):lbl)+(tt?' — '+tt:'')+'</div></div>'
+      +_renduBtn+'<div style="display:flex;align-items:center;gap:8px;height:22px;overflow:hidden"><div style="font-size:15px;font-weight:600;color:var(--text);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(date.getFullYear()===NOW.getFullYear()?lbl.replace(' '+date.getFullYear(),''):lbl)+(tt?' | '+tt:'')+'</div></div>'
       +_wlHtml+(_isResv?'<div style="font-size:13px;color:var(--amber);margin-top:3px">● Couvert sous réserve d’un report automatique (7h ou moins restantes)</div>':'')
       +_exrHtml
       +_noteHtml
