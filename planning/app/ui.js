@@ -1229,6 +1229,13 @@ function _cptAnim(el){if(!el)return;
     ns.forEach(function(n){var v=Math.round(+n.dataset.n*e),u=n.dataset.u;n.textContent=u==='h'?fmtMin(v).replace(/h00$/,'h'):v+(u==='j'?' j':'');});
     if(k<1)requestAnimationFrame(step);})(t0);
 }
+// Dépliants (.fold) : ouverture et fermeture animées, hauteur en douceur et contenu en fondu
+document.addEventListener('click',function(e){var sm=e.target.closest&&e.target.closest('details.fold>summary');if(!sm)return;var d=sm.parentElement,b=d.querySelector(':scope>.fb');
+  if(!b||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))return;e.preventDefault();if(d._anim)return;
+  var op=d.open,h0=d.getBoundingClientRect().height;d.open=!op;var h1=d.getBoundingClientRect().height;if(op)d.open=true; // fermeture : le contenu reste là le temps de l'animation
+  d.style.height=h0+'px';d.style.overflow='hidden';void d.offsetHeight;d.style.transition='height .26s ease';d.style.height=h1+'px';
+  if(op){b.style.transition='opacity .18s';b.style.opacity='0';}else b.classList.add('a-fd');
+  d._anim=setTimeout(function(){if(op)d.open=false;d.style.height='';d.style.overflow='';d.style.transition='';b.style.opacity='';b.style.transition='';b.classList.remove('a-fd');d._anim=null;},280);},true);
 function _fold(id,icon,color,title,sub,val,body){
   return '<details class="fold" id="'+id+'"'+(_foldOpen[id]?' open':'')+' ontoggle="_foldOpen[this.id]=this.open;if(this.open&&_foldAnim[this.id])_foldAnim[this.id](this)"><summary>'
     +'<span class="fh"><div class="ft">'+title+'</div>'+(sub?'<div class="fs">'+sub+'</div>':'')+'</span>'
@@ -4224,7 +4231,7 @@ function openMergedRenduCgModal(limit,tab){
     +_hdC('matelas',matelasVal>0?fmtMin(matelasVal):'—',matelasVal>0?'var(--blue)':'var(--text3)')
     +'</div></div>'
     // Détail du calcul : replié, le résultat reste visible dans l'en-tête du dépliant
-    +_fold('fold-calc','','var(--rend-text)',_viewedYM===TODAY_YM?'Détail du calcul':'Prévision pour '+_vm+' '+Math.floor(_viewedYM/12),'solde, heures acquises, rendus à venir',fmtMin(dispoMois),'<div style="font-size:13px;padding-top:8px">'+dispoExplainHtml+'</div>');
+    +_fold('fold-calc','','var(--rend-text)',_viewedYM===TODAY_YM?'Détail du calcul':'Prévision pour '+_vm+' '+Math.floor(_viewedYM/12),'solde, heures acquises, rendus à venir','','<div style="font-size:13px;padding-top:8px">'+dispoExplainHtml+'</div>');
   const rendSoldeHeader=''
     +'<div style="display:flex;gap:8px;padding:8px 10px;background:var(--bg3);border-radius:var(--r);border:0.5px solid var(--border)">'
     +(matelasVal>0

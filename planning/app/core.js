@@ -1585,7 +1585,9 @@ function _svSalHtml(y){
   var lkM=selM!=null?'<div class="tg-bar"><span class="tg-fold" onclick="_svPayT()">Détail <i class="ti ti-chevron-down rv-ch'+(pOn?' r':'')+'"></i></span></div>':'';
   // mois choisi : la case des totaux de sa page Paie (même case que sur la page du mois), le reste (salaire, variables, primes) se déplie avec « Détail »
   var pay='';if(selM!=null){var ph='';window._ppNoEc=1;try{ph=_payPageHtml(selM);}finally{window._ppNoEc=0;}var cut=ph.indexOf('<!--pp-split-->');
-    pay=cut<0?ph:ph.slice(0,cut)+(pOn?'<div id="sv-pay">'+ph.slice(cut)+'</div>':'');}
+    // + le total brut estimé de l'année, en bas de cette case
+    var top=cut<0?ph:ph.slice(0,cut);if(cut>=0&&rows&&/<\/div>$/.test(top))top=top.slice(0,-6)+'<div class="pp-r" style="margin-top:4px;padding-top:7px;border-top:0.5px solid var(--border2)"><span class="pp-l">Total brut estimé '+y+'</span><b style="color:var(--gold-pay)">'+fe(tot)+'</b></div></div>';
+    pay=cut<0?ph:top+(pOn?'<div id="sv-pay">'+ph.slice(cut)+'</div>':'');}
   var ecC=rows?'<div class="hd-card out" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span><span></span>'+pill+'</div>'+fr
     +'<div class="tg-list"><div style="border-top:0.5px solid var(--border2);padding-top:3px">'+lst+'</div>'
     +(igL?'<div class="tg-bar"><span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+nIgT+' <i class="ti ti-chevron-down rv-ch'+(selM!=null?' r':'')+'"></i></span></div>'
