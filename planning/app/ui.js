@@ -3122,7 +3122,7 @@ function rhCompareShow(rh,silent){
   const xfer=R.hasMat&&bad(matE)&&bad(consE)&&(matE>0)!==(consE>0)?Math.sign(matE)*Math.min(Math.abs(matE),Math.abs(consE)):0;
   if(bad(xfer)&&(matE>0&&R.matK.length||xk))it({g:'neu',t:'Matelas ou heures',v:0,s:matE>0?'Le gestionnaire a posé '+fmtMin(matE)+' sur vos heures, l’app sur le matelas':'Reprise à ajuster de '+fmtMin(-matE),
     m:'Même total : seul l’endroit où les heures sont prises change',go:'rhXferAccept('+Math.round(matE)+')',lb:'Prendre la valeur du tableau'});
-  if(xk)it({g:'done',t:'Matelas épargné',v:xv,s:'Comme le gestionnaire : '+fmtMin(xv)+' posés sur les heures '+moisDe(+xk.slice(4))+', pas sur le matelas',go:'rhXferUndoAdj(\''+xk+'\')',lb:'Annuler'});
+  if(xk)it({g:'done',t:'Matelas épargné',v:xv,s:fmtMin(xv)+' prises sur les heures '+moisDe(+xk.slice(4))+', matelas intact',go:'rhXferUndoAdj(\''+xk+'\')',lb:'Annuler'});
   // 4. Heures expirées que le tableau compte encore, sans report accordé : question au gestionnaire
   const MS=ym=>MF[ym%12]+yr(ym),fdS=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
   const vOf=l=>{const v=l.rep?(l.validRep||l.valid):l.valid;return v?new Date(v.getUTCFullYear(),v.getUTCMonth(),v.getUTCDate(),12):null;};
