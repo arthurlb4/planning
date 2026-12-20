@@ -954,7 +954,10 @@ html.natifapp body.solowin #now{-webkit-app-region:drag}html.natifapp body.solow
 #vbar #vbRange{--bh:3px;background-size:100% var(--bh);transition:background-size .15s ease,--bh .15s ease}
 /* bouts des lignes arrondis : masque (les deux extrémités en demi-cercle, le milieu entier, et la place du rond de position) */
 @property --bh{syntax:'<length>';inherits:true;initial-value:4px}
-#vbar input[type=range]{--rc:radial-gradient(circle closest-side,#000 calc(100% - .5px),transparent);-webkit-mask:var(--rc) 0 50%/var(--bh) var(--bh) no-repeat,var(--rc) 100% 50%/var(--bh) var(--bh) no-repeat,linear-gradient(#000,#000) 50% 50%/calc(100% - var(--bh)) 100% no-repeat,var(--rc) var(--p,0%) 50%/18px 18px no-repeat;mask:var(--rc) 0 50%/var(--bh) var(--bh) no-repeat,var(--rc) 100% 50%/var(--bh) var(--bh) no-repeat,linear-gradient(#000,#000) 50% 50%/calc(100% - var(--bh)) 100% no-repeat,var(--rc) var(--p,0%) 50%/18px 18px no-repeat}
+#vbar input[type=range]{--rc:radial-gradient(circle closest-side,#000 calc(100% - .5px),transparent);--cap:var(--bh);-webkit-mask:var(--rc) 0 50%/var(--cap) var(--cap) no-repeat,var(--rc) 100% 50%/var(--cap) var(--cap) no-repeat,linear-gradient(#000,#000) 50% 50%/calc(100% - var(--cap)) 100% no-repeat,var(--rc) var(--p,0%) 50%/18px 18px no-repeat;mask:var(--rc) 0 50%/var(--cap) var(--cap) no-repeat,var(--rc) 100% 50%/var(--cap) var(--cap) no-repeat,linear-gradient(#000,#000) 50% 50%/calc(100% - var(--cap)) 100% no-repeat,var(--rc) var(--p,0%) 50%/18px 18px no-repeat}
+/* direct avec replay, au survol : barre grisée, émission sous la souris en blanc et plus épaisse */
+#vbar #vbRange.rphl{--cap:calc(var(--bh) + 3px);background:linear-gradient(90deg,transparent var(--h0),#fff var(--h0),#fff var(--h1),transparent var(--h1)) 0 50%/100% calc(var(--bh) + 3px) no-repeat,linear-gradient(90deg,rgba(255,255,255,.45) var(--p,0%),rgba(255,255,255,.16) var(--p,0%)) 0 50%/100% var(--bh) no-repeat}
+#vbar #vbRange.rphl.nagap{background:linear-gradient(90deg,transparent var(--g0),rgba(20,20,20,.72) var(--g0),rgba(20,20,20,.72) var(--g1),transparent var(--g1)) 0 50%/100% calc(var(--bh) + 3px) no-repeat,linear-gradient(90deg,transparent var(--h0),#fff var(--h0),#fff var(--h1),transparent var(--h1)) 0 50%/100% calc(var(--bh) + 3px) no-repeat,linear-gradient(90deg,rgba(255,255,255,.45) var(--p,0%),rgba(255,255,255,.16) var(--p,0%)) 0 50%/100% var(--bh) no-repeat}
 #vbar #vbRange:hover,#vbar #vbRange:active{--bh:6px}
 #vbar #vbRange.tbuf{background-size:100% var(--bh),100% var(--bh),100% var(--bh)}
 #vbar #vbRange::-webkit-slider-thumb{transform:scale(0);transition:transform .15s ease}
@@ -8731,6 +8734,11 @@ $('#vbRange').addEventListener('pointermove', e => {
     const r = rg.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), sc = $('#screen').getBoundingClientRect(), back = (1 - f) * (w[1] - w[0]);
     let b = $('#vbThumb'); if (!b) { b = document.createElement('div'); b.id = 'vbThumb'; b.innerHTML = '<div class="im"></div><span></span>'; $('#screen').appendChild(b); }
     b.hidden = false; b.classList.remove('img'); b.querySelector('span').innerHTML = vthProg(c.replayOf || c, Date.now() - back * 1000) + esc(back < 12 ? 'Direct' : '−' + fmtT(back));
+    /* direct avec replay : émission survolée en blanc et plus épaisse, le reste de la barre grisé */
+    { const at = Date.now() - back * 1000, pg = sp ? guideAll(c.replayOf || c).find(q => q.start <= at && q.end > at) : null, span = (w[1] - w[0]) * 1000;
+      if (pg) { const x = T => Math.max(0, Math.min(100, 100 - (Date.now() - T) / span * 100)).toFixed(2) + '%';
+        rg.style.setProperty('--h0', x(pg.start)); rg.style.setProperty('--h1', x(pg.end)); }
+      rg.classList.toggle('rphl', !!pg); }
     const bw = b.offsetWidth || 70; b.style.left = Math.max(8, Math.min(sc.width - bw - 8, e.clientX - sc.left - bw / 2)) + 'px'; return; }
   const r = rg.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
   const dur = c.replayOf && c.rpBase && S.engine === 'mpv' ? +$('#vbRange').max || 0 : S.engine === 'mpv' ? S.mpvSt.dur || 0 : S.engine === 'remux' && S.remux && S.remux.info ? S.remux.info.duration || 0 : isFinite(video.duration) ? video.duration : 0; if (!dur) return vthHide();
@@ -8756,7 +8764,7 @@ $('#vbRange').addEventListener('pointermove', e => {
     if (VTH.key === key) im.style.backgroundImage = `url(${ou})`;
   }).catch(() => {}), 60);
 });
-$('#vbRange').addEventListener('pointerleave', vthHide);
+$('#vbRange').addEventListener('pointerleave', () => { vthHide(); $('#vbRange').classList.remove('rphl'); });
 // Images préparées pendant la lecture d'un torrent : une centaine réparties sur le film, sur les passages déjà téléchargés,
 // une à la fois et jamais pendant un survol (l'image survolée passe d'abord)
 setInterval(() => {
