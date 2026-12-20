@@ -47,7 +47,7 @@ function vpnUp() {
 }
 function setBlocked(b) {
   if (b === blocked) return; blocked = b;
-  if (client && !client.destroyed) client.torrents.forEach(t => { try { if (blocked) { t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } else if (!t._held) t.resume(); } catch (e) {} });
+  if (client && !client.destroyed) client.torrents.forEach(t => { try { if (blocked) { t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } else if (!t._held && !t._upause) t.resume(); } catch (e) {} });
   if (!blocked) setTimeout(() => bgResume().catch(() => {}), 2000);     // VPN revenu : téléchargements laissés en plan repris
 }
 setInterval(() => { const off = !vpnUp(); if (off !== blocked) setBlocked(off); }, 4000);
@@ -72,7 +72,7 @@ const idxRead = () => { try { return JSON.parse(fs.readFileSync(IDX, 'utf8')) ||
 const idxWrite = o => { try { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(IDX, JSON.stringify(o)); } catch (e) {} };
 // bf : morceaux reçus (pour ne pas tout relire et recontrôler à la réouverture : ~1 min pour un film 4K) ; mt : date des fichiers
 function idxTouch(t, extra) {
-  if (!t || !t.infoHash || !t.name) return; const o = idxRead(), p0 = o[t.infoHash] || {}, e = Object.assign({ name: t.name, size: t.length || 0, at: Date.now(), dir: t.path || DIR, cat: t._cat || '' }, p0.give ? { give: 1, w: p0.w } : {}, extra || {});   // « à rendre à qBittorrent » gardé
+  if (!t || !t.infoHash || !t.name) return; const o = idxRead(), p0 = o[t.infoHash] || {}, e = Object.assign({ name: t.name, size: t.length || 0, at: Date.now(), dir: t.path || DIR, cat: t._cat || '' }, p0.give ? { give: 1, w: p0.w } : {}, p0.up ? { up: 1 } : {}, extra || {}); if (!e.up) delete e.up;   // « à rendre à qBittorrent » gardé
   if (t.ready && t.bitfield && t.bitfield.buffer) { e.bf = Buffer.from(t.bitfield.buffer).toString('base64'); e.np = t.pieces.length; e.mt = fileTimes(t); }
   o[t.infoHash] = e; idxWrite(o);
 }
@@ -466,6 +466,8 @@ function bgKick() {
   const live = client.torrents.filter(t => t.ready && playing(t));
   client.torrents.forEach(t => {
     if (!t.ready || t._giving) return;
+    // mis en pause dans la fenêtre Téléchargements : rien ne se télécharge (pas même en arrière-plan) jusqu'à la reprise
+    if (t._upause && !live.includes(t)) { if (!t._held) { t._held = true; try { t.files.forEach(f => f.deselect()); t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } catch (e) {} } return; }
     if (live.length && !live.includes(t)) { if (!t._held) { t._held = true; try { t.files.forEach(f => f.deselect()); t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } catch (e) {} } return; }
     if (t._held && !blocked) { t._held = false; try { t.resume(); } catch (e) {} if (t._bg) bgSelect(t); }
     if (t._bg && !live.includes(t)) { if (t.done || t.progress >= 1 || (t._watched && [...t._watched].every(i => t.files[i] && t.files[i].progress >= 1))) give(t).catch(() => {}); }
@@ -488,13 +490,13 @@ async function bgResume() {
     if (await qbtHas(h).catch(() => null)) { o[h].qbt = 1; delete o[h].bg; delete o[h].give; idxWrite(o); continue; }   // déjà partagé
     RG.log('reprise en arrière-plan : ' + (e.name || h) + ' (contrôle des fichiers déjà reçus)');
     try { const i = await addWt(buf, e.cat || '', e.dir || DIR), t = getClient().get(i.id); if (!t) continue;
-      t._bg = true; t._watched = new Set((e.w || []).filter(k => t.files[k])); t.files.forEach(f => f.deselect()); bgSelect(t); RG.log('téléchargement repris en arrière-plan : ' + t.name); }
+      t._bg = true; t._upause = !!e.up; t._watched = new Set((e.w || []).filter(k => t.files[k])); t.files.forEach(f => f.deselect()); bgSelect(t); RG.log('téléchargement repris en arrière-plan : ' + t.name); }
     catch (er) {}
   }
   bgKick();
 }
 // encore du travail (processus gardé ouvert après la fermeture de l'appli) : téléchargement en arrière-plan pas fini
-const busy = () => !!client && !client.destroyed && client.torrents.some(t => t._bg && !t._giving && !blocked);
+const busy = () => !!client && !client.destroyed && client.torrents.some(t => t._bg && !t._giving && !t._upause && !blocked);
 /* Torrents déjà confiés à qBittorrent avec les trackers publics en trop : retirés (s'il reste le tracker du torrent), puis
    annonce immédiate au bon tracker. Une fois au lancement. */
 async function qbtFixTrackers() {
@@ -617,9 +619,9 @@ module.exports = function handleTorrent(req, res, u) {
   }
   // torrents gardés sur le PC (lus depuis moins d'une semaine) : nom, taille, part reçue, dernière lecture
   if (u.pathname === '/torrent/list') { (async () => {
-    const o = idxRead(), qh = Object.keys(o).filter(h => o[h].qbt), qp = {};
+    const o = idxRead(), qh = Object.keys(o).filter(h => o[h].qbt), qp = {}, qs = {};
     let qOk = false;
-    if (qh.length && await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info?hashes=' + qh.join('|')).catch(() => null); if (Array.isArray(l)) { qOk = true; l.forEach(x => { qp[x.hash] = x.state === 'missingFiles' ? -1 : x.progress; }); } }
+    if (qh.length && await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info?hashes=' + qh.join('|')).catch(() => null); if (Array.isArray(l)) { qOk = true; l.forEach(x => { qp[x.hash] = x.state === 'missingFiles' ? -1 : x.progress; if (/^(paused|stopped)/.test(x.state || '')) qs[x.hash] = 1; }); } }
     // fichiers supprimés à la main (explorateur Windows) : retirés de la liste (et de l'index, pour ceux gardés par l'appli)
     const gone = Object.keys(o).filter(h => !c.get(h) && (o[h].qbt ? qp[h] === -1 || (qOk && qp[h] == null) : o[h].name && !fs.existsSync(path.join(o[h].dir || DIR, o[h].name))));
     if (gone.length) { gone.forEach(h => delete o[h]); idxWrite(o); }
@@ -630,11 +632,27 @@ module.exports = function handleTorrent(req, res, u) {
       else if (e.qbt && qp[id] != null) pct = qp[id];
       else if (e.bf && e.np) { const b = Buffer.from(e.bf, 'base64'); let n = 0; for (let i = 0; i < e.np; i++) if (b[i >> 3] & (128 >> (i & 7))) n++; pct = n / e.np; }
       // état pour la fenêtre Téléchargements : lecture, arrière-plan, en pause (une lecture passe avant), VPN coupé, qBittorrent
-      const st = t && t.ready ? (blocked ? 'vpn' : playing(t) ? 'play' : t._held ? 'held' : t._bg ? 'bg' : 'open') : e.qbt ? 'qbt' : e.bg ? 'wait' : 'kept';
+      const st = t && t.ready ? (blocked ? 'vpn' : playing(t) ? 'play' : t._upause ? 'paused' : t._held ? 'held' : t._bg ? 'bg' : 'open') : e.qbt ? (qs[id] && (qp[id] || 0) < 0.999 ? 'paused' : 'qbt') : e.up ? 'paused' : e.bg ? 'wait' : 'kept';
       const hn = HN[id] || {};   // fiche du film ou de la série (titre montré à la place du nom du fichier)
       return { id, name: e.name, title: hn.title || '', year: hn.year || 0, kind: hn.kind || '', tmdb: hn.tmdb || 0, size: e.size || 0, at: e.at || 0, pct, qbt: !!e.qbt, st, down: t && t.ready && !blocked ? t.downloadSpeed || 0 : 0, peers: t && t.ready ? t.numPeers : 0 };
     }).sort((a, b) => b.at - a.at);
     json(out); })().catch(e => json({ error: e.message }, 500)); return true;
+  }
+  /* Pause / reprise d'un téléchargement (fenêtre Téléchargements) : dans l'appli (retenue, même après un redémarrage) ou
+     dans qBittorrent (stop/start, ou pause/resume selon sa version) */
+  if (u.pathname === '/torrent/pause' && req.method === 'POST') {
+    const o0 = String(req.headers.origin || '');
+    if (o0 && !/^https?:\/\/((www|tv\.lecteur)\.)?franceinfoplanning\.com(:\d+)?$/.test(o0)) { json({ error: 'refusé' }, 403); return true; }
+    (async () => {
+      const h = String(u.searchParams.get('id') || '').toLowerCase(), on = u.searchParams.get('on') === '1'; if (!/^[0-9a-f]{40}$/.test(h)) return json({ error: 'id' }, 400);
+      const o = idxRead(), e = o[h], t = c.get(h);
+      if (t) { t._upause = on; idxTouch(t, { up: on ? 1 : 0, bg: t._bg ? 1 : undefined }); if (!on && t._held && !blocked) { t._held = false; try { t.resume(); } catch (er) {} if (t._bg) bgSelect(t); } bgKick(); }
+      else if (e && e.qbt) { if (await qbtUp(QBT)) { const b = () => new URLSearchParams({ hashes: h });
+        await qbt('/api/v2/torrents/' + (on ? 'stop' : 'start'), { method: 'POST', body: b() }).catch(() => qbt('/api/v2/torrents/' + (on ? 'pause' : 'resume'), { method: 'POST', body: b() })).catch(() => {}); QL.at = 0; } }
+      else if (e) { if (on) e.up = 1; else delete e.up; idxWrite(o); }
+      json({ ok: true });
+    })().catch(er => json({ error: er.message }, 500));
+    return true;
   }
   /* Tous les torrents de qBittorrent (aussi ceux ajoutés par Radarr ou à la main) : pour que la corbeille d'une affiche
      retrouve le film par son nom de fichier, même s'il n'a pas été téléchargé par l'appli */
@@ -802,6 +820,7 @@ function wtServe(t, i, req, res) {
   (t._watched || (t._watched = new Set())).add(i);       // vidéo regardée : gardée par qBittorrent
   if (t._playing !== i) { const p = t._playing != null ? t.files[t._playing] : mainFile(t); if (p && p !== f && !(t._bg && t._watched.has(t.files.indexOf(p)))) p.deselect(); f.select(); t._playing = i; }
   t._lastRead = Date.now(); res.on('close', () => { t._lastRead = Date.now(); });
+  if (t._upause) { t._upause = false; idxTouch(t, { up: 0 }); }   // lu : la pause choisie est levée
   if (t._held) { t._held = false; try { t.resume(); } catch (e) {} }
   bgKick();
   sendFile(t, f, req, res);

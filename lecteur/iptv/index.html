@@ -10015,7 +10015,7 @@ function torRelease(c) {
 /* ---------- Fenêtre Téléchargements (appli Windows) : torrents de l'appli, avancement et état ; bouton en haut tant qu'un
    téléchargement est en cours ---------- */
 var DLW = { l: [], n: 0 };   // var : lu par la barre d'onglets, qui peut être dessinée avant cette ligne
-const DL_ST = { play: 'En lecture', bg: 'En arrière-plan', held: 'En pause : une lecture passe avant', vpn: 'En pause : VPN coupé', wait: 'Reprendra au prochain lancement', qbt: 'Terminé : partagé par qBittorrent', open: 'Ouvert', kept: 'Aperçu gardé sur ce PC' };
+const DL_ST = { paused: 'En pause', play: 'En lecture', bg: 'En arrière-plan', held: 'En pause : une lecture passe avant', vpn: 'En pause : VPN coupé', wait: 'Reprendra au prochain lancement', qbt: 'Terminé : partagé par qBittorrent', open: 'Ouvert', kept: 'Aperçu gardé sur ce PC' };
 async function dlPoll() {
   if (!window.desktop || !window.desktop.remux || typeof torOk !== 'function' || !torOk()) return;
   const L = await fetch(window.desktop.remux + '/torrent/list').then(r => r.ok ? r.json() : null).catch(() => null); if (!Array.isArray(L)) return;
@@ -10034,14 +10034,19 @@ function dlPaint() {
   const M = LS.get('vod.tordl', {}) || {}, nm = x => { const m = M[x.id]; const t = (m && m.n) || x.title; const y = (m && m.y) || x.year; return t ? t + (y ? ' (' + y + ')' : '') : x.name || 'Torrent'; };
   // passé à qBittorrent mais pas fini (bouton Télécharger, ou repris par lui) : pas « Terminé »
   const lab = x => x.st === 'qbt' && (x.pct || 0) < 0.999 ? 'En téléchargement dans qBittorrent' : DL_ST[x.st] || '';
+  // bouton pause / reprise : téléchargement pas fini (pas pendant sa lecture, ni VPN coupé)
+  const pz = x => (x.pct || 0) < 0.999 && ['bg', 'held', 'wait', 'open', 'paused', 'qbt'].includes(x.st);
   const row = x => `<div class="dwr"><div class="dwm"><div class="dwn" title="${esc(x.name || '')}">${esc(nm(x))}</div>
     <div class="dws">${lab(x)} · ${Math.round((x.pct || 0) * 100)} % de ${mo(x.size)}${x.down > 0 ? ' · ' + mo(x.down) + '/s' : ''}${x.peers ? ' · ' + x.peers + ' source' + (x.peers > 1 ? 's' : '') : ''}</div>
     <div class="dwb"><i style="width:${Math.round((x.pct || 0) * 100)}%"></i></div></div>
+    ${pz(x) ? `<button class="btn icon" data-dlpause="${x.id}" data-on="${x.st === 'paused' ? 0 : 1}" title="${x.st === 'paused' ? 'Reprendre' : 'Mettre en pause'}">${x.st === 'paused' ? '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></svg>'}</button>` : ''}
     <button class="btn icon" data-dldel="${x.id}" title="Arrêter et supprimer les fichiers"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>`;
   $('#dlList').innerHTML = !L.length ? '<p class="hint">Aucun téléchargement.</p>'
     : (run.length ? sec('En cours', run.length) + run.map(row).join('') : '') + (done.length ? sec('Terminés', '7 derniers jours') + done.map(row).join('') : '');
 }
 $('#dlList').addEventListener('click', async e => {
+  const pb = e.target.closest('[data-dlpause]');
+  if (pb) { pb.disabled = true; await fetch(window.desktop.remux + '/torrent/pause?id=' + pb.dataset.dlpause + '&on=' + pb.dataset.on, { method: 'POST' }).catch(() => {}); dlPoll(); return; }
   const b = e.target.closest('[data-dldel]'); if (!b) return;
   // confirmation dans le style de l'appli (avant : second clic)
   const x = (DLW.l || []).find(y => y.id === b.dataset.dldel) || {}, M = LS.get('vod.tordl', {}) || {}, m = M[x.id];
