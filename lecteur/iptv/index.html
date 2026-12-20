@@ -6571,19 +6571,19 @@ async function noteLoad(it) {
 /* Note SensCritique : d'abord What's on (notes de SensCritique par identifiant TMDB, lu directement, sur tous les appareils) ;
    sinon, sur l'appli Windows, recherche sur SensCritique depuis ce PC. Gardée 30 jours (sans note : 7 jours).
    (scn2 : les « sans note » de la première version, dont la recherche ne trouvait presque rien, sont redemandés) */
-/* Bande-annonce de la fiche : comme les aperçus (voir ytHD), dessinée en 1920 px de large puis réduite. L'aperçu repris
-   par la fiche garde ainsi la même taille pour YouTube : pas de changement de qualité, donc ni image ni son coupés au
+/* Bande-annonce de la fiche : comme les aperçus (voir ytHD), dessinée en grand (1280 puis 1920 px) puis réduite. L'aperçu repris
+   par la fiche garde ainsi sa taille pour YouTube (jamais rétrécie) : ni image ni son coupés au
    passage. Même cadrage que le style de la fiche (centrée en hauteur, 64 px rognés en haut et en bas), suivi au redimensionnement */
 function trFit(box, f) {
   if (!box || !f || !f.classList.contains('bare')) return;
   const fit = () => { if (!f.isConnected) { if (ro) ro.disconnect(); return; }
     const W = box.clientWidth, H = box.clientHeight; if (!W || !H) return;
-    // toujours 1920 px, quelle que soit la densité de l'écran : l'aperçu repris garde exactement sa taille (sinon YouTube
-    // se redimensionnait au passage, image et son coupés)
-    if (W >= 1920) { f.removeAttribute('style'); return; }
-    const k = W / 1920, hv = W * 9 / 16 + 128;
-    f.style.cssText = `top:${(H - hv) / 2}px;left:0;width:1920px;height:${hv / k}px;transform:scale(${k});transform-origin:0 0`; };
-  const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; fit(); if (ro) ro.observe(box);
+    // largeur de l'aperçu repris (1280 puis 1920 px, voir ytHD), quelle que soit la densité de l'écran : le lecteur ne
+    // rétrécit jamais au passage (sinon YouTube se redimensionnait, image et son coupés)
+    const L = +f.dataset.L || YT_L0; if (W >= L) { f.removeAttribute('style'); return; }
+    const k = W / L, hv = W * 9 / 16 + 128;
+    f.style.cssText = `top:${(H - hv) / 2}px;left:0;width:${L}px;height:${hv / k}px;transform:scale(${k});transform-origin:0 0`; };
+  f._fit = fit; const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; fit(); if (ro) ro.observe(box);
 }
 /* SensCritique, directement depuis la page : API publique de son site (apollo.senscritique.com, ouverte aux pages web,
    tous appareils) — note, nombre de notes et titre français. Cherché par titre (français, puis original) et année ; sinon,
@@ -9599,6 +9599,7 @@ window.addEventListener('message', e => {
     if (mpvOn()) mpvC(['set_property', 'pause', true]); else if (!video.paused) video.pause();
     try { vbarUpdate(); } catch (er) {} }
   if (d && d.info && d.info.playerState === 1) YT_PLAY.forEach((cb, f) => { if (f.contentWindow === e.source) { YT_PLAY.delete(f); cb(); } });
+  if (d && d.info && d.info.playerState === 1) document.querySelectorAll('#vodTrailer iframe, .hovc iframe, .poster .xpv iframe').forEach(f => { if (f.contentWindow === e.source) ytGrow(f); });   // lecture commencée : HD 3 s après
   if (!d || !d.info || d.info.playerState !== 0) return;
   document.querySelectorAll('#vodTrailer iframe, .hovc iframe, .poster .xpv iframe').forEach(f => { if (f.contentWindow === e.source) {
     f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [0, true] }), '*');
@@ -9616,13 +9617,19 @@ function ytBig(f) {
   f.addEventListener('load', () => { q(); setTimeout(q, 1500); setTimeout(q, 4000); });
 }
 /* Aperçus au survol : YouTube choisit la qualité d'après la taille du lecteur (petit lecteur = SD). L'iframe est dessinée
-   en 1920 px de large puis réduite à sa taille finale, calculée une fois (pas de recalcul pendant l'agrandissement de
+   en grand (1280 puis 1920 px de large) puis réduite à sa taille finale, calculée une fois (pas de recalcul pendant l'agrandissement de
    l'affiche) ; même cadrage qu'avant (64 px rognés en haut et en bas) */
+/* Démarrage rapide puis HD : lecteur d'abord en 1280 px (YouTube démarre en 720p, deux fois moins de données), puis en
+   1920 px 3 s après le début de la lecture (YouTube monte en 1080p ; agrandir ne coupe pas, seul rétrécir coupait).
+   Largeur choisie : f.dataset.L ; f._fit redessine le lecteur à cette largeur (aperçu : ytHD ; fiche : trFit) */
+const YT_L0 = 1280, YT_L1 = 1920;
 function ytHD(f, w, h) {
-  if (!f || !w || !h || w >= 1920) return;   // (même sur un écran haute densité : même taille que la fiche, voir trFit)
-  const k = w / 1920;
-  Object.assign(f.style, { width: '1920px', height: ((h + 128) / k) + 'px', transformOrigin: '0 0', transform: 'scale(' + k + ')' });
+  if (!f || !w || !h) return;
+  f._fit = () => { const L = +f.dataset.L || YT_L0; if (w >= L) { f.removeAttribute('style'); return; } const k = w / L;
+    Object.assign(f.style, { width: L + 'px', height: ((h + 128) / k) + 'px', transformOrigin: '0 0', transform: 'scale(' + k + ')' }); };
+  f._fit();
 }
+function ytGrow(f) { if (!f || f.dataset.L === String(YT_L1) || f._grow) return; f._grow = setTimeout(() => { f.dataset.L = YT_L1; if (f._fit) f._fit(); }, 3000); }
 function ytOnPlay(f, cb, max, strict) { let done = false; const go = () => { if (done) return; done = true; YT_PLAY.delete(f); cb(); }; YT_PLAY.set(f, go); setTimeout(strict ? () => YT_PLAY.delete(f) : go, max || 4000); }
 // demande à YouTube de nous envoyer l'état de lecture (fin de la vidéo)
 function ytListen(f) { f.addEventListener('load', () => { try { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); } catch (e) {} ytVol(f); }); }
