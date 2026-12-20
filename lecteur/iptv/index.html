@@ -6664,6 +6664,13 @@ async function scNoteOf(id, kind, t, o, y, cur) {
   if (!ok) return null;                                          // aucune réponse (service en sommeil, limite) : redemandé plus tard
   DB.cachePut({ id: ck, at: Date.now(), data: v || 0 }); return v || null;
 }
+// note SensCritique lue à l'ouverture de la fiche (la plus récente) : reprise sur l'affiche (sinon deux notes différentes,
+// celle de l'affiche gardée jusqu'à 30 jours)
+function scSync(it, kind, id, v) {
+  if (!v) return; const key = itemKey(it), o = NOTES.get(key) || {};
+  DB.cachePut({ id: 'scn3:' + kind + id, at: Date.now(), data: v });
+  if (o.sc === v) return; NOTES.set(key, Object.assign({}, o, { sc: v })); npSave(); notePaint(key);
+}
 function notePaint(key) {
   // note à droite du nom, sous l'affiche
   const t = noteOf(NOTES.get(key)); if (!t) return;
@@ -8000,14 +8007,14 @@ async function vodEnrich(it) {
     draw();
     let scOn = false;   // note SensCritique déjà affichée (SensCritique lu directement, ou What's on : le premier arrivé)
     frNotes(ti.id, ti.kind).then(n => { if (!n || !V.open || V.open.it !== it) return;
-      if (n.sc && !scOn) scOn = true, notes.push({ v: n.sc, l: 'SensCritique', t: 'Note SensCritique' + (n.scn ? ' · ' + n.scn + ' notes' : '') });
+      if (n.sc && !scOn) { scOn = true; notes.push({ v: n.sc, l: 'SensCritique', t: 'Note SensCritique' + (n.scn ? ' · ' + n.scn + ' notes' : '') }); scSync(it, ti.kind, ti.id, n.sc); }
       if (!notes.length) { const o = n.im ? ['IMDb', n.im] : n.ac ? ['Allociné', n.ac * 2] : n.bs ? ['BetaSeries', n.bs * 2] : n.lb ? ['Letterboxd', n.lb * 2] : null; if (o) notes.push({ v: o[1], l: o[0], t: 'Note ' + o[0] }); }
       draw(); }).catch(() => {});
     { // SensCritique lu directement, en même temps (What's on ne l'a pas toujours) ; titre français s'il manque
       const crw = (d.credits || {}).crew || [], dr = (crw.find(c => c.job === 'Director') || {}).name || '', ky = (ti.kind === 'tv' ? 's' : 'm') + ti.id;
       const t0 = d.title || d.name || it.name, o0 = d.original_title || d.original_name || '', y0 = +String(d.release_date || d.first_air_date || '').slice(0, 4) || it.year || 0;
       scFind(ti.kind, ti.id, t0, o0, y0, dr).then(sc => { if (!sc || !V.open || V.open.it !== it) return;
-        if (!scOn && sc.r && sc.n >= 10) { scOn = true; notes.push({ v: sc.r, l: 'SensCritique', t: 'Note SensCritique · ' + sc.n + ' notes' }); draw(); }
+        if (!scOn && sc.r && sc.n >= 10) { scOn = true; notes.push({ v: sc.r, l: 'SensCritique', t: 'Note SensCritique · ' + sc.n + ' notes' }); draw(); scSync(it, ti.kind, ti.id, sc.r); }
         const cur = it.name;
         if (d.original_language === 'fr' && o0 && scN(o0) !== scN(cur)) { frTSet(ky, o0); it.name = o0; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = o0; return; }
         if (frBetter(sc, cur, o0, t0)) {
