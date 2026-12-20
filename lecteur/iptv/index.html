@@ -6459,7 +6459,7 @@ async function traktLists() {
    (projet libre, usage non commercial, 200 requêtes par jour sans clé) ; gardées 14 jours par titre */
 async function frNotes(tmdbId, kind) {
   const id = 'wo1:' + kind + tmdbId, c = await DB.cacheGet(id).catch(() => null); if (c && Date.now() - c.at < 14 * 864e5) return c.data;
-  const r = await fetch('https://whatson-api.onrender.com/?tmdbId=' + tmdbId + '&item_type=' + (kind === 'tv' ? 'tvshow' : 'movie')).catch(() => null);
+  const r = await fetch('https://whatson-api.onrender.com/?tmdbId=' + tmdbId + '&item_type=' + (kind === 'tv' ? 'tvshow' : 'movie'), { signal: AbortSignal.timeout(20000) }).catch(() => null);
   if (!r || !r.ok) return null;
   const j = await r.json().catch(() => null), it = j && j.results && j.results[0]; if (!it) { DB.cachePut({ id, at: Date.now(), data: {} }); return {}; }
   const g = (o, f) => o && o[f] != null ? +o[f] : 0;
@@ -6613,12 +6613,15 @@ async function scNoteOf(id, kind, t, o, y) {
   const ck = 'scn3:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
   if (c && Date.now() - c.at < (c.data ? 30 : 7) * 864e5) return c.data;
   let v = 0, ok = false;
-  while (SCW.n >= 4) await new Promise(r => SCW.q.push(r));   // 4 demandes à la fois au plus (service gratuit)
-  SCW.n++;
-  const w = await fetch('https://whatson-api.onrender.com/?item_type=' + (kind === 'tv' ? 'tvshow' : 'movie') + '&tmdbid=' + id, { signal: AbortSignal.timeout(20000) })
-    .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { SCW.n--; const nx = SCW.q.shift(); if (nx) nx(); });
-  if (w && Array.isArray(w.results)) { ok = true; const x = w.results.find(r => +r.id === +id) || w.results[0], sc = x && x.senscritique; v = sc && +sc.users_rating_count >= 10 ? +sc.users_rating || 0 : 0; }
-  if (!v) { const f = await scLook(kind, id, t, o, y); if (f != null) ok = true; if (f && f.n >= 10) v = f.r; }
+  // SensCritique lui-même d'abord (rapide, sans limite connue) ; What's on (service gratuit, parfois lent ou saturé) en secours
+  { const f = await scLook(kind, id, t, o, y); if (f != null) ok = true; if (f && f.n >= 10) v = f.r; }
+  if (!v) {
+    while (SCW.n >= 4) await new Promise(r => SCW.q.push(r));   // 4 demandes à la fois au plus (service gratuit)
+    SCW.n++;
+    const w = await fetch('https://whatson-api.onrender.com/?item_type=' + (kind === 'tv' ? 'tvshow' : 'movie') + '&tmdbid=' + id, { signal: AbortSignal.timeout(20000) })
+      .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { SCW.n--; const nx = SCW.q.shift(); if (nx) nx(); });
+    if (w && Array.isArray(w.results)) { ok = true; const x = w.results.find(r => +r.id === +id) || w.results[0], sc = x && x.senscritique; v = sc && +sc.users_rating_count >= 10 ? +sc.users_rating || 0 : 0; }
+  }
   if (!v && window.desktop && window.desktop.remux) {
     const j = await fetch(window.desktop.remux + '/scnote?k=' + (kind === 'tv' ? 's' : 'm') + '&t=' + encodeURIComponent(t) + '&o=' + encodeURIComponent(o) + '&y=' + (y || '')).then(r => r.ok ? r.json() : null).catch(() => null);
     if (j && !j.wait && !j.error) { ok = true; v = +j.r || 0; }
@@ -7959,20 +7962,21 @@ async function vodEnrich(it) {
       col.classList.add('hasnote'); col.classList.toggle('has2', notes.length > 1);
       col.insertAdjacentHTML('afterbegin', `<div class="frtop">${notes.map(n => `<span title="${esc(n.t)}"><b>${f(n.v)}</b><small>${n.l}</small></span>`).join('')}</div>`); };
     draw();
-    frNotes(ti.id, ti.kind).then(n => { if (!n) return;
-      if (n.sc) notes.push({ v: n.sc, l: 'SensCritique', t: 'Note SensCritique' + (n.scn ? ' · ' + n.scn + ' notes' : '') });
+    let scOn = false;   // note SensCritique déjà affichée (SensCritique lu directement, ou What's on : le premier arrivé)
+    frNotes(ti.id, ti.kind).then(n => { if (!n || !V.open || V.open.it !== it) return;
+      if (n.sc && !scOn) scOn = true, notes.push({ v: n.sc, l: 'SensCritique', t: 'Note SensCritique' + (n.scn ? ' · ' + n.scn + ' notes' : '') });
       if (!notes.length) { const o = n.im ? ['IMDb', n.im] : n.ac ? ['Allociné', n.ac * 2] : n.bs ? ['BetaSeries', n.bs * 2] : n.lb ? ['Letterboxd', n.lb * 2] : null; if (o) notes.push({ v: o[1], l: o[0], t: 'Note ' + o[0] }); }
-      draw(); return n; }).catch(() => null).then(n => {
-      // SensCritique lu directement (What's on ne l'a pas toujours) ; titre français s'il manque
+      draw(); }).catch(() => {});
+    { // SensCritique lu directement, en même temps (What's on ne l'a pas toujours) ; titre français s'il manque
       const crw = (d.credits || {}).crew || [], dr = (crw.find(c => c.job === 'Director') || {}).name || '', ky = (ti.kind === 'tv' ? 's' : 'm') + ti.id;
       const t0 = d.title || d.name || it.name, o0 = d.original_title || d.original_name || '', y0 = +String(d.release_date || d.first_air_date || '').slice(0, 4) || it.year || 0;
-      return scFind(ti.kind, ti.id, t0, o0, y0, dr).then(sc => { if (!sc || !V.open || V.open.it !== it) return;
-        if (!(n && n.sc) && sc.r && sc.n >= 10) { notes.push({ v: sc.r, l: 'SensCritique', t: 'Note SensCritique · ' + sc.n + ' notes' }); draw(); }
+      scFind(ti.kind, ti.id, t0, o0, y0, dr).then(sc => { if (!sc || !V.open || V.open.it !== it) return;
+        if (!scOn && sc.r && sc.n >= 10) { scOn = true; notes.push({ v: sc.r, l: 'SensCritique', t: 'Note SensCritique · ' + sc.n + ' notes' }); draw(); }
         const cur = it.name;
         if (d.original_language === 'fr' && o0 && scN(o0) !== scN(cur)) { frTSet(ky, o0); it.name = o0; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = o0; return; }
         if (sc.t && scN(sc.t) !== scN(cur) && (sc.by === 'real' || (o0 && scN(cur) === scN(o0)))) {
           frTSet(ky, sc.t); it.name = sc.t; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = sc.t; }
-      }); }).catch(() => {}); }
+      }).catch(() => {}); } }
   // date de sortie exacte : en France (salles) pour un film quand TMDB la connaît, sinon la première sortie ; série : 1re diffusion
   const frRel = ti.kind === 'movie' ? (((d.release_dates || {}).results || []).find(r => r.iso_3166_1 === 'FR') || {}).release_dates || [] : [];
   const frTh = frRel.filter(x => x.type === 3 || x.type === 2).map(x => x.release_date).sort()[0] || '';
