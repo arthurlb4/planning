@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 
 namespace LecteurNatif;
@@ -13,6 +15,7 @@ sealed class Tray : ApplicationContext
     readonly NotifyIcon ni;
     readonly System.Windows.Forms.Timer tm;
     readonly int port;
+    readonly ToolStripMenuItem head;
     int fails;
     bool busy;
 
@@ -52,9 +55,15 @@ sealed class Tray : ApplicationContext
     Tray(int port)
     {
         this.port = port;
-        var menu = new ContextMenuStrip();
+        // menu dans le style de l'appli : fond sombre, survol arrondi, coins arrondis (Windows 11), ligne d'état en tête
+        var menu = new ContextMenuStrip { Renderer = new AppMenu(), ShowImageMargin = false, Font = new Font("Segoe UI", 10f), Padding = new Padding(4, 6, 4, 6) };
+        head = new ToolStripMenuItem("Téléchargements en arrière-plan") { Enabled = false };
+        menu.Items.Add(head);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Ouvrir le Lecteur", null, (s, e) => Open());
-        menu.Items.Add("Arrêter les téléchargements (reprise au prochain lancement)", null, async (s, e) => { await Quit(); });
+        menu.Items.Add("Arrêter les téléchargements", null, async (s, e) => { await Quit(); });
+        foreach (ToolStripItem it in menu.Items) if (it is ToolStripMenuItem) it.Padding = new Padding(6, 7, 6, 7);
+        menu.Opening += (s, e) => AppMenu.Round(menu.Handle);
         Icon ic; try { ic = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application; } catch { ic = SystemIcons.Application; }
         ni = new NotifyIcon { Icon = ic, Visible = true, Text = "Lecteur : téléchargements en arrière-plan", ContextMenuStrip = menu };
         ni.DoubleClick += (s, e) => Open();
@@ -85,6 +94,7 @@ sealed class Tray : ApplicationContext
             bool vpn = act.Any(x => x?["st"]?.GetValue<string>() == "vpn");
             string txt = "Lecteur : " + act.Count + " téléchargement" + (act.Count > 1 ? "s" : "") + " (" + pct + " %)" + (vpn ? " · en pause, VPN coupé" : "");
             ni.Text = txt.Length > 127 ? txt[..127] : txt;
+            head.Text = act.Count + " téléchargement" + (act.Count > 1 ? "s" : "") + " · " + pct + " %" + (vpn ? " · VPN coupé" : "");
         }
         catch { }
         finally { busy = false; }
@@ -105,5 +115,50 @@ sealed class Tray : ApplicationContext
         try { tm.Stop(); } catch { }
         try { ni.Visible = false; ni.Dispose(); } catch { }
         ExitThread();
+    }
+}
+
+/* Rendu du menu : couleurs de l'appli (fond #222221, survol #343331, texte #f3f2ef, ligne d'état grise) */
+sealed class AppMenu : ToolStripProfessionalRenderer
+{
+    static readonly Color Bg = Color.FromArgb(0x22, 0x22, 0x21), Hover = Color.FromArgb(0x34, 0x33, 0x31), Txt = Color.FromArgb(0xf3, 0xf2, 0xef),
+        Dim = Color.FromArgb(0xa9, 0xa7, 0xa1), Line = Color.FromArgb(0x3a, 0x39, 0x37);
+    public AppMenu() : base(new Cols()) { RoundedEdges = false; }
+    sealed class Cols : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => Bg;
+        public override Color MenuBorder => Line;
+        public override Color ImageMarginGradientBegin => Bg;
+        public override Color ImageMarginGradientMiddle => Bg;
+        public override Color ImageMarginGradientEnd => Bg;
+    }
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+    // coins arrondis et bordure discrète (Windows 11 ; sans effet ailleurs)
+    public static void Round(IntPtr h)
+    {
+        try { int round = 2, col = Line.R | (Line.G << 8) | (Line.B << 16); DwmSetWindowAttribute(h, 33, ref round, 4); DwmSetWindowAttribute(h, 34, ref col, 4); } catch { }
+    }
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) => e.Graphics.Clear(Bg);
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+    {
+        using var p = new Pen(Line); e.Graphics.DrawRectangle(p, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+    }
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (!e.Item.Selected || !e.Item.Enabled) return;
+        var r = new Rectangle(2, 0, e.Item.Width - 4, e.Item.Height);
+        using var path = new GraphicsPath(); int d = 12;
+        path.AddArc(r.X, r.Y, d, d, 180, 90); path.AddArc(r.Right - d, r.Y, d, d, 270, 90); path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); path.AddArc(r.X, r.Bottom - d, d, d, 90, 90); path.CloseFigure();
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var b = new SolidBrush(Hover); e.Graphics.FillPath(b, path);
+    }
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+    {
+        // dessiné ici : le rendu de Windows impose son gris aux lignes désactivées (ligne d'état)
+        TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, e.Item.Enabled ? Txt : Dim, e.TextFormat);
+    }
+    protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+    {
+        using var p = new Pen(Line); int y = e.Item.Height / 2; e.Graphics.DrawLine(p, 8, y, e.Item.Width - 8, y);
     }
 }
