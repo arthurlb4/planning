@@ -242,6 +242,10 @@ async function add(body, h, cat, hint) {
   let files = await waitFiles(h, 90e3);
   t = await qInfo(h); if (!t) throw new Error('torrent retiré de qBittorrent');
   if (blocked && !isDone(t)) throw new Error(VPN_MSG);
+  /* qBittorrent encore en train de charger le torrent (« checkingResumeData », juste après l'ajout) : les priorités réglées
+     pendant ce temps étaient écrasées à la fin du chargement — la fin du fichier (index du MKV) n'était plus prioritaire et le
+     lecteur l'attendait (Gourou, 1.64.4). On attend qu'il ait fini, 15 s au plus */
+  for (let k = 0; k < 60 && /^(checking|moving)/i.test(t.state || ''); k++) { await pause(250); t = (await qInfo(h).catch(() => null)) || t; }
   if (fresh) {
     /* ajouté pour la lecture : rien d'autre que la vidéo regardée n'est téléchargé (bonus, autres épisodes). Film : la plus
        grosse vidéo tout de suite ; saison : l'épisode choisi par la page, à sa première demande (voir serve) */
@@ -260,6 +264,10 @@ async function add(body, h, cat, hint) {
     await pauseOthers(h);
   }
   if (STOPPED.test(t.state || '') || fresh) await qStart(h).catch(() => {});
+  /* « premiers et derniers morceaux » réappliqué (désactivé puis réactivé) une fois le torrent démarré : qBittorrent recalcule
+     alors la priorité maximale du premier et du dernier pour cent du fichier, quoi qu'il soit arrivé avant */
+  if (!isDone(t)) { await post('/api/v2/torrents/toggleFirstLastPiecePrio', { hashes: h }).catch(() => {}); await post('/api/v2/torrents/toggleFirstLastPiecePrio', { hashes: h }).catch(() => {});
+    const t2 = await qInfo(h).catch(() => null); if (t2 && t2.f_l_piece_prio === false) await post('/api/v2/torrents/toggleFirstLastPiecePrio', { hashes: h }).catch(() => {}); }
   await post('/api/v2/torrents/removeTags', { hashes: h, tags: 'lecteur-pause' }).catch(() => {});
   if (hint && cat) RG.hintSave(h, hint);
   idxSet(h, { name: t.name, size: t.size || 0, at: Date.now(), cat: cat || t.category || '' });
@@ -294,7 +302,6 @@ async function serve(h, i, req, res) {
   // attente de plus de 8 s au même endroit : notée dans le journal (diagnostic : quel octet, quel morceau, fichier trouvé ou non)
   const waitLog = why => { if (!w0) w0 = Date.now(); WAIT.set(h, { pos, size, why, at: w0 }); if (Date.now() - w0 > 8000 && wLog !== pos) { wLog = pos; const [p0] = s.psz ? pieceSpan(s, i, pos, pos) : [-1];
     RG.log('attente ' + (s.t && s.t.name) + ' : octet ' + pos + ' / ' + size + ' (' + (100 * pos / size).toFixed(1) + ' %), morceau ' + p0 + ' état ' + (s.ps ? s.ps[p0] : '?') + ', ' + why + ', qBittorrent ' + (s.t && s.t.state) + ' ' + Math.round(((s.t && s.t.progress) || 0) * 1000) / 10 + ' %'); } };
-  RG.log('demande ' + (s.t && s.t.name) + ' : octets ' + start + '-' + end + ' / ' + size);
   while (pos <= end && !closed) {
     const len = Math.min(CH, end - pos + 1);
     try { s = await qs(h, true); } catch (e) { await pause(1000); continue; }
