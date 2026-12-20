@@ -248,16 +248,19 @@ function torrentProc() {
 }
 function torrentFork() {
   return new Promise((resolve, reject) => {
-    const child = cp.fork(path.join(__dirname, 'torrent-proc.js'), [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' }) });
+    const child = cp.fork(path.join(__dirname, 'torrent-proc.js'), [], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' }) });
     try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) {}
-    let ok = false; const t0 = Date.now();
+    let ok = false, errTxt = ''; const t0 = Date.now();
+    // sortie d'erreur du moteur (gardée : la cause d'un arrêt au démarrage, montrée à l'écran et notée au journal)
+    if (child.stderr) child.stderr.on('data', d => { errTxt = (errTxt + d).slice(-3000); });
     const t = setTimeout(() => { TP.wait = null; tlog('moteur torrent : pas de réponse en 20 s'); try { child.kill(); } catch (e) {} reject(new Error('module torrent : pas de réponse')); }, 20000);
     child.on('message', m => { if (m && m.port) { ok = true; clearTimeout(t); TP.port = m.port; TP.child = child; TP.wait = null; tlog('moteur torrent démarré en ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s'); resolve(m.port); } });
     /* arrêté avant d'être prêt (erreur au démarrage) : la demande échoue avec un message, au lieu d'attendre sans fin (le délai
        de 20 s était annulé sans réponse) */
     child.on('exit', code => { if (TP.child === child) { TP.child = null; TP.port = 0; } TP.wait = null; clearTimeout(t);
-      tlog('moteur torrent arrêté (code ' + code + ')' + (ok ? '' : ' avant d\'être prêt'));
-      if (!ok) reject(new Error('module torrent arrêté au démarrage (code ' + code + ')')); });
+      tlog('moteur torrent arrêté (code ' + code + ')' + (ok ? '' : ' avant d\'être prêt') + (errTxt ? ' : ' + errTxt.trim() : ''));
+      const why = (errTxt.split('\n').map(l => l.trim()).find(l => /Error|error:|Cannot|EACCES|EPERM|ENOENT|EBUSY/.test(l)) || '').slice(0, 200);
+      if (!ok) reject(new Error('module torrent arrêté au démarrage (code ' + code + ')' + (why ? ' : ' + why : ''))); });
     child.on('error', e => { TP.wait = null; clearTimeout(t); tlog('moteur torrent : ' + e.message); reject(e); });
   });
 }

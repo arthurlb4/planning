@@ -7,12 +7,15 @@ const http = require('http');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-const handle = require('./torrent');
 /* Erreur non rattrapée : notée au journal (ranger.log) ; une promesse rejetée ne fait plus tomber le processus (les
    téléchargements continuent), une vraie panne l'arrête après l'avoir notée (l'appli en relance un) */
 const plog = m => { try { require('./ranger').log(m); } catch (e) {} };
 process.on('unhandledRejection', e => plog('moteur torrent, erreur ignorée : ' + ((e && (e.stack || e.message)) || e).toString().slice(0, 400)));
-process.on('uncaughtException', e => { plog('moteur torrent, panne : ' + ((e && (e.stack || e.message)) || e).toString().slice(0, 600)); process.exit(1); });
+process.on('uncaughtException', e => { const m = 'moteur torrent, panne : ' + ((e && (e.stack || e.message)) || e).toString().slice(0, 600); plog(m); try { process.stderr.write(m + '\n'); } catch (er) {} process.exit(1); });
+// chargement du moteur (webtorrent…) : une erreur ici est notée au journal et écrite pour l'appli (sortie d'erreur)
+let handle;
+try { handle = require('./torrent'); }
+catch (e) { const m = 'moteur torrent, erreur au chargement : ' + ((e && (e.stack || e.message)) || e).toString().slice(0, 800); plog(m); try { process.stderr.write(m + '\n'); } catch (er) {} process.exit(1); }
 const LOCK = path.join(os.tmpdir(), 'lecteur-iptv-torrents', '.proc.json');
 let lastReq = Date.now(), alone = false;
 const srv = http.createServer((req, res) => {
