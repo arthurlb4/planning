@@ -3510,11 +3510,11 @@ const ixGet = () => { const o = LS.get('dev.ix', {}); return o && typeof o === '
 function ixVirtual(id, m) {
   if (vodSrc() !== 'tor' || !/^[ms]/.test(id) || !m || !m.t) return null;
   const c = ixGet()[id];
-  if (c && !c.ok) { if (Date.now() - c.at >= 14 * 864e5 && ixOn()) ixQueue(id, m); return null; }   // recherché à nouveau en coulisse
+  if (c && !c.ok) { if ((c.r !== 2 || Date.now() - c.at >= 14 * 864e5) && ixOn()) ixQueue(id, m); return null; }   // recherché à nouveau en coulisse
   return virtItem(id, m, c && c.ok ? { q: c.q, s: c.s } : {});
 }
 // rien trouvé dans les indexeurs pour ce titre : retenu (il n'est plus proposé pendant une semaine)
-function ixNone(it, d) { if (!it || !it.tmdb) return; const o = ixGet(); o[(it.kind === 'series' ? 's' : 'm') + it.tmdb] = { ok: 0, at: Date.now(), t: it.name, o: it.orig || '', y: it.year || 0, c: it.cover || '', d: d || '', f: 1 }; LS.set('dev.ix', o); }   // f : fiche ouverte (Prochainement)
+function ixNone(it, d) { if (!it || !it.tmdb) return; const o = ixGet(); o[(it.kind === 'series' ? 's' : 'm') + it.tmdb] = { ok: 0, at: Date.now(), t: it.name, o: it.orig || '', y: it.year || 0, c: it.cover || '', d: d || '', f: 1, r: 2 }; LS.set('dev.ix', o); }   // f : fiche ouverte (Prochainement)
 /* Titres introuvables retenus sans leur fiche (anciennes versions) : titre, année, date de sortie et affiche relus sur TMDB,
    30 au plus par lancement, pour la rangée Prochainement */
 async function ixMetaFill() {
@@ -3562,8 +3562,11 @@ function ixNext() {
     if (dc.n >= IX_DAY) { IX.q.length = 0; break; } dc.n++; LS.set('dev.ixday', dc);
     const [id, m] = IX.q.shift(); IX.run++; IX.n++;
     (id[0] === 's' ? torFindSeason([m.t, m.o], 1) : torFindMovie([m.t, m.o], m.y)).then(rel => {
-      const ok = rel.filter(x => (x.seeders || 0) >= (id[0] === 's' ? 1 : 3) && !(x._t || torTags(x.title)).cam), g = { kind: id[0] === 's' ? 'series' : 'movie', tm: { lang: m.l || '' } }, bx = ok.length ? torBest(ok, g) : null;
-      const o = ixGet(); o[id] = bx ? { ok: 1, q: torQ(bx), s: bx.size || 0, at: Date.now() } : { ok: 0, at: Date.now(), t: m.t, o: m.o || '', y: m.y || 0, c: m.c || '', sc: m.sc ? 1 : 0 };
+      const ok = rel.filter(x => (x.seeders || 0) >= 1 && !(x._t || torTags(x.title)).cam)   // comme la fiche : 1 source suffit (avant 3 : Ex Machina écarté), g = { kind: id[0] === 's' ? 'series' : 'movie', tm: { lang: m.l || '' } }, bx = ok.length ? torBest(ok, g) : null;
+      const o = ixGet(); o[id] = bx ? { ok: 1, q: torQ(bx), s: bx.size || 0, at: Date.now() } : { ok: 0, r: 2, at: Date.now(), t: m.t, o: m.o || '', y: m.y || 0, c: m.c || '', sc: m.sc || (o[id] && o[id].sc) ? 1 : 0, f: o[id] && o[id].f ? 1 : 0, d: (o[id] && o[id].d) || '' };
+      /* indexeur en panne (Prowlarr répond alors « rien trouvé ») : 8 introuvables d'affilée → recherches arrêtées 1 h et ces
+         8 titres oubliés (vérifiés à nouveau plus tard), au lieu d'être cachés 2 semaines à tort */
+      if (bx) IX.miss = []; else { (IX.miss = IX.miss || []).push(id); if (IX.miss.length >= 8) { IX.miss.forEach(x => { if (o[x] && !o[x].ok) delete o[x]; IX.queued.delete(x); }); IX.miss = []; LS.set('dev.ix', o); ixHalt('8 titres introuvables d\'affilée (indexeur en panne ?)'); return; } }
       /* mémoire des titres vérifiés : 8000 (avant 1500 — dépassée avec l'accueil, Films et Séries préchargés : les plus anciens
          étaient oubliés puis recherchés à nouveau, en boucle). Au-delà : les plus anciens introuvables oubliés d'abord */
       const k = Object.keys(o); if (k.length > 8000) k.sort((a, b) => (!!o[a].ok - !!o[b].ok) || (o[a].at || 0) - (o[b].at || 0)).slice(0, k.length - 8000).forEach(x => delete o[x]);
@@ -3593,12 +3596,14 @@ function ixScan() {
     const it = V.shown[+p.dataset.v], id = ixIdOf(it); if (!id) return;
     const c = o[id];
     // introuvable : toujours masqué ; au bout de 2 semaines, cherché à nouveau en coulisse (il ne revient que s'il est trouvé)
-    if (c && !c.ok) { ixHide(id, true); if (now - c.at < 14 * 864e5) return; }
+    /* introuvable (vérifié avec les règles actuelles, r 2 ; les anciens verdicts sont refaits) : masqué ; au bout de 2 semaines,
+       cherché à nouveau en coulisse (il ne revient que s'il est trouvé) */
+    if (c && !c.ok && c.r === 2) { ixHide(id, true); if (now - c.at < 14 * 864e5) return; }
     if (c && c.ok) { p.classList.remove('ixw'); return; }
     if (!on) return;
     p.classList.add('ixw');                       // pas encore vérifié : caché jusqu'à ce qu'il soit trouvé (ixShow)                              // trouvé une fois : plus recherché (s'il a disparu, la lecture le dira et le retirera)
     const r = p.getBoundingClientRect(), vi = r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
-    (vi ? vis : rest).push([id, { t: it.name, o: it.orig || '', y: it.year || 0, l: it.ol || '', c: it.cover || '' }]);
+    (vi ? vis : rest).push([id, { t: it.name, o: it.orig || '', y: it.year || 0, l: it.ol || '', c: it.cover || '', sc: ((TM.data && TM.data.meta) || {})[id] && TM.data.meta[id].sc ? 1 : 0 }]);
   });
   ixRows();
   // file refaite dans l'ordre : écran d'abord
