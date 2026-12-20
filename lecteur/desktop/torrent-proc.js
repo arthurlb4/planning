@@ -7,6 +7,8 @@ const http = require('http');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
+// appli fermée : le canal d'erreurs vers elle est coupé ; y écrire ne doit pas faire tomber le processus (avertissements…)
+process.stderr.on('error', () => {}); process.stdout.on('error', () => {});
 /* Erreur non rattrapée : notée au journal (ranger.log) ; une promesse rejetée ne fait plus tomber le processus (les
    téléchargements continuent), une vraie panne l'arrête après l'avoir notée (l'appli en relance un) */
 const plog = m => { try { require('./ranger').log(m); } catch (e) {} };

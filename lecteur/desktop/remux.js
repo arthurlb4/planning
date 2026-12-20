@@ -248,7 +248,10 @@ function torrentProc() {
 }
 function torrentFork() {
   return new Promise((resolve, reject) => {
-    const child = cp.fork(path.join(__dirname, 'torrent-proc.js'), [], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' }) });
+    const child = cp.fork(path.join(__dirname, 'torrent-proc.js'), [], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true,
+      /* détaché : sous Windows, Node rattache les processus qu'il lance à un groupe arrêté avec lui ; le moteur était donc tué
+         à la fermeture de l'appli, au lieu de finir les téléchargements commencés (et l'icône près de l'horloge n'apparaissait pas) */
+      detached: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' }) });
     try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) {}
     let ok = false, errTxt = ''; const t0 = Date.now();
     // sortie d'erreur du moteur (gardée : la cause d'un arrêt au démarrage, montrée à l'écran et notée au journal)
