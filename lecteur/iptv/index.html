@@ -1201,8 +1201,7 @@ html.verre #tip{background:rgba(44,43,41,.82);-webkit-backdrop-filter:blur(18px)
 #dlList .dwm{flex:1;min-width:0}
 #dlList .dwn{font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dlList .dws{font-size:12px;color:var(--muted,#999);margin-top:3px}
-#dlList .dwb{height:4px;border-radius:2px;background:rgba(255,255,255,.1);margin-top:6px;overflow:hidden}
-#dlList .dwb i{display:block;height:100%;background:var(--accent,#3b82f6)}
+#dlList .dwi{width:30px;height:30px;pointer-events:none}#dlList .dwi svg{width:15px;height:15px}
 </style>
 <script>/* style choisi (Réglages › Lecture › Apparence), posé avant le premier affichage : verre par défaut */try{if(JSON.parse(localStorage.getItem('iptv.pref.style'))!=='orig')document.documentElement.classList.add('verre')}catch(e){document.documentElement.classList.add('verre')}</script>
 </head>
@@ -8011,20 +8010,26 @@ async function vodEnrich(it) {
     const notes = [], f = v => v.toFixed(1).replace('.', ',');
     if (+d.vote_average && d.vote_count) notes.push({ v: +d.vote_average, l: 'TMDB', t: 'Note TMDB · ' + d.vote_count + ' vote' + (d.vote_count > 1 ? 's' : '') });
     const draw = () => { if (!V.open || V.open.it !== it) return; const h3 = $('#vodDetail .vd h3'), col = h3 && h3.parentElement; if (!col) return;
-      const old = col.querySelector('.frtop'); if (old) old.remove(); if (!notes.length) return;
+      // mis à jour sur place (avant : retiré puis remis, la note SensCritique arrivée ensuite faisait sauter l'en-tête)
+      let box = col.querySelector('.frtop'); if (!notes.length) { if (box) box.remove(); return; }
       col.classList.add('hasnote'); col.classList.toggle('has2', notes.length > 1);
-      col.insertAdjacentHTML('afterbegin', `<div class="frtop">${notes.map(n => `<span title="${esc(n.t)}"><b>${f(n.v)}</b><small>${n.l}</small></span>`).join('')}</div>`); };
+      const html = notes.map(n => `<span title="${esc(n.t)}"><b>${f(n.v)}</b><small>${n.l}</small></span>`).join('');
+      if (!box) { col.insertAdjacentHTML('afterbegin', '<div class="frtop"></div>'); box = col.querySelector('.frtop'); }
+      if (box.innerHTML !== html) box.innerHTML = html; };
+    // note SensCritique déjà connue (affiche) : montrée tout de suite avec la note TMDB, corrigée sur place si elle a bougé
+    const scN0 = (NOTES.get(itemKey(it)) || {}).sc, scNote = scN0 ? { v: scN0, l: 'SensCritique', t: 'Note SensCritique' } : null; if (scNote) notes.push(scNote);
+    const scPut = (v, t) => { if (scNote) { if (scNote.v === v && scNote.t === t) return; scNote.v = v; scNote.t = t; } else notes.push({ v, l: 'SensCritique', t }); draw(); };
     draw();
-    let scOn = false;   // note SensCritique déjà affichée (SensCritique lu directement, ou What's on : le premier arrivé)
+    let scOn = false;   // note SensCritique lue (SensCritique directement, ou What's on : le premier arrivé)
     frNotes(ti.id, ti.kind).then(n => { if (!n || !V.open || V.open.it !== it) return;
-      if (n.sc && !scOn) { scOn = true; notes.push({ v: n.sc, l: 'SensCritique', t: 'Note SensCritique' + (n.scn ? ' · ' + n.scn + ' notes' : '') }); scSync(it, ti.kind, ti.id, n.sc); }
-      if (!notes.length) { const o = n.im ? ['IMDb', n.im] : n.ac ? ['Allociné', n.ac * 2] : n.bs ? ['BetaSeries', n.bs * 2] : n.lb ? ['Letterboxd', n.lb * 2] : null; if (o) notes.push({ v: o[1], l: o[0], t: 'Note ' + o[0] }); }
+      if (n.sc && !scOn) { scOn = true; scPut(n.sc, 'Note SensCritique' + (n.scn ? ' · ' + n.scn + ' notes' : '')); scSync(it, ti.kind, ti.id, n.sc); }
+      if (!notes.length && !scOn) { const o = n.im ? ['IMDb', n.im] : n.ac ? ['Allociné', n.ac * 2] : n.bs ? ['BetaSeries', n.bs * 2] : n.lb ? ['Letterboxd', n.lb * 2] : null; if (o) notes.push({ v: o[1], l: o[0], t: 'Note ' + o[0] }); }
       draw(); }).catch(() => {});
     { // SensCritique lu directement, en même temps (What's on ne l'a pas toujours) ; titre français s'il manque
       const crw = (d.credits || {}).crew || [], dr = (crw.find(c => c.job === 'Director') || {}).name || '', ky = (ti.kind === 'tv' ? 's' : 'm') + ti.id;
       const t0 = d.title || d.name || it.name, o0 = d.original_title || d.original_name || '', y0 = +String(d.release_date || d.first_air_date || '').slice(0, 4) || it.year || 0;
       scFind(ti.kind, ti.id, t0, o0, y0, dr).then(sc => { if (!sc || !V.open || V.open.it !== it) return;
-        if (!scOn && sc.r && sc.n >= 10) { scOn = true; notes.push({ v: sc.r, l: 'SensCritique', t: 'Note SensCritique · ' + sc.n + ' notes' }); draw(); scSync(it, ti.kind, ti.id, sc.r); }
+        if (!scOn && sc.r && sc.n >= 10) { scOn = true; scPut(sc.r, 'Note SensCritique · ' + sc.n + ' notes'); scSync(it, ti.kind, ti.id, sc.r); }
         const cur = it.name;
         if (d.original_language === 'fr' && o0 && scN(o0) !== scN(cur)) { frTSet(ky, o0); it.name = o0; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = o0; return; }
         if (frBetter(sc, cur, o0, t0)) {
@@ -10036,9 +10041,10 @@ function dlPaint() {
   const lab = x => x.st === 'qbt' && (x.pct || 0) < 0.999 ? 'En téléchargement dans qBittorrent' : DL_ST[x.st] || '';
   // bouton pause / reprise : téléchargement pas fini (pas pendant sa lecture, ni VPN coupé)
   const pz = x => (x.pct || 0) < 0.999 && ['bg', 'held', 'wait', 'open', 'paused', 'qbt'].includes(x.st);
-  const row = x => `<div class="dwr"><div class="dwm"><div class="dwn" title="${esc(x.name || '')}">${esc(nm(x))}</div>
-    <div class="dws">${lab(x)} · ${Math.round((x.pct || 0) * 100)} % de ${mo(x.size)}${x.down > 0 ? ' · ' + mo(x.down) + '/s' : ''}${x.peers ? ' · ' + x.peers + ' source' + (x.peers > 1 ? 's' : '') : ''}</div>
-    <div class="dwb"><i style="width:${Math.round((x.pct || 0) * 100)}%"></i></div></div>
+  // rond de téléchargement (le même que sur les fiches) à la place de la barre : contour bleu qui se remplit, plein une fois fini
+  const ring = x => { const p = Math.max(0, Math.min(1, x.pct || 0)), full = p >= 0.995; return `<span class="dli dwi${full ? ' full' : ' mid'}" style="--p:${p.toFixed(3)}">${DLI_SVG}</span>`; };
+  const row = x => `<div class="dwr">${ring(x)}<div class="dwm"><div class="dwn" title="${esc(x.name || '')}">${esc(nm(x))}</div>
+    <div class="dws">${lab(x)} · ${Math.round((x.pct || 0) * 100)} % de ${mo(x.size)}${x.down > 0 ? ' · ' + mo(x.down) + '/s' : ''}${x.peers ? ' · ' + x.peers + ' source' + (x.peers > 1 ? 's' : '') : ''}</div></div>
     ${pz(x) ? `<button class="btn icon" data-dlpause="${x.id}" data-on="${x.st === 'paused' ? 0 : 1}" title="${x.st === 'paused' ? 'Reprendre' : 'Mettre en pause'}">${x.st === 'paused' ? '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></svg>'}</button>` : ''}
     <button class="btn icon" data-dldel="${x.id}" title="Arrêter et supprimer les fichiers"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>`;
   $('#dlList').innerHTML = !L.length ? '<p class="hint">Aucun téléchargement.</p>'
