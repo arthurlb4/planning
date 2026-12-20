@@ -9872,15 +9872,21 @@ async function dlPoll() {
 }
 function dlPaint() {
   const mo = n => n < 1e6 ? Math.round((n || 0) / 1e3) + ' ko' : n < 1e9 ? (n / 1e6).toFixed(0) + ' Mo' : (n / 1e9).toFixed(1).replace('.', ',') + ' Go';
-  const L = DLW.l.filter(x => x.st !== 'kept').slice(0, 30);
+  /* En cours (lecture, arrière-plan, en pause, ouvert, qBittorrent pas fini) en haut ; Terminés ensuite : 7 derniers jours,
+     10 au plus (les autres restent sur le disque et dans qBittorrent, simplement plus listés ici) */
+  const fin = x => x.st === 'qbt' && (x.pct || 0) >= 0.999;
+  const run = DLW.l.filter(x => x.st !== 'kept' && !fin(x)), done = DLW.l.filter(x => fin(x) && Date.now() - (x.at || 0) < 7 * 864e5).slice(0, 10);
+  const L = run.concat(done), sec = (t, n) => `<h4 class="vdh" style="margin:14px 0 2px">${t}${n ? ' <small>' + n + '</small>' : ''}</h4>`;
   // nom de la fiche (retenu au lancement par la page, sinon par le moteur pour le rangement) ; nom du fichier au survol
   const M = LS.get('vod.tordl', {}) || {}, nm = x => { const m = M[x.id]; const t = (m && m.n) || x.title; const y = (m && m.y) || x.year; return t ? t + (y ? ' (' + y + ')' : '') : x.name || 'Torrent'; };
   // passé à qBittorrent mais pas fini (bouton Télécharger, ou repris par lui) : pas « Terminé »
   const lab = x => x.st === 'qbt' && (x.pct || 0) < 0.999 ? 'En téléchargement dans qBittorrent' : DL_ST[x.st] || '';
-  $('#dlList').innerHTML = L.length ? L.map(x => `<div class="dwr"><div class="dwm"><div class="dwn" title="${esc(x.name || '')}">${esc(nm(x))}</div>
+  const row = x => `<div class="dwr"><div class="dwm"><div class="dwn" title="${esc(x.name || '')}">${esc(nm(x))}</div>
     <div class="dws">${lab(x)} · ${Math.round((x.pct || 0) * 100)} % de ${mo(x.size)}${x.down > 0 ? ' · ' + mo(x.down) + '/s' : ''}${x.peers ? ' · ' + x.peers + ' source' + (x.peers > 1 ? 's' : '') : ''}</div>
     <div class="dwb"><i style="width:${Math.round((x.pct || 0) * 100)}%"></i></div></div>
-    <button class="btn icon" data-dldel="${x.id}" title="Arrêter et supprimer les fichiers"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>`).join('') : '<p class="hint">Aucun téléchargement.</p>';
+    <button class="btn icon" data-dldel="${x.id}" title="Arrêter et supprimer les fichiers"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>`;
+  $('#dlList').innerHTML = !L.length ? '<p class="hint">Aucun téléchargement.</p>'
+    : (run.length ? sec('En cours', run.length) + run.map(row).join('') : '') + (done.length ? sec('Terminés', '7 derniers jours') + done.map(row).join('') : '');
 }
 $('#dlList').addEventListener('click', async e => {
   const b = e.target.closest('[data-dldel]'); if (!b) return;

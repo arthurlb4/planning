@@ -287,7 +287,7 @@ function sendFile(t, f, req, res) {
   const st = f.createReadStream({ start, end }), mySel = t && t._lastSel; if (t) t._lastSel = null;
   // sélection de CE flux retirée à sa fermeture (voir _selFix dans addWt)
   if (mySel) res.on('close', () => { try { if (t.destroyed) return; const i = t._selections.indexOf(mySel); if (i >= 0) { t._selections.splice(i, 1); t._updateSelections(); } } catch (e) {} });
-  if (t) { const r = { t, f, pos: start, st }; RD.add(r); st.on('data', b => { r.pos += b.length; }); res.on('close', () => { RD.delete(r); }); throttleTick(); }
+  if (t) { const r = { t, f, pos: start, st, at: Date.now() }; RD.add(r); st.on('data', b => { r.pos += b.length; r.at = Date.now(); }); res.on('close', () => { RD.delete(r); }); throttleTick(); }
   /* Lecteur qui saute (index en fin de fichier, déplacement) : la demande la plus récente passe avant les autres. Sans ça,
      webtorrent sert ses sélections dans l'ordre d'arrivée et la première (tout le fichier depuis le début) passe d'abord :
      la fin n'arrivait qu'avec le fichier presque entier. */
@@ -454,7 +454,11 @@ async function give(t) {
   } catch (e) { RG.log('envoi à qBittorrent raté (' + e.message + ') : ' + t.name + ', réessayé au prochain lancement'); }
   bgKick();
 }
-const playing = t => [...RD].some(r => r.t === t) || t._playing != null && Date.now() - (t._lastRead || 0) < 15000;
+/* en lecture : un flux de ce torrent qui lit (données reçues il y a moins de 15 s), ou qui attend des morceaux (flux pas
+   freiné par le lecteur). Une connexion restée ouverte sans rien lire (lecteur en pause ou fermé qui garde le fichier) ne
+   compte plus : le film était affiché « En lecture » et les autres téléchargements restaient en pause. */
+const rdLive = r => Date.now() - (r.at || 0) < 15000 || (typeof r.st.isPaused === 'function' && !r.st.isPaused() && !r.st.destroyed);
+const playing = t => [...RD].some(r => r.t === t && rdLive(r)) || t._playing != null && Date.now() - (t._lastRead || 0) < 15000;
 /* ---------- Arrière-plan : films commencés finis par l'appli ----------
    Pendant une lecture, les autres torrents sont en pause (toute la connexion pour le film) ; ensuite ils reprennent. */
 function bgKick() {
