@@ -6376,6 +6376,13 @@ async function tmdbVote(id, kind) {
    la plateforme où le voir en France (abonnement, d'après TMDB) ; film sans date de sortie connue, sans plateforme ni location,
    sorti il y a moins de 5 mois : au cinéma */
 const PROV = new Map();
+/* notes et plateformes gardées sur l'appareil (avant : en mémoire seulement, perdues à chaque lancement, puis redemandées
+   titre par titre en arrivant à l'écran : elles apparaissaient après le défilement). Relues au lancement ; 6000 titres. */
+const NPS = { t: 0 };
+try { const o = LS.get('dev.np1', {}) || {}; Object.entries(o).forEach(([k, v]) => { if (!Array.isArray(v)) return; const n = {}; if (v[0]) n.tm = v[0]; if (v[1]) n.sc = v[1]; if (n.tm || n.sc) NOTES.set(k, n); if (v[2]) PROV.set(k, v[2]); }); } catch (e) {}
+function npSave() { clearTimeout(NPS.t); NPS.t = setTimeout(() => { try {
+  const o = {}, ks = [...new Set([...NOTES.keys(), ...PROV.keys()])].slice(-6000);
+  ks.forEach(k => { const n = NOTES.get(k) || {}; o[k] = [n.tm || 0, n.sc || 0, PROV.get(k) || 0]; }); LS.set('dev.np1', o); } catch (e) {} }, 3000); }
 function provOf(d, kind) {
   const fr = d && d['watch/providers'] && d['watch/providers'].results && d['watch/providers'].results.FR;
   const f = fr && fr.flatrate && fr.flatrate.slice().sort((a, b) => (a.display_priority || 0) - (b.display_priority || 0))[0];
@@ -6421,11 +6428,11 @@ async function noteLoad(it) {
   const id = await tmdbIdOf(it); if (!id) return;
   const tv = await tmdbVote(id, kind), tm = typeof tv === 'number' ? tv : tv.v;
   // plateforme (ou cinéma) dans la case sous l'affiche, à droite de l'année
-  if (tv && tv.p) { PROV.set(key, tv.p); document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || itemKey(x) !== key) return;
+  if (tv && tv.p) { PROV.set(key, tv.p); npSave(); document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || itemKey(x) !== key) return;
     const py = p.querySelector('.py'); if (py && !py.querySelector('.pvd')) py.insertAdjacentHTML('beforeend', provHtml(tv.p)); }); }
-  if (tm) NOTES.set(key, Object.assign({}, NOTES.get(key), { tm }));
+  if (tm) { NOTES.set(key, Object.assign({}, NOTES.get(key), { tm })); npSave(); }
   // note SensCritique : demandée à côté, elle remplace la note TMDB dès qu'elle arrive
-  if (tv) scNoteOf(id, kind, tv.t || it.name, tv.o || it.orig || '', tv.y || it.year || 0).then(sc => { if (!sc) return; NOTES.set(key, Object.assign({}, NOTES.get(key), { sc })); notePaint(key); }).catch(() => {});
+  if (tv) scNoteOf(id, kind, tv.t || it.name, tv.o || it.orig || '', tv.y || it.year || 0).then(sc => { if (!sc) return; NOTES.set(key, Object.assign({}, NOTES.get(key), { sc })); npSave(); notePaint(key); }).catch(() => {});
   if (tm) notePaint(key);
 }
 /* Note SensCritique d'un titre, lue par l'appli Windows (voir /scnote) ; gardée 30 jours (introuvable : 7 jours) */
@@ -6461,7 +6468,7 @@ function noteNext() {
 const noteIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return; noteIO.unobserve(e.target);
   const it = V.shown[+e.target.dataset.v]; if (!it || !it.id || !LS.get('pref.tmdb', '')) return;
-  const k = itemKey(it); if (NQ.seen.has(k) || NOTES.has(k)) return; NQ.seen.add(k); NQ.q.push(it); noteNext();
+  const k = itemKey(it); if (NQ.seen.has(k)) return; NQ.seen.add(k); NQ.q.push(it); noteNext();   // déjà gardée : affichée tout de suite, vérifiée quand même (caches de l'appli)
 }), { rootMargin: '200px' }) : null;
 if (noteIO) { let t0; new MutationObserver(() => { clearTimeout(t0); t0 = setTimeout(() => document.querySelectorAll('#vod .poster[data-v]:not([data-nq])').forEach(p => { p.dataset.nq = '1'; noteIO.observe(p); }), 200); }).observe($('#vodInner'), { childList: true, subtree: true }); }
 // note de la fiche : TMDB
@@ -6863,6 +6870,8 @@ function vodPre() {
 setTimeout(() => { try { vodPre(); } catch (e) {} }, 8000);
 const vodCacheClear = () => Object.keys(VQ).forEach(k => delete VQ[k]);   // avis changé : pages gardées recalculées
 function vodPost(box) {
+  /* affiches : les 14 premières de chaque rangée chargées sans attendre le défilement (les autres en arrivant près de l'écran) */
+  setTimeout(() => { try { (box || document).querySelectorAll('#vod .vrow').forEach(r => [...r.querySelectorAll('.poster img[loading="lazy"]')].slice(0, 14).forEach(i => { i.loading = 'eager'; })); } catch (e) {} }, 800);
   vodDedupe(box);
   if (!V.q && !V.cat && !['jf', 'hist'].includes(V.tab)) vodSeenFilter(box);   // pas sur Ma médiathèque ni l'Historique
   vodCineFilter(box);
