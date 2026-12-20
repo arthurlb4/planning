@@ -571,7 +571,8 @@ body.hasmatch #nowScore{display:inline}
 .mst .bars i.w{background:var(--blue)}
 #vodTrailer{position:relative;width:100%;padding-top:56.25%;border-radius:12px;overflow:hidden;background:#000;margin-bottom:16px}
 /* Fiche : bande-annonce bord à bord en haut de la fenêtre, le bouton fermer posé dessus */
-#vodModal .sheet{position:relative;scrollbar-width:none}
+#vodModal .sheet{position:relative;scrollbar-width:none;overflow-x:hidden}
+#torRow .nadat{display:none;align-self:center;margin:0}#torRow.nada .nadat{display:inline}#torRow.nada .split,#torRow.nada [data-mdl]{display:none}
 /* fiche plus haute que la fenêtre : bas fondu (plus de bout de titre coupé net, « Titres similaires »…) tant qu'il reste à faire défiler */
 /* fondu du bas : le contenu seul (pas le fond de la fiche) — masque sur #vodDetail, étendu jusqu'aux bords de la fiche
    (marges négatives = padding) pour ne pas rogner la bande-annonce ; --fy = bas visible de la fiche, mis à jour au défilement */
@@ -3603,7 +3604,7 @@ async function ixMetaFill() {
 // titre hors abonnement (fiche TMDB) : « tor » marque qu'il ne vient pas du serveur IPTV
 function virtItem(id, m, tor) {
   let v = IX.virt.get(id);
-  if (!v) { v = { kind: id[0] === 's' ? 'series' : 'movie', id: 't' + id.slice(1), tmdb: +id.slice(1), name: m.t, year: m.y || 0, cover: m.p ? 'https://image.tmdb.org/t/p/w342' + m.p : '', ol: m.l || '', tor: tor || {}, services: [], cats: [], rating: 0, added: 0, orig: m.o || '' }; IX.virt.set(id, v); }
+  if (!v) { v = { kind: id[0] === 's' ? 'series' : 'movie', id: 't' + id.slice(1), tmdb: +id.slice(1), name: frT(id, m.t, m.o, m.l), year: m.y || 0, cover: m.p ? 'https://image.tmdb.org/t/p/w342' + m.p : '', ol: m.l || '', tor: tor || {}, services: [], cats: [], rating: 0, added: 0, orig: m.o || '' }; IX.virt.set(id, v); }
   return v;
 }
 function ixQueue(id, m) {
@@ -3752,6 +3753,7 @@ async function vodTorLoad0(it) {
   if (VT.it !== it) return;
   const g = VT.g = { kind: 'movie', title: name, year, rel, tm: { id: ti && ti.id, name, orig, year, poster: d.poster_path || '', lang: d.original_language || it.ol || '' } };
   VT.list = rel.slice().sort((a, c) => torScore(c, g) - torScore(a, g)); VT.state = 'done'; pmRefresh();
+  { const tr = $('#torRow'); if (tr && V.open && V.open.it === it) tr.classList.toggle('nada', !rel.length); }   // pas de Lecture pour un film introuvable
   if (!rel.length && it.tor && it.tmdb) ixNone(it, d.release_date || '');   // introuvable : retenu (Prochainement s'il est récent)
   // trouvé depuis la fiche : retenu aussi (il revient tout de suite dans les rangées d'où il avait été retiré)
   if (rel.length && it.tor && it.tmdb) { const id = 'm' + it.tmdb, o = ixGet(); if (!(o[id] && o[id].ok)) { const bx = torBest(rel, g); o[id] = { ok: 1, q: bx ? torQ(bx) : '', s: (bx && bx.size) || 0, at: Date.now() }; LS.set('dev.ix', o); ixShow(id); vodCacheClear(); } }
@@ -5796,7 +5798,7 @@ function hovOpen(poster) {
     f.src = `${YT_EMBED}/embed/${encodeURIComponent(tr.key)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&vq=hd1080${cc}${trStart(tr.key)}`;
     f.allow = 'autoplay; encrypted-media'; f.tabIndex = -1; f.title = 'Bande-annonce'; f.dataset.k = tr.key;
     f.onload = () => ytOnPlay(f, () => { f.classList.add('on'); if (LS.get('pref.hoverSound', false)) try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*'); } catch (e) {} }, 15000, true);
-    ytListen(f); el.querySelector('.md').prepend(f); ytBig(f);
+    ytListen(f); const md = el.querySelector('.md'); ytHD(f, md.offsetWidth, md.offsetHeight); md.prepend(f); ytBig(f);
   }).catch(() => {});
 }
 // Aperçu dans une rangée : l'affiche elle-même s'élargit (les voisines glissent), bande-annonce et boutons dedans
@@ -5842,7 +5844,7 @@ function hovInline(poster, it) {
       f.classList.add('on');
       if (LS.get('pref.hoverSound', false)) setTimeout(() => { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*'); } catch (e) {} }, 250);
     }, 15000, true);
-    ytListen(f); v.prepend(f); ytBig(f); setTimeout(open, 250);
+    ytListen(f); { const h = im.offsetHeight; ytHD(f, Math.round(h * 16 / 9), h); } v.prepend(f); ytBig(f); setTimeout(open, 250);
   }).catch(() => {});
 }
 // Clics dans l'aperçu d'une rangée (avant l'ouverture normale de la fiche)
@@ -6548,9 +6550,43 @@ async function noteLoad(it) {
 /* Note SensCritique : d'abord What's on (notes de SensCritique par identifiant TMDB, lu directement, sur tous les appareils) ;
    sinon, sur l'appli Windows, recherche sur SensCritique depuis ce PC. Gardée 30 jours (sans note : 7 jours).
    (scn2 : les « sans note » de la première version, dont la recherche ne trouvait presque rien, sont redemandés) */
+/* SensCritique, directement depuis la page : API publique de son site (apollo.senscritique.com, ouverte aux pages web,
+   tous appareils) — note, nombre de notes et titre français. Cherché par titre (français, puis original) et année ; sinon,
+   pour un film, par réalisateur (même année). Gardé 30 jours (introuvable : 7 jours) */
+const SCA = { n: 0, q: [] }, scN = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, ' ').trim();
+async function scApi(q) {
+  while (SCA.n >= 3) await new Promise(r => SCA.q.push(r));
+  SCA.n++;
+  try {
+    const r = await fetch('https://apollo.senscritique.com/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ query: 'query S($q:String){searchProductExplorer(query:$q,limit:12){items{title originalTitle rating universe yearOfProduction dateRelease url directors{name} stats{ratingCount}}}}', variables: { q } }) });
+    if (!r.ok) return null; const j = await r.json(); return (j && j.data && j.data.searchProductExplorer && j.data.searchProductExplorer.items) || null;
+  } catch (e) { return null; } finally { SCA.n--; const nx = SCA.q.shift(); if (nx) nx(); }
+}
+async function scFind(kind, id, t, o, y, dir) {
+  const ck = 'scf1:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
+  if (c && Date.now() - c.at < (c.data ? 30 : 7) * 864e5 && (c.data || !dir || c.dir)) return c.data;
+  const U = kind === 'tv' ? 4 : 1, names = [scN(t), scN(o)].filter(Boolean), yy = x => +String(x.yearOfProduction || x.dateRelease || '').slice(0, 4) || 0;
+  const nb = x => +(x.stats && x.stats.ratingCount) || 0;
+  let best = null, by = '', any = false;
+  for (const q of [...new Set([t, o].filter(Boolean))]) {
+    const L = await scApi(q); if (!L) continue; any = true;
+    best = L.filter(x => x.universe === U && (!y || !yy(x) || Math.abs(yy(x) - y) <= 1) && (names.includes(scN(x.title)) || names.includes(scN(x.originalTitle)))).sort((a, b) => nb(b) - nb(a))[0];
+    if (best) { by = 'nom'; break; }
+  }
+  if (!best && dir && y && U === 1) { const L = await scApi(dir); if (L) { any = true;
+    best = L.find(x => x.universe === U && yy(x) && Math.abs(yy(x) - y) <= 1 && (x.directors || []).some(d => scN(d.name) === scN(dir))); if (best) by = 'real'; } }
+  if (!any) return null;                                         // pas de réponse : redemandé plus tard
+  const d = best ? { r: +best.rating || 0, n: nb(best), t: best.title || '', o: best.originalTitle || '', by, u: best.url ? 'https://www.senscritique.com' + best.url : '' } : 0;
+  DB.cachePut({ id: ck, at: Date.now(), data: d, dir: !!dir }); return d;
+}
+/* Titre français : celui de SensCritique quand TMDB n'en a pas (titre affiché = titre original, ou fiche retrouvée par son
+   réalisateur) ; film français : son titre original. Retenu par titre (dev.frt) et repris partout (rangées, recherche) */
+const frT = (id, t, o, l) => (LS.get('dev.frt', {}) || {})[id] || (l === 'fr' && o ? o : t);
+function frTSet(id, t) { if (!t) return; const m = LS.get('dev.frt', {}) || {}; if (m[id] === t) return; m[id] = t; const k = Object.keys(m); if (k.length > 2000) delete m[k[0]]; LS.set('dev.frt', m); }
 const SCW = { n: 0, q: [] };
 async function scNoteOf(id, kind, t, o, y) {
-  const ck = 'scn2:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
+  const ck = 'scn3:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
   if (c && Date.now() - c.at < (c.data ? 30 : 7) * 864e5) return c.data;
   let v = 0, ok = false;
   while (SCW.n >= 4) await new Promise(r => SCW.q.push(r));   // 4 demandes à la fois au plus (service gratuit)
@@ -6558,6 +6594,7 @@ async function scNoteOf(id, kind, t, o, y) {
   const w = await fetch('https://whatson-api.onrender.com/?item_type=' + (kind === 'tv' ? 'tvshow' : 'movie') + '&tmdbid=' + id, { signal: AbortSignal.timeout(20000) })
     .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { SCW.n--; const nx = SCW.q.shift(); if (nx) nx(); });
   if (w && Array.isArray(w.results)) { ok = true; const x = w.results.find(r => +r.id === +id) || w.results[0], sc = x && x.senscritique; v = sc && +sc.users_rating_count >= 10 ? +sc.users_rating || 0 : 0; }
+  if (!v) { const f = await scFind(kind, id, t, o, y).catch(() => null); if (f != null) ok = true; if (f && f.n >= 10) v = f.r; }
   if (!v && window.desktop && window.desktop.remux) {
     const j = await fetch(window.desktop.remux + '/scnote?k=' + (kind === 'tv' ? 's' : 'm') + '&t=' + encodeURIComponent(t) + '&o=' + encodeURIComponent(o) + '&y=' + (y || '')).then(r => r.ok ? r.json() : null).catch(() => null);
     if (j && !j.wait && !j.error) { ok = true; v = +j.r || 0; }
@@ -7726,7 +7763,7 @@ async function openVod(it) {
     const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get(posK(url), 0) : 0;
     if (it.jfx) { JF.link = it.jfx; JF.for = it; const ud = it.jfx.UserData || {}, jp = ud.PlaybackPositionTicks ? ud.PlaybackPositionTicks / 1e7 : 0;
       h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-jfplay><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${jp > 60 ? 'Reprendre à ' + fmtDur(jp) : 'Lecture'}</button><span class="hint" style="align-self:center">Dans Ma médiathèque</span></div>`; }
-    else if (it.tor) h += `<div class="row" style="margin-top:14px"><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Toutes les versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC, sans le regarder (qBittorrent, meilleure version de moins de 20 Go)') : ''}</div>`;
+    else if (it.tor) h += `<div class="row${(() => { const c = ixGet()[ixIdOf(it)]; return c && !c.ok ? ' nada' : ''; })()}" id="torRow" style="margin-top:14px"><span class="hint nadat">Pas encore dans vos indexeurs</span><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Toutes les versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC, sans le regarder (qBittorrent, meilleure version de moins de 20 Go)') : ''}</div>`;
     else if (vodSrc() === 'tor') h += `<div class="row" style="margin-top:14px"><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Toutes les versions (abonnement IPTV, torrent)"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span><button class="btn" data-vlc="${esc(url)}">VLC</button>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC, sans le regarder (qBittorrent, meilleure version de moins de 20 Go)') : ''}</div>`;
     else h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-pmenu><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${pos > 60 ? 'Reprendre à ' + fmtDur(pos) : 'Lecture'}<svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>${pos > 60 ? `<button class="btn" data-pm="${esc(url)}" data-zero>Depuis le début</button>` : ''}${listBtn}<button class="btn" data-vlc="${esc(url)}">VLC</button></div>`;
     if (!it.jfx) setTimeout(() => jfLink(it).catch(() => {}), 0);
@@ -7901,7 +7938,17 @@ async function vodEnrich(it) {
     frNotes(ti.id, ti.kind).then(n => { if (!n) return;
       if (n.sc) notes.push({ v: n.sc, l: 'SensCritique', t: 'Note SensCritique' + (n.scn ? ' · ' + n.scn + ' notes' : '') });
       if (!notes.length) { const o = n.im ? ['IMDb', n.im] : n.ac ? ['Allociné', n.ac * 2] : n.bs ? ['BetaSeries', n.bs * 2] : n.lb ? ['Letterboxd', n.lb * 2] : null; if (o) notes.push({ v: o[1], l: o[0], t: 'Note ' + o[0] }); }
-      draw(); }).catch(() => {}); }
+      draw(); return n; }).catch(() => null).then(n => {
+      // SensCritique lu directement (What's on ne l'a pas toujours) ; titre français s'il manque
+      const crw = (d.credits || {}).crew || [], dr = (crw.find(c => c.job === 'Director') || {}).name || '', ky = (ti.kind === 'tv' ? 's' : 'm') + ti.id;
+      const t0 = d.title || d.name || it.name, o0 = d.original_title || d.original_name || '', y0 = +String(d.release_date || d.first_air_date || '').slice(0, 4) || it.year || 0;
+      return scFind(ti.kind, ti.id, t0, o0, y0, dr).then(sc => { if (!sc || !V.open || V.open.it !== it) return;
+        if (!(n && n.sc) && sc.r && sc.n >= 10) { notes.push({ v: sc.r, l: 'SensCritique', t: 'Note SensCritique · ' + sc.n + ' notes' }); draw(); }
+        const cur = it.name;
+        if (d.original_language === 'fr' && o0 && scN(o0) !== scN(cur)) { frTSet(ky, o0); it.name = o0; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = o0; return; }
+        if (sc.t && scN(sc.t) !== scN(cur) && (sc.by === 'real' || (o0 && scN(cur) === scN(o0)))) {
+          frTSet(ky, sc.t); it.name = sc.t; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = sc.t; }
+      }); }).catch(() => {}); }
   // date de sortie exacte : en France (salles) pour un film quand TMDB la connaît, sinon la première sortie ; série : 1re diffusion
   const frRel = ti.kind === 'movie' ? (((d.release_dates || {}).results || []).find(r => r.iso_3166_1 === 'FR') || {}).release_dates || [] : [];
   const frTh = frRel.filter(x => x.type === 3 || x.type === 2).map(x => x.release_date).sort()[0] || '';
@@ -9485,6 +9532,14 @@ function ytBig(f) {
   if (!f) return;
   const q = () => { try { ['setPlaybackQualityRange', 'setPlaybackQuality'].forEach(func => f.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: ['hd1080', 'highres'] }), '*')); } catch (e) {} };
   f.addEventListener('load', () => { q(); setTimeout(q, 1500); setTimeout(q, 4000); });
+}
+/* Aperçus au survol : YouTube choisit la qualité d'après la taille du lecteur (petit lecteur = SD). L'iframe est dessinée
+   en 1920 px de large puis réduite à sa taille finale, calculée une fois (pas de recalcul pendant l'agrandissement de
+   l'affiche) ; même cadrage qu'avant (64 px rognés en haut et en bas) */
+function ytHD(f, w, h) {
+  if (!f || !w || !h || w * (window.devicePixelRatio || 1) >= 1920) return;
+  const k = w / 1920;
+  Object.assign(f.style, { width: '1920px', height: ((h + 128) / k) + 'px', transformOrigin: '0 0', transform: 'scale(' + k + ')' });
 }
 function ytOnPlay(f, cb, max, strict) { let done = false; const go = () => { if (done) return; done = true; YT_PLAY.delete(f); cb(); }; YT_PLAY.set(f, go); setTimeout(strict ? () => YT_PLAY.delete(f) : go, max || 4000); }
 // demande à YouTube de nous envoyer l'état de lecture (fin de la vidéo)
