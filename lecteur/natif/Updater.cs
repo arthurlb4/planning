@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace LecteurNatif;
 
-/* Mise à jour automatique : comme l'appli Windows classique. Au démarrage (puis toutes les 6 h, et à l'ouverture des
-   Paramètres), la version publiée (natif-version.txt de la version « iptv-natif » sur GitHub) est comparée à celle-ci ;
+/* Mise à jour automatique : comme l'appli Windows classique. Au démarrage (puis toutes les 3 min — petit fichier texte —,
+   au retour sur la fenêtre et à l'ouverture des Paramètres), la version publiée (natif-version.txt de la version « iptv-natif » sur GitHub) est comparée à celle-ci ;
    plus récente, l'installateur est téléchargé en arrière-plan, puis installé sans fenêtre à la fermeture de l'appli, ou tout
    de suite avec « Redémarrer et installer » (l'appli se rouvre). Réglages et listes gardés. État envoyé à la page
    (encadré de Paramètres et bandeau « version prête », les mêmes que pour l'appli classique). */
@@ -32,8 +32,15 @@ static class Updater
         _ = Task.Run(async () =>
         {
             await Task.Delay(TimeSpan.FromSeconds(20));
-            while (true) { await Check(); await Task.Delay(TimeSpan.FromHours(6)); }
+            while (true) { await Check(); await Task.Delay(TimeSpan.FromMinutes(3)); }
         });
+    }
+    // retour sur la fenêtre : recherche, au plus une toutes les 2 min (rien pendant un téléchargement ou une version prête)
+    static DateTime lastCheck = DateTime.MinValue;
+    public static void Auto()
+    {
+        if (ready != null || busy == 1 || DateTime.UtcNow - lastCheck < TimeSpan.FromMinutes(2)) return;
+        _ = Task.Run(Check);
     }
 
     // demandé par la page (bouton Vérifier, ouverture des Paramètres) ; version prête : installation tout de suite
@@ -47,6 +54,7 @@ static class Updater
     static async Task Check()
     {
         if (ready != null || Interlocked.Exchange(ref busy, 1) == 1) return;
+        lastCheck = DateTime.UtcNow;
         try
         {
             Set(new() { ["state"] = "checking" });
