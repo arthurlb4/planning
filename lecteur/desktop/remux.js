@@ -136,6 +136,48 @@ async function scTop(k, y, id, sl) {
   if (out.items.length) SCT.set(ck, { at: Date.now(), data: out });
   return out;
 }
+/* Note SensCritique d'un titre (affiches de Films & séries) : page de recherche de SensCritique lue depuis ce PC (le site
+   refuse les serveurs), fiche retrouvée par son titre (français ou original), son année et son type. Une demande toutes les
+   1,5 s au plus, 400 par jour ; refus du site (403, 429) : plus rien pendant 6 h. Gardé 30 jours (introuvable : 7 jours). */
+const SCN = new Map(), SCNQ = { p: Promise.resolve(), day: '', n: 0, stop: 0 };
+const scNrm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, ' ').trim();
+async function scSearch(q) {
+  const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36', 'Accept-Language': 'fr-FR,fr;q=0.9' };
+  const r = await fetch('https://www.senscritique.com/search?query=' + encodeURIComponent(q), { headers: UA, signal: AbortSignal.timeout(20000) });
+  if (r.status === 403 || r.status === 429) { SCNQ.stop = Date.now() + 6 * 3600e3; throw new Error('SensCritique refuse (' + r.status + ')'); }
+  const html = await r.text(), nd = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html); if (!nd) return [];
+  // toutes les fiches présentes dans la page (titre et note), où qu'elles soient rangées
+  const out = [], walk = (x, d) => { if (!x || typeof x !== 'object' || d > 12) return; if (Array.isArray(x)) { x.forEach(y => walk(y, d + 1)); return; }
+    if (typeof x.title === 'string' && (x.rating != null || x.yearOfProduction != null || x.dateRelease)) out.push(x);
+    for (const k in x) if (x[k] && typeof x[k] === 'object') walk(x[k], d + 1); };
+  try { walk(JSON.parse(nd[1]), 0); } catch (e) {}
+  return out;
+}
+function scNote(t, o, y, k) {
+  const key = [scNrm(t), scNrm(o), y || 0, k].join('|'), c = SCN.get(key);
+  if (c && Date.now() - c.at < (c.d.r ? 30 : 7) * 864e5) return Promise.resolve(c.d);
+  if (Date.now() < SCNQ.stop) return Promise.resolve({ wait: 1 });
+  const today = new Date().toISOString().slice(0, 10); if (SCNQ.day !== today) { SCNQ.day = today; SCNQ.n = 0; }
+  if (SCNQ.n >= 400) return Promise.resolve({ wait: 1 });
+  SCNQ.n++;
+  const run = async () => {
+    await new Promise(r => setTimeout(r, 1500));
+    const names = [scNrm(t), scNrm(o)].filter(Boolean), ser = k === 's';
+    let best = null;
+    for (const q of [...new Set([o, t].filter(Boolean))]) {
+      const L = await scSearch(q);
+      const yy = x => +String(x.yearOfProduction || x.dateRelease || x.frenchReleaseDate || '').slice(0, 4) || 0;
+      const isSer = x => /serie|tvshow|tv_show/i.test(String(x.universe || x.type || x.__typename || '')) || x.universe === 4;
+      const ok = L.filter(x => names.includes(scNrm(x.title)) || names.includes(scNrm(x.originalTitle)))
+        .filter(x => !y || !yy(x) || Math.abs(yy(x) - y) <= 1)
+        .sort((a, b) => (isSer(b) === ser) - (isSer(a) === ser) || (+(b.rating || 0) > 0) - (+(a.rating || 0) > 0));
+      if (ok.length) { best = ok[0]; break; }
+    }
+    const st = best && (best.stats || {}), d = best ? { r: +best.rating || 0, n: +(st.ratingCount || best.ratingCount || 0) || 0, u: best.url ? 'https://www.senscritique.com' + best.url : '' } : { r: 0 };
+    SCN.set(key, { at: Date.now(), d }); return d;
+  };
+  const p = SCNQ.p.then(run, run); SCNQ.p = p.catch(() => {}); return p;
+}
 // Image clé d'où ffmpeg partira réellement pour un départ à ss secondes (même recherche que /remux, qui doit recevoir le même
 // ss), en secondes depuis le début du film (moment d'affichage) ; null si on ne la trouve pas
 function seekPoint(ffmpeg, src, ss) {
@@ -292,6 +334,7 @@ module.exports = function startRemux(ffmpeg, findVlc) {
         return fs.readFile(f || '', (e, b) => res.end(e ? 'WEBVTT\n' : b));
       }
       if (u.pathname.startsWith('/torrent/')) return torrentProxy(req, res);   // torrents fournis par l'utilisateur (processus séparé)
+      if (u.pathname === '/scnote') { scNote(u.searchParams.get('t') || '', u.searchParams.get('o') || '', +u.searchParams.get('y') || 0, u.searchParams.get('k') === 's' ? 's' : 'm').then(j => j, e => ({ error: e.message })).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
       if (u.pathname === '/sctop') { scTop(u.searchParams.get('k'), +u.searchParams.get('y'), u.searchParams.get('id'), u.searchParams.get('s')).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
       if (u.pathname === '/vlcinfo') { Promise.resolve(findVlc ? findVlc() : '').then(p => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: !!p })); }); return; }
       const src = u.searchParams.get('url') || '';

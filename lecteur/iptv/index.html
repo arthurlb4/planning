@@ -6303,15 +6303,15 @@ async function frNotes(tmdbId, kind) {
 /* Note des affiches : TMDB, chargée seulement pour les affiches visibles, gardée 14 jours. */
 const NOTES = new Map();                                   // clé du titre → { sc, im }
 // une seule source partout (affiches, survol, fiche) : la note TMDB (au moins 20 votes)
-const noteOf = n => n && n.tm ? n.tm.toFixed(1).replace('.', ',') : '';
+const noteOf = n => n && (n.sc || n.tm) ? (n.sc || n.tm).toFixed(1).replace('.', ',') : '';   // SensCritique si connue (appli Windows), sinon TMDB
 // note sur 10 d'un titre : TMDB si connue, sinon celle du catalogue
-const vRate = i => { const n = NOTES.get(itemKey(i)); const r = n && n.tm ? n.tm : +i.rating || 0; return r > 10 ? r / 10 : r; };
+const vRate = i => { const n = NOTES.get(itemKey(i)); const r = n && (n.sc || n.tm) ? n.sc || n.tm : +i.rating || 0; return r > 10 ? r / 10 : r; };
 // note TMDB (secours quand SensCritique et IMDb n'en ont pas) : au moins 20 votes ; gardée 14 jours
 // note TMDB et plateforme en France, en une seule demande ; gardées 7 jours
 async function tmdbVote(id, kind) {
-  const ck = 'tva3:' + kind + id, c = await DB.cacheGet(ck); if (c && Date.now() - c.at < 7 * 864e5) return c.data;
+  const ck = 'tva4:' + kind + id, c = await DB.cacheGet(ck); if (c && Date.now() - c.at < 7 * 864e5) return c.data;
   const d = await tmdb('/' + kind + '/' + id, { append_to_response: 'watch/providers' + (kind === 'movie' ? ',release_dates' : '') }).catch(() => null); if (!d) return { v: 0, p: null };
-  const data = { v: d.vote_count >= 20 ? +d.vote_average || 0 : 0, p: provOf(d, kind) }; DB.cachePut({ id: ck, at: Date.now(), data }); return data;
+  const data = { v: d.vote_count >= 20 ? +d.vote_average || 0 : 0, p: provOf(d, kind), t: d.title || d.name || '', o: d.original_title || d.original_name || '', y: +String(d.release_date || d.first_air_date || '').slice(0, 4) || 0 }; DB.cachePut({ id: ck, at: Date.now(), data }); return data;
 }
 /* Catégorie d'un titre, sous l'affiche : un film sorti en salle (en France, sinon en sortie large ailleurs) est « Cinéma »,
    même s'il est ensuite arrivé sur une plateforme ; un film sorti seulement sur une plateforme (film Netflix…) et les séries :
@@ -6365,8 +6365,20 @@ async function noteLoad(it) {
   // plateforme (ou cinéma) dans la case sous l'affiche, à droite de l'année
   if (tv && tv.p) { PROV.set(key, tv.p); document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || itemKey(x) !== key) return;
     const py = p.querySelector('.py'); if (py && !py.querySelector('.pvd')) py.insertAdjacentHTML('beforeend', provHtml(tv.p)); }); }
-  if (!tm) return;
-  NOTES.set(key, { tm });
+  if (tm) NOTES.set(key, Object.assign({}, NOTES.get(key), { tm }));
+  // note SensCritique (appli Windows) : demandée à côté, elle remplace la note TMDB dès qu'elle arrive
+  if (window.desktop && window.desktop.remux && tv) scNoteOf(id, kind, tv.t || it.name, tv.o || it.orig || '', tv.y || it.year || 0).then(sc => { if (!sc) return; NOTES.set(key, Object.assign({}, NOTES.get(key), { sc })); notePaint(key); }).catch(() => {});
+  if (tm) notePaint(key);
+}
+/* Note SensCritique d'un titre, lue par l'appli Windows (voir /scnote) ; gardée 30 jours (introuvable : 7 jours) */
+async function scNoteOf(id, kind, t, o, y) {
+  const ck = 'scn1:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
+  if (c && Date.now() - c.at < (c.data ? 30 : 7) * 864e5) return c.data;
+  const j = await fetch(window.desktop.remux + '/scnote?k=' + (kind === 'tv' ? 's' : 'm') + '&t=' + encodeURIComponent(t) + '&o=' + encodeURIComponent(o) + '&y=' + (y || '')).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!j || j.wait || j.error) return null;                       // appli ancienne, limite du jour ou refus : redemandé plus tard
+  const v = +j.r || 0; DB.cachePut({ id: ck, at: Date.now(), data: v || 0 }); return v || null;
+}
+function notePaint(key) {
   // note à droite du nom, sous l'affiche
   const t = noteOf(NOTES.get(key)); if (!t) return;
   document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || itemKey(x) !== key) return;
@@ -7655,7 +7667,7 @@ async function vodEnrich(it) {
   const GFR = { 'War & Politics': 'Guerre & politique', 'Sci-Fi & Fantasy': 'Science-fiction & fantastique', 'Action & Adventure': 'Action & aventure', Kids: 'Enfants', News: 'Info', Reality: 'Téléréalité', Talk: 'Talk-show', Soap: 'Feuilleton' };
   const genres = (d.genres || []).map(g => GFR[g.name] || g.name).slice(0, 3).join(', '), run = ti.kind === 'movie' ? (d.runtime ? fmtDur(d.runtime * 60) : '') : (d.number_of_seasons ? d.number_of_seasons + ' saison' + (d.number_of_seasons > 1 ? 's' : '') : '');
   const certTxt = cert && cert !== 'U' && cert !== 'TP' && cert !== 'Tous publics' ? '-' + String(cert).replace(/^-/, '') : cert ? 'Tous publics' : '';
-  { const tv = d.vote_count >= 20 ? +d.vote_average || 0 : 0; if (tv) NOTES.set(itemKey(it), { tm: tv });
+  { const tv = d.vote_count >= 20 ? +d.vote_average || 0 : 0; if (tv) NOTES.set(itemKey(it), Object.assign({}, NOTES.get(itemKey(it)), { tm: tv }));
     // notes en haut à droite de la fiche : TMDB (même avec peu de votes) et SensCritique quand elle existe ; sans les deux,
     // la première trouvée ailleurs (IMDb, Allociné, BetaSeries, Letterboxd ; notes sur 5 ramenées sur 10)
     const notes = [], f = v => v.toFixed(1).replace('.', ',');
