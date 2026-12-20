@@ -455,6 +455,7 @@ async function give(t) {
     await qbtGiveBuf(buf, h, dir, cat, w);
     const o = idxRead(); if (o[h]) { delete o[h].bg; o[h].qbt = 1; idxWrite(o); }
     RG.log('fini dans l\'appli, confié à qBittorrent pour le partage : ' + t.name);
+    rangeSoon(h, t.name);
   } catch (e) { RG.log('envoi à qBittorrent raté (' + e.message + ') : ' + t.name + ', réessayé au prochain lancement'); }
   bgKick();
 }
@@ -500,7 +501,17 @@ async function bgResume() {
   bgKick();
 }
 // encore du travail (processus gardé ouvert après la fermeture de l'appli) : téléchargement en arrière-plan pas fini
-const busy = () => !!client && !client.destroyed && client.torrents.some(t => t._bg && !t._giving && !t._upause && !blocked);
+/* rangé dans Ma médiathèque dès l'envoi à qBittorrent (sans attendre le passage des 10 min, ni que l'appli soit ouverte :
+   le moteur reste lancé le temps du rangement). qBittorrent met quelques secondes à charger le torrent : réessayé 6 fois */
+const RGN = { n: 0 };
+async function rangeSoon(h, name) {
+  RGN.n++;
+  try { for (let k = 0; k < 6; k++) { await pause(5000); const r = await RG.rangeAll(h).catch(e => [String(e.message)]);
+    const x = (r && r[0]) || ''; if (x && !/pas fini|fichiers inconnus/.test(x)) { RG.log('rangement après envoi : ' + x); break; }
+    if (k === 5) RG.log('rangement après envoi : ' + (x || 'torrent pas encore vu par qBittorrent') + ' — ' + name); } }
+  finally { RGN.n--; }
+}
+const busy = () => RGN.n > 0 || !!client && !client.destroyed && client.torrents.some(t => t._bg && !t._giving && !t._upause && !blocked);
 /* Torrents déjà confiés à qBittorrent avec les trackers publics en trop : retirés (s'il reste le tracker du torrent), puis
    annonce immédiate au bon tracker. Une fois au lancement. */
 async function qbtFixTrackers() {
