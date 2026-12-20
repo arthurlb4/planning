@@ -2939,7 +2939,7 @@ function torParse(t) {
    II à IX en chiffres (Rocky II = Rocky 2 ; pas X ni V : Malcolm X, Henry V) */
 const TN_ROM = { ii: 2, iii: 3, iv: 4, vi: 6, vii: 7, viii: 8, ix: 9 };
 const tnK = s => norm(String(s || '').replace(/&/g, ' ')).replace(/[^a-z0-9]+/g, ' ').replace(/(^| )and(?= |$)/g, ' ')
-  .replace(/\b(?:[a-z] ){2,}[a-z]\b/g, m => m.replace(/ /g, '')).replace(/\b(ii|iii|iv|vi|vii|viii|ix)\b/g, m => TN_ROM[m]).replace(/ +/g, ' ').trim();
+  .replace(/\b(?:[a-z] ){2,}[a-z]\b/g, m => m.replace(/ /g, '')).replace(/\b(ii|iii|iv|vi|vii|viii|ix)\b/g, m => TN_ROM[m]).replace(/ +/g, '');   // sans espaces : Margo's = Margos, Spider-Man = Spiderman
 // titre TMDB avec précision entre parenthèses (« Ghosts (US) », « Doctor Who (2005) ») : aussi cherché et comparé sans
 const tnAlt = t => { const b = String(t || '').replace(/\s*\([^)]*\)\s*$/, '').trim(); return b && b !== String(t || '').trim() ? b : ''; };
 // regroupement par titre (et année pour les films), rattaché à TMDB ensuite
@@ -3148,14 +3148,17 @@ async function torPlay(x, g, b, opts) {
    complète (fichier repéré par S01E05 dans son nom) et les suivants s'enchaînent ; la saison peut aller à qBittorrent. */
 const VTS = { it: null, s: 0, cache: new Map(), eps: new Map() };
 const pad2 = n => String(n).padStart(2, '0');
-async function torFindSeason(titles, s) {
+async function torFindSeason(titles, s, quick) {
   const base = [...new Set(titles.filter(Boolean).map(t => t.trim()))], qs = [...new Set(base.map(t => tnAlt(t) || t))].slice(0, 2);
   const keys = new Set(base.concat(qs).map(tnK)), seen = new Set(), all = [];
-  // titre seul aussi pour chaque saison (pas seulement la 1) : packs de plusieurs saisons et intégrales
-  const L = await Promise.all(qs.flatMap(t => [prwSearch(t + ' S' + pad2(s), 'series').catch(() => null), prwSearch(t, 'series').catch(() => null)]));
-  L.forEach(l => (l || []).forEach(x => { const k = (x.infoHash || x.title || '').toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push(x); } }));
-  return all.filter(x => { const p = x._p = x._p || torParse(x.title); const k = tnK(p.title); return p.series && (keys.has(k) || keys.has(k.replace(/ (us|uk|fr|au|ca|nz)$/, '')))   // « The Office US » = The Office
+  const add = l => (l || []).forEach(x => { const k = (x.infoHash || x.title || '').toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push(x); } });
+  const ok = () => all.filter(x => { const p = x._p = x._p || torParse(x.title); const k = tnK(p.title); return p.series && (keys.has(k) || keys.has(k.replace(/(us|uk|fr|au|ca|nz)$/, '')))   // « The Office US » = The Office
     && (p.season === s || (p.s2 && s >= p.season && s <= p.s2) || p.full); });
+  // titre seul aussi pour chaque saison (pas seulement la 1) : packs de plusieurs saisons et intégrales
+  const Q = qs.map(t => t + ' S' + pad2(s)).concat(qs);
+  if (quick) { for (const q of Q) { add(await prwSearch(q, 'series').catch(() => null)); const r = ok(); if (r.length) return r; } return []; }
+  (await Promise.all(Q.map(q => prwSearch(q, 'series').catch(() => null)))).forEach(add);
+  return ok();
 }
 // fichier de l'épisode n dans une saison complète : S01E05 / 1x05 / E05 dans le nom, sinon le n-ième par ordre de nom
 function torEpFile(vids, s, n, count) {
@@ -3484,11 +3487,15 @@ function torClick(e) {
    le téléchargement ou à ajouter à Ma médiathèque ; les autres versions dépliables dessous */
 const VT = { it: null, g: null, list: [] };
 // Publications d'un film dans les indexeurs : même titre (français, original…), même année à un an près
-async function torFindMovie(titles, year) {
+/* quick (vérification de fond : le titre existe-t-il ?) : variantes cherchées l'une après l'autre, arrêt dès qu'une trouve.
+   Fiche : toutes en même temps (toutes les versions proposées) */
+async function torFindMovie(titles, year, quick) {
   const qs = [...new Set(titles.filter(Boolean).map(t => t.trim()).map(t => tnAlt(t) || t))].slice(0, 3), seen = new Set(), all = [];
-  for (const l of await Promise.all(qs.map(q => prwSearch(q, 'movie').catch(() => null)))) (l || []).forEach(x => { const k = (x.infoHash || x.title || '').toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push(x); } });
-  const keys = new Set(qs.map(tnK));
-  return all.filter(x => { const p = x._p = x._p || torParse(x.title); return !p.series && keys.has(tnK(p.title)) && (!year || !p.year || Math.abs(p.year - year) <= 1); });
+  const keys = new Set(qs.map(tnK)), add = l => (l || []).forEach(x => { const k = (x.infoHash || x.title || '').toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push(x); } });
+  const ok = () => all.filter(x => { const p = x._p = x._p || torParse(x.title); return !p.series && keys.has(tnK(p.title)) && (!year || !p.year || Math.abs(p.year - year) <= 1); });
+  if (quick) { for (const q of qs) { add(await prwSearch(q, 'movie').catch(() => null)); const r = ok(); if (r.length) return r; } return []; }
+  (await Promise.all(qs.map(q => prwSearch(q, 'movie').catch(() => null)))).forEach(add);
+  return ok();
 }
 /* Recommandations (Netflix, Wikipédia, BetaSeries, Trakt, TMDB…) : un film absent de l'abonnement est cherché dans les
    indexeurs ; s'il y a une version jouable (3 sources au moins, pas de CAM), il entre dans la rangée (sans étiquette : sa fiche indique « trouvé dans vos indexeurs »).
@@ -3575,8 +3582,8 @@ function ixNext() {
     // plafond par jour, tous lancements confondus (chaque relance de l'appli repartait de zéro)
     const day = new Date().toDateString(), dc = LS.get('dev.ixday', {}) || {}; if (dc.d !== day) { dc.d = day; dc.n = 0; }
     if (dc.n >= IX_DAY) { IX.q.length = 0; break; } dc.n++; LS.set('dev.ixday', dc);
-    const [id, m] = IX.q.shift(); IX.run++; IX.n++;
-    (id[0] === 's' ? torFindSeason([m.t, m.o], 1) : torFindMovie([m.t, m.o], m.y)).then(rel => {
+    const [id, m] = IX.q.shift(); IX.run++; IX.n++;   // recherche rapide, titre original d'abord (le plus courant dans les noms)
+    (id[0] === 's' ? torFindSeason([m.o, m.t], 1, true) : torFindMovie([m.o, m.t], m.y, true)).then(rel => {
       const ok = rel.filter(x => (x.seeders || 0) >= 1 && !(x._t || torTags(x.title)).cam)   // comme la fiche : 1 source suffit (avant 3 : Ex Machina écarté), g = { kind: id[0] === 's' ? 'series' : 'movie', tm: { lang: m.l || '' } }, bx = ok.length ? torBest(ok, g) : null;
       const o = ixGet(); o[id] = bx ? { ok: 1, q: torQ(bx), s: bx.size || 0, at: Date.now() } : { ok: 0, r: 2, at: Date.now(), t: m.t, o: m.o || '', y: m.y || 0, c: m.c || '', sc: m.sc || (o[id] && o[id].sc) ? 1 : 0, f: o[id] && o[id].f ? 1 : 0, d: (o[id] && o[id].d) || '' };
       /* indexeur en panne (Prowlarr répond alors « rien trouvé ») : 8 introuvables d'affilée → recherches arrêtées 1 h et ces
