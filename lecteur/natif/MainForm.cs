@@ -191,8 +191,6 @@ public class MainForm : Form
         Updater.Changed += st =>
         {
             Post(new JsonObject { ["t"] = "upd", ["st"] = st.DeepClone() });
-            // version téléchargée et prête : alerte Windows, une fois par version
-            if ((string?)st["state"] == "ready") { var v = (string?)st["version"] ?? ""; if (v != updTold) { updTold = v; try { BeginInvoke(() => UpdAlert(v)); } catch { } } }
         };
         Updater.Start();
         // vers les serveurs IPTV : sans les en-têtes propres aux pages web (Origin, Referer), comme une appli de lecture
@@ -449,23 +447,6 @@ public class MainForm : Form
         catch { }
     }
     protected override void OnActivated(EventArgs e) { base.OnActivated(e); try { comp?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); } catch { } Updater.Auto(); }
-    /* Alerte Windows « version prête » : clic → fenêtre de l'appli au premier plan, où le bandeau propose de redémarrer (pas de
-       redémarrage d'office : une lecture en cours serait coupée). Sinon, installation à la fermeture comme avant. */
-    string updTold = "";
-    void UpdAlert(string v)
-    {
-        try
-        {
-            var ni = new NotifyIcon { Icon = Icon ?? SystemIcons.Application, Visible = true, Text = "Lecteur",
-                BalloonTipTitle = "Lecteur : version " + v + " prête",
-                BalloonTipText = "Cliquez pour ouvrir l'appli et l'installer. Sinon, elle s'installera à la fermeture." };
-            void Done() { try { ni.Visible = false; ni.Dispose(); } catch { } }
-            ni.BalloonTipClicked += (s, e) => { Done(); try { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Show(); Activate(); } catch { } };
-            ni.BalloonTipClosed += (s, e) => Done();
-            ni.ShowBalloonTip(15000);
-        }
-        catch { }
-    }
     /* Fermeture en deux temps : la page enregistre d'abord ce qui est en cours (position du film, Reprendre), puis le
        navigateur intégré est fermé proprement et on attend qu'il ait écrit ses données sur le disque ; sinon les
        dernières modifications (gardées en mémoire quelques secondes par Chromium) sont perdues. 4 s au plus. */

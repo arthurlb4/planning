@@ -39,17 +39,26 @@ sealed class Tray : ApplicationContext
     }
 
     // après la fermeture de la fenêtre : icône seulement si le moteur a encore des téléchargements à finir
+    /* L'icône n'apparaît pas : la raison est notée dans tray.log (dossier des torrents), pour comprendre. Le moteur peut mettre
+       quelques secondes à passer les films commencés en arrière-plan : vérifié toutes les 2 s pendant 20 s */
+    public static void Log(string m) { try { var f = Path.Combine(Path.GetDirectoryName(LockFile)!, "tray.log"); if (File.Exists(f) && new FileInfo(f).Length > 100_000) File.Delete(f); File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + m + Environment.NewLine); } catch { } }
     public static void RunIfBusy()
     {
         try
         {
-            Thread.Sleep(3000);                                   // le moteur note d'abord les films à finir (fermeture de l'appli)
-            int p = ReadPort(); if (p <= 0) return;
-            var ping = Task.Run(() => Get(p, "/torrent/ping")).GetAwaiter().GetResult();
-            if (ping?["busy"]?.GetValue<bool>() != true) return;
-            Application.Run(new Tray(p));
+            string why = "";
+            for (int i = 0; i < 10; i++)
+            {
+                Thread.Sleep(2000);
+                int p = ReadPort(); if (p <= 0) { why = "moteur torrent arrêté"; continue; }
+                var ping = Task.Run(() => Get(p, "/torrent/ping")).GetAwaiter().GetResult();
+                if (ping == null) { why = "moteur torrent injoignable"; continue; }
+                if (ping["busy"]?.GetValue<bool>() != true) { why = "rien à finir en arrière-plan"; continue; }
+                Log("icône affichée"); Application.Run(new Tray(p)); return;
+            }
+            Log("icône pas affichée : " + why);
         }
-        catch { }
+        catch (Exception e) { Log("icône : erreur " + e.Message); }
     }
 
     Tray(int port)

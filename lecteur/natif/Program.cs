@@ -12,6 +12,6 @@ static class Program
         Application.EnableVisualStyles();
         Application.Run(new MainForm());
         // fenêtre fermée : icône près de l'horloge tant que des téléchargements continuent (pas pour une mise à jour)
-        if (!Updater.Pending) Tray.RunIfBusy();
+        if (!Updater.Pending) Tray.RunIfBusy(); else Tray.Log("icône pas affichée : mise à jour installée à la fermeture");
     }
 }
