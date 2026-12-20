@@ -9146,8 +9146,22 @@ function epGo(N, k) {
 function epStep(d) {
   const N = epNav(); if (!N) return false;
   const k = epIdx(N, S.current) + d;
-  if (k < 0 || k >= N.l.length) { toast(d < 0 ? 'C\'est le premier épisode' : 'C\'est le dernier épisode' + (N.tor ? ' de cette saison' : '')); return true; }
+  if (k >= N.l.length && d > 0) { epNextSeason(); return true; }   // fin de la liste : saison suivante, si elle existe
+  if (k < 0) { toast('C\'est le premier épisode'); return true; }
   epGo(N, k); return true;
+}
+/* après le dernier épisode connu (saison du torrent, épisodes de Ma médiathèque) : saison suivante si TMDB en connaît une —
+   cherchée en torrent depuis le lecteur, sinon la fiche de la série s'ouvre sur cette saison */
+async function epNextSeason() {
+  const c = S.current; if (!c || !c.ep || !c.it) return;
+  if (c.next) return epGo({ go: () => nextEpGo() }, 0);
+  const T = await tvSeasons(c.it).catch(() => null);
+  if (S.current !== c) return;
+  if (!T || !(T.ns > c.ep.s)) { toast('C\'est le dernier épisode de la série'); return; }
+  const s2 = c.ep.s + 1;
+  if (c.torAlts) { toast('Saison ' + s2 + '…'); return epGo({ go: () => torSeasonPlay(c, s2, 1) }, 0); }
+  const id = await tmdbIdOf(c.it).catch(() => null); if (id) LS.set('tseason.' + id, s2);
+  toast('Saison ' + s2 + ' : pas encore dans Ma médiathèque'); openVod(c.it);
 }
 function epUi() { const has = !!epNav(); if (document.body.classList.contains('hasep') !== has) document.body.classList.toggle('hasep', has); }
 function renderEpMenu() {

@@ -176,8 +176,12 @@ function addWt(src, cat, dir) {
            priorité 1 ; webtorrent fait tourner toutes les sélections prioritaires à tour de rôle (une source pleine passe à la
            suivante) : ces grandes plages passaient devant le début, la fin (index du MKV) et la fenêtre de lecture, d'où plus d'une
            minute d'attente avec le film déjà bien avancé ailleurs. Ramenées à la priorité 0 (ordre du fichier, après les nôtres) */
+        /* Retrait : webtorrent retire « la première sélection de même plage et même priorité » — à la priorité 0, c'était
+           parfois celle d'un AUTRE flux encore ouvert, qui n'était alors plus jamais prévenu de l'arrivée des morceaux
+           (lecture bloquée, même fichier complet, 1.63.13). Chaque flux retire maintenant exactement la sienne (sendFile). */
         if (!t._selFix) { t._selFix = true; const s0 = t.select.bind(t), d0 = t.deselect.bind(t);
-          t.select = (a, b, p, n) => s0(a, b, p === true ? 0 : p, n); t.deselect = (a, b, p) => d0(a, b, p === true ? 0 : p); }
+          t.select = (a, b, p, n) => { if (p !== true) return s0(a, b, p, n); s0(a, b, 0, n); t._lastSel = t._selections.find(x => x.notify === n) || null; };
+          t.deselect = (a, b, p) => { if (p !== true) return d0(a, b, p); }; }
         t.files.forEach(f => f.deselect());
         const f = mainFile(t); if (f) f.select();
         /* début ET fin du film demandés en urgence : un MKV range souvent son index (pour se déplacer) à la fin du fichier, et
@@ -255,7 +259,9 @@ function sendFile(t, f, req, res) {
   res.writeHead(m ? 206 : 200, Object.assign({ 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Content-Type': type, 'Cache-Control': 'no-store' },
     m ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}));
   if (req.method === 'HEAD') return res.end();
-  const st = f.createReadStream({ start, end });
+  const st = f.createReadStream({ start, end }), mySel = t && t._lastSel; if (t) t._lastSel = null;
+  // sélection de CE flux retirée à sa fermeture (voir _selFix dans addWt)
+  if (mySel) res.on('close', () => { try { if (t.destroyed) return; const i = t._selections.indexOf(mySel); if (i >= 0) { t._selections.splice(i, 1); t._updateSelections(); } } catch (e) {} });
   if (t) { const r = { t, f, pos: start, st }; RD.add(r); st.on('data', b => { r.pos += b.length; }); res.on('close', () => { RD.delete(r); }); throttleTick(); }
   /* Lecteur qui saute (index en fin de fichier, déplacement) : la demande la plus récente passe avant les autres. Sans ça,
      webtorrent sert ses sélections dans l'ordre d'arrivée et la première (tout le fichier depuis le début) passe d'abord :
