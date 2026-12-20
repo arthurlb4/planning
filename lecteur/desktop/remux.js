@@ -224,10 +224,27 @@ function viaVlc(ff, vlc) {
    morceaux) ne peut plus figer la fenêtre de l'appli ni le PC. Il sert /torrent/… sur son propre port, relayé ici ;
    relancé s'il s'arrête. */
 const TP = { port: 0, child: null, wait: null };
+const TLOCK = path.join(os.tmpdir(), 'lecteur-iptv-torrents', '.proc.json');
+// processus des torrents resté ouvert après une fermeture de l'appli (téléchargements en arrière-plan) : retrouvé et réutilisé
+async function torrentAlive() {
+  try { const o = JSON.parse(fs.readFileSync(TLOCK, 'utf8')); if (!o.pid || !o.port) return 0; process.kill(o.pid, 0);
+    const j = await new Promise(r => { const q = http.get({ host: '127.0.0.1', port: o.port, path: '/torrent/ping', timeout: 2000 }, s => { let b = ''; s.on('data', d => b += d); s.on('end', () => { try { r(JSON.parse(b)); } catch (e) { r(null); } }); }); q.on('error', () => r(null)); q.on('timeout', () => { q.destroy(); r(null); }); });
+    let v = ''; try { v = require('./package.json').version; } catch (e) {}
+    // autre version de l'appli (mise à jour depuis) : arrêté, l'actuel reprend ses téléchargements (notés sur le disque)
+    if (j && j.ok && j.v && v && j.v !== v) { try { process.kill(o.pid); } catch (e) {} await new Promise(r => setTimeout(r, 1500)); return 0; }
+    if (j && j.ok) { TP.ext = o.pid; return o.port; } } catch (e) {}
+  return 0;
+}
+// processus réutilisé : interrogé régulièrement (il sait ainsi que l'appli est là et ne s'arrête pas)
+setInterval(() => { if (TP.port && TP.ext) { const q = http.get({ host: '127.0.0.1', port: TP.port, path: '/torrent/ping', timeout: 3000 }, s => s.resume()); q.on('error', () => { TP.port = 0; TP.ext = 0; }); q.on('timeout', () => q.destroy()); } }, 60e3);
 function torrentProc() {
-  if (TP.port && TP.child && TP.child.exitCode === null) return Promise.resolve(TP.port);
+  if (TP.port && ((TP.child && TP.child.exitCode === null) || TP.ext)) return Promise.resolve(TP.port);
   if (TP.wait) return TP.wait;
-  TP.wait = new Promise((resolve, reject) => {
+  TP.wait = torrentAlive().then(p => { if (p) { TP.port = p; TP.wait = null; return p; } return torrentFork(); });
+  return TP.wait;
+}
+function torrentFork() {
+  return new Promise((resolve, reject) => {
     const child = cp.fork(path.join(__dirname, 'torrent-proc.js'), [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' }) });
     try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) {}
     const t = setTimeout(() => { TP.wait = null; reject(new Error('module torrent : pas de réponse')); }, 20000);
@@ -235,18 +252,17 @@ function torrentProc() {
     child.on('exit', () => { if (TP.child === child) { TP.child = null; TP.port = 0; } TP.wait = null; clearTimeout(t); });
     child.on('error', e => { TP.wait = null; clearTimeout(t); reject(e); });
   });
-  return TP.wait;
 }
 // appli fermée : le processus des torrents est prévenu (il confie ses torrents à qBittorrent puis s'arrête seul) ; tué tout de
 // suite seulement pour une mise à jour (il bloquerait le remplacement des fichiers de l'appli)
-process.on('exit', () => { try { if (TP.child) { if (process.env.LECTEUR_MAJ) TP.child.kill(); else TP.child.disconnect(); } } catch (e) {} });
+process.on('exit', () => { try { if (TP.child) { if (process.env.LECTEUR_MAJ) TP.child.kill(); else TP.child.disconnect(); } else if (TP.ext && process.env.LECTEUR_MAJ) process.kill(TP.ext); } catch (e) {} });
 function torrentProxy(req, res) {
   torrentProc().then(port => {
     const up = http.request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers: req.headers }, r => {
       const h = Object.assign({}, r.headers, { 'access-control-allow-origin': '*' });
       res.writeHead(r.statusCode, h); r.pipe(res);
     });
-    up.on('error', () => { if (!res.headersSent) { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'module torrent injoignable' })); } else res.destroy(); });
+    up.on('error', () => { if (TP.ext) { TP.port = 0; TP.ext = 0; } if (!res.headersSent) { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'module torrent injoignable' })); } else res.destroy(); });
     res.on('close', () => up.destroy());
     req.pipe(up);
   }, e => { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); });
