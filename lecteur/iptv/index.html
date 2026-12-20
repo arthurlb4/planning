@@ -6594,7 +6594,12 @@ async function scNoteOf(id, kind, t, o, y) {
   const w = await fetch('https://whatson-api.onrender.com/?item_type=' + (kind === 'tv' ? 'tvshow' : 'movie') + '&tmdbid=' + id, { signal: AbortSignal.timeout(20000) })
     .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { SCW.n--; const nx = SCW.q.shift(); if (nx) nx(); });
   if (w && Array.isArray(w.results)) { ok = true; const x = w.results.find(r => +r.id === +id) || w.results[0], sc = x && x.senscritique; v = sc && +sc.users_rating_count >= 10 ? +sc.users_rating || 0 : 0; }
-  if (!v) { const f = await scFind(kind, id, t, o, y).catch(() => null); if (f != null) ok = true; if (f && f.n >= 10) v = f.r; }
+  if (!v) { let f = await scFind(kind, id, t, o, y).catch(() => null); if (f != null) ok = true;
+    // film introuvable par son titre : cherché par son réalisateur (générique TMDB) ; son titre français est retenu au passage
+    if (f === 0 && kind !== 'tv' && y && LS.get('pref.tmdb', '')) {
+      const cr = await tmdb('/movie/' + id + '/credits').catch(() => null), dr = cr && ((cr.crew || []).find(c => c.job === 'Director') || {}).name;
+      if (dr) { f = await scFind(kind, id, t, o, y, dr).catch(() => null); if (f && f.by === 'real' && f.t && scN(f.t) !== scN(t)) frTSet('m' + id, f.t); } }
+    if (f && f.n >= 10) v = f.r; }
   if (!v && window.desktop && window.desktop.remux) {
     const j = await fetch(window.desktop.remux + '/scnote?k=' + (kind === 'tv' ? 's' : 'm') + '&t=' + encodeURIComponent(t) + '&o=' + encodeURIComponent(o) + '&y=' + (y || '')).then(r => r.ok ? r.json() : null).catch(() => null);
     if (j && !j.wait && !j.error) { ok = true; v = +j.r || 0; }
