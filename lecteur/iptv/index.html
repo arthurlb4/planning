@@ -3479,7 +3479,7 @@ async function torFindMovie(titles, year) {
    atteinte), avertissement de limite, ou refus (429) ; plus de recherche pendant 1 h. Une fois les recherches finies,
    l'accueil est redessiné à la même place. */
 const IX = { q: [], run: 0, n: 0, found: 0, queued: new Set(), virt: new Map(), base: null, checking: null };
-const IX_MAX = 150;                                     // recherches au plus par lancement de l'appli
+const IX_MAX = 150, IX_DAY = 300;                                     // recherches au plus par lancement de l'appli
 const ixOn = () => torOk() && !!prwConf() && vpnOk() && !(LS.get('dev.ixstop', 0) > Date.now());
 function ixHalt(why) { LS.set('dev.ixstop', Date.now() + 3600e3); IX.q.length = 0; console.warn('Recommandations torrent arrêtées 1 h : ' + why); }
 // état des indexeurs dans Prowlarr : ceux en pause, et les avertissements de limite
@@ -3551,6 +3551,9 @@ function ixNext() {
   // route d'un torrent. Les vérifications de l'accueil le saturaient (.torrent en 30 s, voire erreur 500 de l'indexeur)
   if (IX.q.length && ixBusy()) { if (!IX.wait) IX.wait = setTimeout(() => { IX.wait = 0; ixNext(); }, 3000); return; }
   while (IX.run < 1 && IX.q.length && ixOn() && !(IX.n && IX.n % 10 === 0 && IX.lastCheck !== IX.n)) {
+    // plafond par jour, tous lancements confondus (chaque relance de l'appli repartait de zéro)
+    const day = new Date().toDateString(), dc = LS.get('dev.ixday', {}) || {}; if (dc.d !== day) { dc.d = day; dc.n = 0; }
+    if (dc.n >= IX_DAY) { IX.q.length = 0; break; } dc.n++; LS.set('dev.ixday', dc);
     const [id, m] = IX.q.shift(); IX.run++; IX.n++;
     (id[0] === 's' ? torFindSeason([m.t, m.o], 1) : torFindMovie([m.t, m.o], m.y)).then(rel => {
       const ok = rel.filter(x => (x.seeders || 0) >= (id[0] === 's' ? 1 : 3) && !(x._t || torTags(x.title)).cam), g = { kind: id[0] === 's' ? 'series' : 'movie', tm: { lang: m.l || '' } }, bx = ok.length ? torBest(ok, g) : null;
