@@ -1,6 +1,6 @@
 // Lecteur IPTV pour Windows : la page du lecteur (franceinfoplanning.com/iptv/) dans une fenêtre sans les limites du
 // navigateur (serveurs IPTV qui refusent les navigateurs, flux en http sur la page en https).
-const { app, BrowserWindow, session, shell, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, session, shell, ipcMain, screen, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const startRemux = require('./remux');
@@ -387,8 +387,8 @@ app.on('before-quit', () => mpvStop());
 app.userAgentFallback = app.userAgentFallback.replace(/\s(Electron|lecteur-iptv|Lecteur IPTV)\/[\w.-]+/gi, '');
 // Identité Windows de l'appli : épinglage à la barre des tâches et regroupement des fenêtres
 app.setAppUserModelId('com.franceinfoplanning.iptv');
-// Mise à jour automatique : nouvelle version cherchée sur GitHub au lancement, toutes les 15 min et au retour sur la fenêtre
-// (au plus une fois par 5 min), téléchargée en arrière-plan,
+// Mise à jour automatique : nouvelle version cherchée sur GitHub au lancement, toutes les 3 min (petit fichier latest.yml) et
+// au retour sur la fenêtre, téléchargée en arrière-plan, signalée par une alerte Windows,
 // installée à la fermeture de l'appli (ou tout de suite si on accepte de redémarrer)
 // L'état est montré dans le menu ☰ de la page (version, recherche, téléchargement en %, erreur) avec un bouton « Vérifier ».
 let updState = { state: 'idle' };
@@ -404,17 +404,25 @@ function setupUpdates(win) {
   autoUpdater.on('update-available', i => send({ state: 'downloading', version: i.version, pct: 0, total: upSize(i), done: 0, bps: 0 }));
   autoUpdater.on('download-progress', p => send({ state: 'downloading', version: updState.version, pct: Math.round(p.percent || 0), total: p.total || 0, done: p.transferred || 0, bps: p.bytesPerSecond || 0 }));
   // Mise à jour prête : proposée par la page, dans le style de l'appli (bandeau « Redémarrer maintenant / Plus tard »)
-  autoUpdater.on('update-downloaded', info => send({ state: 'ready', version: info.version, total: upSize(info) || updState.total || 0 }));
+  autoUpdater.on('update-downloaded', info => { send({ state: 'ready', version: info.version, total: upSize(info) || updState.total || 0 }); notify(info.version); });
+  /* Alerte Windows (une par version) : clic → fenêtre de l'appli au premier plan, où le bandeau propose de redémarrer
+     (pas de redémarrage d'office : une lecture en cours serait coupée) */
+  let told = '';
+  const notify = v => { if (!v || told === v) return; told = v;
+    try { if (!Notification.isSupported()) return;
+      const n = new Notification({ title: 'Lecteur IPTV : version ' + v + ' prête', body: 'Cliquez pour l\'installer (redémarrage de l\'appli). Sinon, elle s\'installera à la fermeture.', icon: path.join(__dirname, 'icon.png') });
+      n.on('click', () => { try { if (win.isDestroyed()) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); } catch (e) {} });
+      n.show(); } catch (e) {} };
   // latest.yml absent quelques secondes pendant la mise en ligne d'une nouvelle version : nouvel essai 2 min plus tard
   autoUpdater.on('error', e => { const msg = String(e && e.message || e).split('\n')[0].slice(0, 200);
     if (/latest\.yml|404/i.test(msg)) { send({ state: 'checking' }); setTimeout(check, 120e3); return; } send({ state: 'error', msg }); });
   let lastCheck = 0;
   const check = () => { lastCheck = Date.now(); autoUpdater.checkForUpdates().catch(() => {}); };   // erreurs traitées par l'évènement « error »
   // recherche d'elle-même, sauf pendant un téléchargement ou une version déjà prête (le bandeau la propose)
-  const auto = () => { if (updState.state !== 'downloading' && updState.state !== 'ready' && Date.now() - lastCheck > 5 * 60e3) check(); };
+  const auto = () => { if (updState.state !== 'downloading' && updState.state !== 'ready' && Date.now() - lastCheck > 2 * 60e3) check(); };
   ipcMain.on('upd-check', () => { if (updState.state === 'ready') { process.env.LECTEUR_MAJ = '1'; autoUpdater.quitAndInstall(true, true); } else if (updState.state !== 'downloading') check(); });
   setTimeout(check, 5000);
-  setInterval(auto, 15 * 60e3);
+  setInterval(auto, 3 * 60e3);
   win.on('focus', auto);
 }
 ipcMain.on('upd-state', e => { e.returnValue = updState; });
