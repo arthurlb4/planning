@@ -951,15 +951,16 @@ html.natifapp body.solowin #now{-webkit-app-region:drag}html.natifapp body.solow
 #vbar #vbRange.tbuf{background:linear-gradient(90deg,#fff var(--p,0%),transparent var(--p,0%)) 0 50%/100% 4px no-repeat,var(--tbuf) 0 50%/100% 4px no-repeat,linear-gradient(rgba(255,255,255,.18),rgba(255,255,255,.18)) 0 50%/100% 4px no-repeat}
 #vbVol{width:80px;flex:none}
 /* barre de lecture : fine au repos, épaissie au survol ou pendant qu'on la tire ; le rond n'apparaît qu'à ce moment */
-#vbar #vbRange{--bh:3px;background-size:100% var(--bh);transition:background-size .15s ease}
-/* bouts des lignes arrondis : découpe en pilule (sans masque, mal affiché par l'appli). Au repos, à la hauteur du trait ;
-   au survol, assez haute pour le rond de position (le trait garde des bouts arrondis) */
-#vbar input[type=range]{clip-path:inset(calc(50% - 8px) 0 round 8px)}
-#vbar #vbRange{clip-path:inset(calc(50% - var(--bh) / 2) 0 round 99px)}
-#vbar #vbRange:hover,#vbar #vbRange:active{clip-path:inset(calc(50% - 8px) 0 round 8px)}
+#vbar #vbRange{--bh:3px;background-size:100% var(--bh)}
+/* bouts des lignes arrondis : le trait n'occupe que le milieu de la barre (marges haut et bas pour garder une barre facile à
+   attraper), dessiné dans ce milieu avec des coins ronds ; épaississement animé (marges qui rétrécissent) */
+#vbar input[type=range]{--bh:4px;box-sizing:border-box;padding:calc((22px - var(--bh)) / 2) 0;border-radius:calc(var(--bh) / 2) / 11px;background-clip:content-box!important;background-origin:content-box!important;transition:padding .18s ease,border-radius .18s ease}
+#vbar input[type=range]::-webkit-slider-runnable-track{height:var(--bh)}
+#vbar input[type=range]::-webkit-slider-thumb{margin-top:calc((var(--bh) - 12px) / 2)}
+#vbar #vbRange.rphl:hover{padding:calc((22px - var(--bh) - 3px) / 2) 0;border-radius:calc((var(--bh) + 3px) / 2) / 11px}
 /* direct avec replay, au survol : barre grisée, émission sous la souris en blanc et plus épaisse */
-#vbar #vbRange.rphl:hover{background:linear-gradient(90deg,transparent var(--h0),#fff var(--h0),#fff var(--h1),transparent var(--h1)) 0 50%/100% calc(var(--bh) + 3px) no-repeat,linear-gradient(90deg,rgba(255,255,255,.45) var(--p,0%),rgba(255,255,255,.16) var(--p,0%)) 0 50%/100% var(--bh) no-repeat}
-#vbar #vbRange.rphl.nagap:hover{background:linear-gradient(90deg,transparent var(--g0),rgba(20,20,20,.72) var(--g0),rgba(20,20,20,.72) var(--g1),transparent var(--g1)) 0 50%/100% calc(var(--bh) + 3px) no-repeat,linear-gradient(90deg,transparent var(--h0),#fff var(--h0),#fff var(--h1),transparent var(--h1)) 0 50%/100% calc(var(--bh) + 3px) no-repeat,linear-gradient(90deg,rgba(255,255,255,.45) var(--p,0%),rgba(255,255,255,.16) var(--p,0%)) 0 50%/100% var(--bh) no-repeat}
+#vbar #vbRange.rphl:hover{background:linear-gradient(90deg,transparent var(--h0),#fff var(--h0),#fff var(--h1),transparent var(--h1)) 0 50%/100% 100% no-repeat,linear-gradient(90deg,rgba(255,255,255,.45) var(--p,0%),rgba(255,255,255,.16) var(--p,0%)) 0 50%/100% var(--bh) no-repeat}
+#vbar #vbRange.rphl.nagap:hover{background:linear-gradient(90deg,transparent var(--g0),rgba(20,20,20,.72) var(--g0),rgba(20,20,20,.72) var(--g1),transparent var(--g1)) 0 50%/100% 100% no-repeat,linear-gradient(90deg,transparent var(--h0),#fff var(--h0),#fff var(--h1),transparent var(--h1)) 0 50%/100% 100% no-repeat,linear-gradient(90deg,rgba(255,255,255,.45) var(--p,0%),rgba(255,255,255,.16) var(--p,0%)) 0 50%/100% var(--bh) no-repeat}
 #vbar #vbRange:hover,#vbar #vbRange:active{--bh:6px}
 #vbar #vbRange.tbuf{background-size:100% var(--bh),100% var(--bh),100% var(--bh)}
 #vbar #vbRange::-webkit-slider-thumb{transform:scale(0);transition:transform .15s ease}
@@ -9162,6 +9163,11 @@ async function findMatch(c) {
   if (S.current !== c) return;
   const key = cur ? cur.text : '';
   if (key !== MATCH.key || Date.now() - MATCH.t > (key && !MATCH.ev ? 60000 : 10 * 60000)) { MATCH.key = key; MATCH.t = Date.now(); MATCH.ev = cur ? await espnFind(cur.text, cur.sport).catch(() => null) : null; MATCH.sport = cur ? cur.sport : ''; }   // match annoncé mais pas trouvé (ESPN lent, pas encore commencé) : réessayé chaque minute
+  if (S.current !== c) return;
+  // trace dans le journal des pannes (une fois par programme) : ce que l'appli a lu dans le guide, et si le match a été trouvé
+  { const lg = (cur ? cur.text + ' (' + (cur.sport || 'sport non précisé') + ')' : 'aucun match lu dans le guide') + ' → ' + (MATCH.ev ? 'trouvé' : 'pas trouvé');
+    const pg = ((await getEpg(c, 1).catch(() => null)) || [])[0], k2 = c.url + '|' + (pg ? pg.title : '') + '|' + lg;
+    if (MATCH.lg !== k2 && pg && (cur || SPORTS.some(([, re]) => re.test(pg.title + ' ' + (pg.desc || ''))))) { MATCH.lg = k2; incident(c, 'stats du match : « ' + pg.title + ' » · ' + lg, 'match'); } }
   if (S.current !== c) return;
   document.body.classList.toggle('hasmatch', !!MATCH.ev);
   if (MATCH.ev) refreshMatch(false); else if (!$('#side').hidden && SIDE.mode === 'match') toggleSide(false);
