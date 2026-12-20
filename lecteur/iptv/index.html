@@ -951,7 +951,7 @@ html.natifapp body.solowin #now{-webkit-app-region:drag}html.natifapp body.solow
 #vbar #vbRange.tbuf{background:linear-gradient(90deg,#fff var(--p,0%),transparent var(--p,0%)) 0 50%/100% 4px no-repeat,var(--tbuf) 0 50%/100% 4px no-repeat,linear-gradient(rgba(255,255,255,.18),rgba(255,255,255,.18)) 0 50%/100% 4px no-repeat}
 #vbVol{width:80px;flex:none}
 /* barre de lecture : fine au repos, épaissie au survol ou pendant qu'on la tire ; le rond n'apparaît qu'à ce moment */
-#vbar #vbRange{--bh:3px;background-size:100% var(--bh)}
+#vbar #vbRange{--bh:3px;--cap:var(--bh);background-size:100% var(--bh)}#vbar #vbRange.rphl:hover{--cap:calc(var(--bh) + 3px)}
 /* bouts des lignes arrondis : le trait n'occupe que le milieu de la barre (marges haut et bas pour garder une barre facile à
    attraper), dessiné dans ce milieu avec des coins ronds ; épaississement animé (marges qui rétrécissent) */
 #vbar input[type=range]{--bh:4px;box-sizing:border-box;padding:calc((22px - var(--bh)) / 2) 0;border-radius:calc(var(--bh) / 2) / 11px;background-clip:content-box!important;background-origin:content-box!important;transition:padding .18s ease,border-radius .18s ease}
@@ -8664,9 +8664,18 @@ function vbCuts() {
     const span = (+rg.max || 0) - (+rg.min || 0), now = Date.now(), tL = now - span * 1000;
     const G = GUIDE.data, id = G && guideId(c.replayOf || c, G), l = id && !epgOff(c) ? G.ch[id] || [] : [];
     const xs = span > 120 ? l.map(p => p[0] * 1000).filter(t => t > tL + 30e3 && t < now - 30e3).map(t => (t - tL) / (span * 1000) * 100) : [];
-    if (xs.length) m = 'linear-gradient(90deg,' + xs.map(x => `#000 ${x.toFixed(2)}%,transparent ${x.toFixed(2)}%,transparent calc(${x.toFixed(2)}% + 3px),#000 calc(${x.toFixed(2)}% + 3px)`).join(',') + ')';
+    /* une pilule par émission, espacées de 6 px : pour chacune, le milieu (toute la hauteur, place du rond de position) et
+       deux demi-cercles à la hauteur du trait (--cap) aux bouts ; le rond de position reste visible même sur un vide */
+    const W = rg.clientWidth, GP = 6;
+    if (xs.length && W > 40) {
+      const px = x => x / 100 * W, cuts = xs.map(px), L = [0, ...cuts.map(x => x + GP / 2)], R = [...cuts.map(x => x - GP / 2), W], ly = [], dot = 'radial-gradient(circle closest-side,#000 calc(100% - .5px),transparent)';
+      L.forEach((l, k) => { const r = R[k]; if (r - l < 2) return;
+        ly.push(`linear-gradient(#000,#000) calc(${l.toFixed(1)}px + var(--cap) / 2) 0/calc(${(r - l).toFixed(1)}px - var(--cap)) 100% no-repeat`,
+          `${dot} ${l.toFixed(1)}px 50%/var(--cap) var(--cap) no-repeat`, `${dot} calc(${r.toFixed(1)}px - var(--cap)) 50%/var(--cap) var(--cap) no-repeat`); });
+      ly.push(`${dot} var(--p,0%) 50%/18px 18px no-repeat`); m = ly.join(',');
+    }
   }
-  if (rg && rg.dataset.cuts !== m) { rg.dataset.cuts = m; rg.style.webkitMaskImage = rg.style.maskImage = m; }
+  if (rg && rg.dataset.cuts !== m) { rg.dataset.cuts = m; rg.style.webkitMaskImage = rg.style.maskImage = ''; rg.style.webkitMask = rg.style.mask = m; }
 }
 setInterval(vbCuts, 2000);
 ['play', 'pause', 'volumechange', 'seeked', 'loadedmetadata'].forEach(ev => video.addEventListener(ev, vbarUpdate));
@@ -9141,11 +9150,11 @@ const ESPN_SB = new Map();
 async function espnFind(text, sport) {
   const [a, b] = text.split('/').map(x => x.trim()); if (!a || !b) return null;
   const d = new Date(), ymd = x => x.getFullYear() + String(x.getMonth() + 1).padStart(2, '0') + String(x.getDate()).padStart(2, '0');
-  const dates = [ymd(d), ymd(new Date(d - 864e5))];
+  const dates = [ymd(d), ymd(new Date(d - 864e5)), ymd(new Date(d - 2 * 864e5))];   // heure des États-Unis ; match rediffusé
   for (const path of ESPN_PATHS[sport] || Object.values(ESPN_PATHS).flat()) {   // sport inconnu : tous les championnats suivis
     for (const dt of dates) {
       const u = ESPN + path + '/scoreboard?dates=' + dt, hit = ESPN_SB.get(u);
-      const j = hit && Date.now() - hit.at < 10 * 60e3 ? hit.j : await fetch(u).then(r => r.json()).catch(() => null);
+      const j = hit && Date.now() - hit.at < 10 * 60e3 ? hit.j : await fetch(u).then(r => r.ok ? r.json() : Promise.reject(new Error('réponse ' + r.status))).catch(e => { MATCH.err = (e && e.message) || 'injoignable'; return null; });
       if (j && !(hit && hit.j === j)) ESPN_SB.set(u, { at: Date.now(), j });
       for (const e of (j && j.events) || []) {
         const cs = e.competitions && e.competitions[0] && e.competitions[0].competitors || [];
@@ -9162,10 +9171,10 @@ async function findMatch(c) {
   const cur = await currentMatchText(c).catch(() => null);
   if (S.current !== c) return;
   const key = cur ? cur.text : '';
-  if (key !== MATCH.key || Date.now() - MATCH.t > (key && !MATCH.ev ? 60000 : 10 * 60000)) { MATCH.key = key; MATCH.t = Date.now(); MATCH.ev = cur ? await espnFind(cur.text, cur.sport).catch(() => null) : null; MATCH.sport = cur ? cur.sport : ''; }   // match annoncé mais pas trouvé (ESPN lent, pas encore commencé) : réessayé chaque minute
+  if (key !== MATCH.key || Date.now() - MATCH.t > (key && !MATCH.ev ? 60000 : 10 * 60000)) { MATCH.key = key; MATCH.t = Date.now(); MATCH.err = ''; MATCH.ev = cur ? await espnFind(cur.text, cur.sport).catch(e => { MATCH.err = e.message; return null; }) : null; MATCH.sport = cur ? cur.sport : ''; }   // match annoncé mais pas trouvé (ESPN lent, pas encore commencé) : réessayé chaque minute
   if (S.current !== c) return;
   // trace dans le journal des pannes (une fois par programme) : ce que l'appli a lu dans le guide, et si le match a été trouvé
-  { const lg = (cur ? cur.text + ' (' + (cur.sport || 'sport non précisé') + ')' : 'aucun match lu dans le guide') + ' → ' + (MATCH.ev ? 'trouvé' : 'pas trouvé');
+  { const lg = (cur ? cur.text + ' (' + (cur.sport || 'sport non précisé') + ')' : 'aucun match lu dans le guide') + ' → ' + (MATCH.ev ? 'trouvé' : 'pas trouvé' + (MATCH.err ? ' (ESPN : ' + MATCH.err + ')' : ' (absent des scores ESPN des 3 derniers jours)'));
     const pg = ((await getEpg(c, 1).catch(() => null)) || [])[0], k2 = c.url + '|' + (pg ? pg.title : '') + '|' + lg;
     if (MATCH.lg !== k2 && pg && (cur || SPORTS.some(([, re]) => re.test(pg.title + ' ' + (pg.desc || ''))))) { MATCH.lg = k2; incident(c, 'stats du match : « ' + pg.title + ' » · ' + lg, 'match'); } }
   if (S.current !== c) return;
