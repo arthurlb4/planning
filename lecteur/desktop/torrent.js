@@ -575,6 +575,7 @@ module.exports = function handleTorrent(req, res, u) {
     return true;
   }
   if (u.pathname === '/torrent/add' && req.method === 'POST') {
+    RG.log('ajout ' + (u.searchParams.get('title') || u.searchParams.get('h') || '?') + ' : reçu par le moteur torrent' + (blocked ? ' (VPN coupé)' : ''));
     const parts = []; req.on('data', b => parts.push(b));
     req.on('end', async () => {
       const body = Buffer.concat(parts).toString().trim();

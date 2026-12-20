@@ -3141,11 +3141,12 @@ async function torPlay(x, g, b, opts) {
     // h : empreinte du torrent quand l'indexeur la donne ; déjà sur le PC, le .torrent n'est pas redemandé à l'indexeur
     const r = await fetch(window.desktop.remux + '/torrent/add?cat=' + (ctx && ctx.kind === 'series' ? 'series' : 'films') + (/^[0-9a-f]{40}$/i.test(x.infoHash || '') ? '&h=' + x.infoHash.toLowerCase() : '')
       // fiche (rangement dans Ma médiathèque par Radarr / Sonarr, voir ranger.js)
-      + (ctx && ctx.tm ? '&tmdb=' + (ctx.tm.id || '') + '&title=' + encodeURIComponent(ctx.tm.name || '') + '&orig=' + encodeURIComponent(ctx.tm.orig || '') + '&year=' + (ctx.tm.year || ctx.year || '') : ''), { method: 'POST', body: src }).catch(() => null);
+      + (ctx && ctx.tm ? '&tmdb=' + (ctx.tm.id || '') + '&title=' + encodeURIComponent(ctx.tm.name || '') + '&orig=' + encodeURIComponent(ctx.tm.orig || '') + '&year=' + (ctx.tm.year || ctx.year || '') : ''), { method: 'POST', body: src, signal: AbortSignal.timeout(180e3) }).catch(e => e && e.name === 'TimeoutError' ? 'délai' : null);
     clearTimeout(tt);
     if (S.current !== pend) return;                      // lecteur quitté pendant l'attente
     const t2 = Date.now();
-    const j = !r ? { error: 'module de l\'appli injoignable' } : r.status === 404 ? { error: 'mettez à jour l\'appli Windows (1.20 et plus)' } : await r.json().catch(() => ({ error: 'réponse illisible' }));
+    // pas de réponse en 3 min : erreur affichée (avant : attente sans fin sur « Fichier .torrent »)
+    const j = r === 'délai' ? { error: 'le module torrent de l\'appli ne répond pas (3 min) : fermez puis rouvrez l\'appli ; détail dans le journal (Paramètres)' } : !r ? { error: 'module de l\'appli injoignable' } : r.status === 404 ? { error: 'mettez à jour l\'appli Windows (1.20 et plus)' } : await r.json().catch(() => ({ error: 'réponse illisible' }));
     if (j.ms && CH.cur && !CH.cur.done) { chMark('torrent', t2 - j.ms.ready); chMark('ready', t2); }
     if (j.qbt && CH.cur) { CH.cur.m.peers = CH.cur.m.peers || t2; }   // déjà sur le disque : pas de sources à joindre
     // .torrent refusé par l'indexeur (panne, 500…) : version suivante essayée d'elle-même
