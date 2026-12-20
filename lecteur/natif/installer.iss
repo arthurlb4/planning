@@ -3,11 +3,11 @@
 #define Ver GetEnv("APP_VERSION")
 [Setup]
 AppId={{8F3D2A61-6B1E-4C5A-9E2F-4C1B7D0A9E55}
-AppName=Lecteur IPTV (natif)
+AppName=Lecteur
 AppVersion={#Ver}
 AppPublisher=franceinfo planning
 DefaultDirName={localappdata}\Programs\Lecteur IPTV natif
-DefaultGroupName=Lecteur IPTV (natif)
+DefaultGroupName=Lecteur
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
 DisableDirPage=yes
@@ -29,12 +29,18 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 [Files]
 Source: "..\..\build\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+; raccourcis : « Lecteur » (les anciens « Lecteur IPTV (natif) » sont retirés ; dossier d'installation inchangé)
+[InstallDelete]
+Type: files; Name: "{userdesktop}\Lecteur IPTV (natif).lnk"
+Type: files; Name: "{userprograms}\Lecteur IPTV (natif).lnk"
+Type: filesandordirs; Name: "{userprograms}\Lecteur IPTV (natif)"
+
 [Icons]
-Name: "{group}\Lecteur IPTV (natif)"; Filename: "{app}\LecteurIPTV.exe"
-Name: "{userdesktop}\Lecteur IPTV (natif)"; Filename: "{app}\LecteurIPTV.exe"
+Name: "{userprograms}\Lecteur"; Filename: "{app}\LecteurIPTV.exe"
+Name: "{userdesktop}\Lecteur"; Filename: "{app}\LecteurIPTV.exe"
 
 [Run]
-Filename: "{app}\LecteurIPTV.exe"; Description: "Ouvrir le Lecteur IPTV"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\LecteurIPTV.exe"; Description: "Ouvrir le Lecteur"; Flags: nowait postinstall skipifsilent
 ; médiathèque (qBittorrent, Prowlarr, Radarr, Sonarr, Jellyfin) : installée ou mise à jour puis reliée au lecteur ; case
 ; cochée d'office s'il en manque, décochée sinon (mise à jour seulement) ; jamais pendant une mise à jour sans fenêtre
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\mediatheque\installer.ps1"""; Description: "Installer et régler la médiathèque (qBittorrent, Prowlarr, Radarr, Sonarr, Jellyfin)"; Flags: postinstall skipifsilent nowait; Check: Manque

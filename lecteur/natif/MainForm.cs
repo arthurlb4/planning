@@ -456,8 +456,8 @@ public class MainForm : Form
     {
         try
         {
-            var ni = new NotifyIcon { Icon = Icon ?? SystemIcons.Application, Visible = true, Text = "Lecteur IPTV",
-                BalloonTipTitle = "Lecteur IPTV : version " + v + " prête",
+            var ni = new NotifyIcon { Icon = Icon ?? SystemIcons.Application, Visible = true, Text = "Lecteur",
+                BalloonTipTitle = "Lecteur : version " + v + " prête",
                 BalloonTipText = "Cliquez pour ouvrir l'appli et l'installer. Sinon, elle s'installera à la fermeture." };
             void Done() { try { ni.Visible = false; ni.Dispose(); } catch { } }
             ni.BalloonTipClicked += (s, e) => { Done(); try { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Show(); Activate(); } catch { } };
