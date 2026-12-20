@@ -4914,7 +4914,7 @@ const incTxt = x => new Date(x.t).toLocaleString('fr-FR', { day: '2-digit', mont
 // bilan des coupures : par version de chaîne, coupures par heure regardée (mesures gardées avec les autres, VRES)
 function cutTable() {
   const by = new Map(); (S.channels || []).forEach(c => { if (!c.vod && !by.has(c.url)) by.set(c.url, c); });
-  return [...VRES.entries()].map(([url, m]) => ({ c: by.get(url), st: (m && m.st) || 0, pt: (m && m.pt) || 0 }))
+  return [...VRES.entries()].map(([url, m]) => ({ c: by.get(url.replace(/^rp:/, '')), rp: /^rp:/.test(url), st: (m && m.st) || 0, pt: (m && m.pt) || 0 }))
     .filter(x => x.c && x.pt >= 300).map(x => Object.assign(x, { r: x.st / (x.pt / 3600) })).sort((a, b) => b.r - a.r).slice(0, 15);
 }
 function incBox() {
@@ -4924,13 +4924,13 @@ function incBox() {
       '<button class="btn" id="incCopy">Copier</button><button class="btn" id="incClr">Effacer</button>')
     + (l.length ? '<div class="hint" style="max-height:220px;overflow:auto;font-size:12px;line-height:1.55;margin:4px 0 14px;user-select:text">' + l.map(x => esc(incTxt(x))).join('<br>') + '</div>' : '')
     + srow('Chaînes qui coupent le plus', T.length ? 'Par version, coupures par heure regardée (depuis une semaine environ ; au moins 5 min regardées)' : 'Pas encore assez de temps regardé pour un bilan', '')
-    + (T.length ? '<div class="hint" style="font-size:12px;line-height:1.6;margin:4px 0 6px">' + T.map(x => '<b style="color:var(--text)">' + esc(niceName(x.c)) + '</b> · ' + esc(qLabel(x.c)) + ' · ' + esc(x.c.group || '') + ' — ' + (Math.round(x.r * 10) / 10) + ' coupure' + (x.r >= 2 ? 's' : '') + ' / h (' + Math.round(x.st) + ' en ' + Math.round(x.pt / 60) + ' min)').join('<br>') + '</div>' : '');
+    + (T.length ? '<div class="hint" style="font-size:12px;line-height:1.6;margin:4px 0 6px">' + T.map(x => '<b style="color:var(--text)">' + esc(niceName(x.c)) + (x.rp ? ' (replay)' : '') + '</b> · ' + esc(qLabel(x.c)) + ' · ' + esc(x.c.group || '') + ' — ' + (Math.round(x.r * 10) / 10) + ' coupure' + (x.r >= 2 ? 's' : '') + ' / h (' + Math.round(x.st) + ' en ' + Math.round(x.pt / 60) + ' min)').join('<br>') + '</div>' : '');
   { const W = LS.get('dev.livewait', {}) || {}, up = Object.entries(W).filter(([, e]) => e && e.l > 0);
     box.insertAdjacentHTML('beforeend', srow('Réserve contre les coupures', up.length ? up.length + ' chaîne' + (up.length > 1 ? 's' : '') + ' au-dessus de 4 s : ' + up.slice(0, 8).map(([k, e]) => esc(k.replace(/^w:/, '')) + ' ' + LIVE_WAITS[e.l] + ' s').join(', ') + (up.length > 8 ? '…' : '') : 'Toutes les chaînes à 4 s (montée automatique à chaque coupure)',
       '<button class="btn" id="lwClr"' + (up.length ? '' : ' disabled') + '>Réinitialiser</button>'));
     $('#lwClr').onclick = () => { LS.set('dev.livewait', {}); if (S.engine === 'mpv' && S.current && !S.current.vod) mpvC(['set_property', 'cache-pause-wait', 4]); toast('Réserves remises à 4 s'); incBox(); }; }
   $('#incCopy').onclick = () => {
-    const all = (LS.get('dev.incidents', []) || []).map(incTxt).join('\n'), tb = cutTable().map(x => niceName(x.c) + ' · ' + qLabel(x.c) + ' · ' + (x.c.group || '') + ' — ' + (Math.round(x.r * 10) / 10) + ' / h (' + Math.round(x.st) + ' en ' + Math.round(x.pt / 60) + ' min)').join('\n');
+    const all = (LS.get('dev.incidents', []) || []).map(incTxt).join('\n'), tb = cutTable().map(x => niceName(x.c) + (x.rp ? ' (replay)' : '') + ' · ' + qLabel(x.c) + ' · ' + (x.c.group || '') + ' — ' + (Math.round(x.r * 10) / 10) + ' / h (' + Math.round(x.st) + ' en ' + Math.round(x.pt / 60) + ' min)').join('\n');
     const txt = 'JOURNAL\n' + (all || '(vide)') + '\n\nCOUPURES PAR VERSION\n' + (tb || '(pas assez de données)') + '\n\n' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 140) + (window.desktop && window.desktop.version ? ' · appli ' + window.desktop.version : '');
     (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Journal copié : collez-le dans la conversation'), () => prompt('Copiez ce texte :', txt));
   };
@@ -8331,6 +8331,7 @@ if (window.desktop && window.desktop.mpv) {
     if (st.moving != null) { if (st.moving) natMove(); else { clearTimeout(natMove.t); requestAnimationFrame(() => document.body.classList.remove('natmove')); } return; }
     if (st.paused === true) { clearTimeout(idleT); idleSet(false); } else if (st.paused === false) wake();
     if (!c.vod && st.buf === true && S.mpvSt.pos > 0) liveStall(c);   // chaîne : tampon vide en cours de lecture
+    if (c.replayOf && st.buf === true && S.mpvSt.pos > 0) rpStall(c);   // replay : coupure comptée aussi (bilan à part du direct)
     if (NAT && st.pos > 0 && !document.body.classList.contains('natready')) setTimeout(() => { if (S.engine === 'mpv') document.body.classList.add('natready'); }, 60);   // court : la vidéo était déjà là, cachée sous le noir
     if (!c.vod && st.pos > 0 && $('#status .ldt')) setStatus(null);   // chaîne : première image
     if (st.gamma && /pq|hlg/i.test(st.gamma)) hdrSeen(c);
@@ -9308,10 +9309,17 @@ video.addEventListener('waiting', () => {
   CUT.wait = Date.now();
 });
 video.addEventListener('emptied', () => { CUT.okAt = 0; CUT.wait = 0; });
+/* replay : tampon vide en cours de lecture (pas juste après un saut ou le lancement), une fois par 20 s ; journal + bilan */
+function rpStall(c) {
+  const R = S.rpStall || (S.rpStall = {}); if (R.c !== c) { R.c = c; R.at = Date.now(); R.pos = S.mpvSt.pos; return; }
+  if (Date.now() - R.at < 20000 || Math.abs((S.mpvSt.pos || 0) - (R.pos || 0)) < 5) { R.pos = S.mpvSt.pos; return; }
+  R.at = Date.now(); R.pos = S.mpvSt.pos; incident(c, 'coupure en replay (réserve vide)'); cutNote(c, 1);
+}
+const cutKey = c => c.replayOf ? 'rp:' + (archCh(c.replayOf) || c.replayOf).url : c.url;
 function cutNote(c, st, pt) {
-  if (!c || c.vod) return;
-  const a = CUT.acc[c.url] || (CUT.acc[c.url] = { st: 0, pt: 0 }); a.st += st || 0; a.pt += pt || 0;
-  if (st) { CUT.cuts.push(Date.now()); CUT.cuts = CUT.cuts.filter(t => Date.now() - t < 120000); }
+  if (!c || (c.vod && !c.replayOf)) return;
+  const k = cutKey(c), a = CUT.acc[k] || (CUT.acc[k] = { st: 0, pt: 0 }); a.st += st || 0; a.pt += pt || 0;
+  if (st && !c.replayOf) { CUT.cuts.push(Date.now()); CUT.cuts = CUT.cuts.filter(t => Date.now() - t < 120000); }
   if (st || Date.now() - CUT.last > 60000) cutFlush();
 }
 function cutFlush() {
@@ -9334,7 +9342,7 @@ setInterval(() => {
   if (stuck || often) cutSwitch(c, stuck);
 }, 1000);
 // mpv : temps regardé compté par version (bilan des coupures), comme pour le lecteur de la page
-setInterval(() => { const c = S.current; if (c && !c.vod && S.engine === 'mpv' && S.mpvSt && S.mpvSt.pos > 0 && !S.mpvSt.paused && !S.mpvSt.buf && document.body.classList.contains('playing')) cutNote(c, 0, 1); }, 1000);
+setInterval(() => { const c = S.current; if (c && (!c.vod || c.replayOf) && S.engine === 'mpv' && S.mpvSt && S.mpvSt.pos > 0 && !S.mpvSt.paused && !S.mpvSt.buf && document.body.classList.contains('playing')) cutNote(c, 0, 1); }, 1000);
 /* version préférée apprise : 20 min regardées d'affilée avec au plus une coupure → retenue pour cette chaîne (un peu avantagée
    dans le classement, après la favorite et la verrouillée) */
 setInterval(() => {
