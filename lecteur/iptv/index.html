@@ -3908,10 +3908,15 @@ function prwSettings() {
   box.innerHTML = (c ? srow('Prowlarr', sstate(true, 'Relié') + ' · ' + esc(c.url) + '<br>Vos indexeurs : meilleur torrent de chaque film, recherche Torrent', '<button class="btn" data-prwout>Changer</button>')
     : srow('Prowlarr', sstate(false, 'Non relié') + ' · Regroupe vos indexeurs. Clé d\'API : Prowlarr › Settings › General › API Key', '',
       `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="field" id="prwUrl" value="${esc(LS.get('dev.prwurl', 'http://localhost:9696'))}" style="flex:1;min-width:160px;margin:0" spellcheck="false"><input class="field" id="prwKey" placeholder="Clé d'API" style="flex:1;min-width:160px;margin:0" spellcheck="false" autocomplete="off"><button class="btn primary" data-prwsave>Enregistrer</button></div><p class="err" id="prwErr"></p>`))
+    // liens vers les outils du PC (ouverts dans le navigateur) : même machine que Prowlarr, ports habituels
+    + (() => { let h = 'localhost'; try { h = new URL((c && c.url) || LS.get('dev.prwurl', 'http://localhost:9696')).hostname || h; } catch (e) {}
+      const L = [['Radarr', 7878], ['Sonarr', 8989], ['Prowlarr', 9696], ['qBittorrent', 8085]];
+      return srow('Outils', 'Ouvrir dans le navigateur (adresses habituelles)', L.map(([n, p]) => `<button class="btn" data-extopen="${esc('http://' + h + ':' + p)}">${n}</button>`).join(' ')); })()
     + (window.desktop.ytLogin ? srow('YouTube', 'Bandes-annonces : à faire si YouTube demande de se connecter (souvent à cause d\'un VPN)', '<button class="btn" data-ytlogin>Se connecter</button>') : '');
 }
 $('#prwBox') && $('#prwBox').addEventListener('click', async e => {
   if (e.target.closest('[data-ytlogin]')) { window.desktop.ytLogin(); return; }
+  { const x = e.target.closest('[data-extopen]'); if (x) { window.open(x.dataset.extopen, '_blank', 'noopener'); return; } }
   if (e.target.closest('[data-prwout]')) { LS.set('dev.prowlarr', null); prwSettings(); return; }
   if (!e.target.closest('[data-prwsave]')) return;
   const url = $('#prwUrl').value.trim().replace(/\/+$/, ''), key = $('#prwKey').value.trim(), err = $('#prwErr'); LS.set('dev.prwurl', url);
@@ -6595,7 +6600,7 @@ async function scApi(q) {
 }
 async function scFind(kind, id, t, o, y, dir) {
   const ck = 'scf1:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
-  if (c && Date.now() - c.at < (c.data ? 30 : 7) * 864e5 && (c.data || !dir || c.dir)) return c.data;
+  if (c && Date.now() - c.at < (c.data ? 1 : 3) * 864e5 && (c.data || !dir || c.dir)) return c.data;   // note relue chaque jour (introuvable : 3 jours)
   const U = kind === 'tv' ? 4 : 1, names = [scN(t), scN(o)].filter(Boolean), yy = x => +String(x.yearOfProduction || x.dateRelease || '').slice(0, 4) || 0;
   const nb = x => +(x.stats && x.stats.ratingCount) || 0;
   let best = null, by = '', any = false;
@@ -6636,17 +6641,22 @@ async function scLook(kind, id, t, o, y, cur) {   // cur : nom affiché par l'ap
 const frBetter = (f, t, o, tf) => !!(f && f.t && scN(f.t) !== scN(t) && (f.by === 'real' || (o && (scN(t) === scN(o) || scN(f.t) === scN(o)))
   || (tf && scN(f.t) === scN(tf))));   // tf : titre français actuel de TMDB, d'accord avec SensCritique (nom gardé par l'appli plus ancien)
 /* À l'ouverture de la page : tous ses titres (pas seulement ceux à l'écran) passés à SensCritique en coulisse, un à la fois,
-   pour avoir le titre français avant qu'ils ne s'affichent (gardé ensuite 30 jours : les fois suivantes, rien à demander) */
+   pour avoir le titre français et la note avant qu'ils ne s'affichent ; relu chaque jour (titres français gardés pour toujours) */
 const SCP = { q: [], seen: new Set(), on: false };
 function scPre() {
   (V.shown || []).forEach(x => { if (!x || !x.tmdb || !x.tor) return; const k = (x.kind === 'series' ? 's' : 'm') + x.tmdb; if (SCP.seen.has(k)) return; SCP.seen.add(k); SCP.q.push(x); });
   if (SCP.on) return; SCP.on = true;
-  (async () => { while (SCP.q.length) { const x = SCP.q.shift(); await scLook(x.kind === 'series' ? 'tv' : 'movie', x.tmdb, x.name, x.orig || '', x.year || 0).catch(() => {}); await new Promise(r => setTimeout(r, 250)); } SCP.on = false; })();
+  (async () => { while (SCP.q.length) { const x = SCP.q.shift(), kd = x.kind === 'series' ? 'tv' : 'movie';
+    const f = await scLook(kd, x.tmdb, x.name, x.orig || '', x.year || 0).catch(() => null);
+    if (f && f.r && f.n >= 10) scSync(x, kd, x.tmdb, f.r);   // note de l'affiche à jour aussi (même avant d'être à l'écran)
+    await new Promise(r => setTimeout(r, 250)); } SCP.on = false; })();
 }
+// appli laissée ouverte : nouveau passage chaque jour (notes relues, nouveaux titres français)
+setInterval(() => { SCP.seen.clear(); scPre(); }, 864e5);
 const SCW = { n: 0, q: [] };
 async function scNoteOf(id, kind, t, o, y, cur) {
   const ck = 'scn3:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
-  if (c && Date.now() - c.at < (c.data ? 30 : 7) * 864e5) return c.data;
+  if (c && Date.now() - c.at < (c.data ? 1 : 3) * 864e5) return c.data;
   let v = 0, ok = false;
   // SensCritique lui-même d'abord (rapide, sans limite connue) ; What's on (service gratuit, parfois lent ou saturé) en secours
   { const f = await scLook(kind, id, t, o, y, cur); if (f != null) ok = true; if (f && f.n >= 10) v = f.r; }
