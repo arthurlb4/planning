@@ -5760,7 +5760,7 @@ document.addEventListener('click', e => {
     else if (fb.dataset.fb === 'seen') { const pt = p.querySelector('.pt'), vb = pt && pt.querySelector('.pvu'), nt = pt && pt.querySelector('.pnt');
       if (on && pt && !vb) { if (nt) nt.remove(); pt.insertAdjacentHTML('beforeend', vuIco()); }
       if (!on && vb) { vb.remove(); const t = noteTxt(it); if (t) pt.insertAdjacentHTML('beforeend', `<span class="pnt">${esc(t)}</span>`); } }
-    vodCacheClear();
+    vodCacheClear(true);
     return;
   }
   // « Épisodes » (série) : la fiche s'ouvre, descendue jusqu'aux épisodes
@@ -5901,17 +5901,20 @@ async function seenState(it) {
   if (S0 < T.ns) return S0 === T.ns - 1 && E0 >= (T.eps[S0] || 999) ? 'new' : '';   // dernière saison vue en entier, une autre est sortie
   return E0 >= (T.eps[S0] || 999) ? 'hide' : '';
 }
+/* états « déjà vu » et « au cinéma » gardés 5 min pour toutes les pages : la page affichée tout de suite (gardée) puis
+   recalculée derrière était filtrée de nouveau titre par titre, en différé — titres retirés, revenus, puis retirés encore.
+   États déjà connus : filtrage terminé avant le premier affichage */
+const FMEMO = { s: new Map(), r: new Map(), at: Date.now() };
+function fmemo(m, k, f) { if (Date.now() - FMEMO.at > 300e3) { FMEMO.s.clear(); FMEMO.r.clear(); FMEMO.at = Date.now(); } if (!m.has(k)) m.set(k, f()); return m.get(k); }
 async function vodSeenFilter(box) {
   // classements (tops, tendances…) et rangées personnelles : complets ; les déjà vus ne sont retirés que des listes de découverte
   const rows = [...box.querySelectorAll('.vrow')].filter(r => !['keep', 'rank', 'list'].includes(r.dataset.dd));   // (Notre sélection, catégories… : rangées sans marque, filtrées aussi)
-  const memo = new Map();
   for (const row of rows) {
     // rangée sans affiche du catalogue (Ma médiathèque, boutons…) : pas concernée, jamais retirée
     if (!row.querySelector('.poster[data-v]:not([data-jfv])')) continue;
     for (const p of [...row.querySelectorAll('.poster[data-v]:not([data-jfv])')]) {
       const it = V.shown[+p.dataset.v]; if (!it) continue;
-      const k = itemKey(it); if (!memo.has(k)) memo.set(k, seenState(it).catch(() => ''));
-      const st = await memo.get(k); if (!box.isConnected) return;
+      const k = itemKey(it), st = await fmemo(FMEMO.s, k, () => seenState(it).catch(() => '')); if (!box.isConnected) return;
       if (st === 'hide') p.remove();
       else if (st === 'new' && !p.querySelector('.nsb')) { const im = p.querySelector('.im'); if (im) im.insertAdjacentHTML('beforeend', '<span class="nsb">Nouvelle saison</span>'); }
     }
@@ -6284,14 +6287,12 @@ async function nowPlaying() {
 /* Rangées : un film hors abonnement encore au cinéma est retiré des rangées de lecture ; dans « Au cinéma » et Ma liste il
    reste, avec une étiquette ; un film de Ma liste ajouté pendant qu'il était au cinéma passe « Disponible » à sa sortie numérique */
 async function vodCineFilter(box) {
-  const memo = new Map();
   for (const row of [...box.querySelectorAll('.vrow')]) {
     if (!row.querySelector('.poster[data-v]:not([data-jfv])')) continue;   // rangée sans affiche du catalogue (Ma médiathèque…) : jamais retirée
     const h3 = (row.querySelector('h3') || {}).textContent || '', cine = row.dataset.cine === '1', mine = /^Ma liste/.test(h3), pers = mine || /^(Reprendre|Téléchargés|Ma médiathèque|À voir dans Ma médiathèque)/.test(h3);
     for (const p of [...row.querySelectorAll('.poster[data-v]:not([data-jfv])')]) {
       const it = V.shown[+p.dataset.v]; if (!it || it.kind !== 'movie' || (!it.tor && !cine)) continue;
-      const k = itemKey(it); if (!memo.has(k)) memo.set(k, relState(it).catch(() => 'ok'));
-      const st = await memo.get(k); if (!box.isConnected) return;
+      const k = itemKey(it), st = await fmemo(FMEMO.r, k, () => relState(it).catch(() => 'ok')); if (!box.isConnected) return;
       const im = p.querySelector('.im'); if (!im || im.querySelector('.cnb')) continue;
       const ml = mine ? myListRaw().find(x => x.k === k || x.g === gKey(it)) : null;
       if (st === 'ok') {
@@ -6868,7 +6869,7 @@ function vodPre() {
   renderVod().catch(() => {}).finally(() => { V.pre = 0; });
 }
 setTimeout(() => { try { vodPre(); } catch (e) {} }, 8000);
-const vodCacheClear = () => Object.keys(VQ).forEach(k => delete VQ[k]);   // avis changé : pages gardées recalculées
+const vodCacheClear = seen => { Object.keys(VQ).forEach(k => delete VQ[k]); if (seen) { FMEMO.s.clear(); FMEMO.r.clear(); } };   // seen : avis « déjà vu » changé   // avis changé : pages gardées recalculées
 function vodPost(box) {
   /* affiches : les 14 premières de chaque rangée chargées sans attendre le défilement (les autres en arrivant près de l'écran) */
   setTimeout(() => { try { (box || document).querySelectorAll('#vod .vrow').forEach(r => [...r.querySelectorAll('.poster img[loading="lazy"]')].slice(0, 14).forEach(i => { i.loading = 'eager'; })); } catch (e) {} }, 800);
@@ -7816,7 +7817,7 @@ $('#vodDetail').addEventListener('click', e => {
   e.stopPropagation(); fbSet(V.open.it, b.dataset.fb);
   const k = b.dataset.fb, row = b.closest('.fbrow'); row.innerHTML = fbButtons(V.open.it, 'fbb');
   { const nb = row.querySelector(`[data-fb="${k}"]`); if (nb) nb.classList.add('pop'); }   // petit rebond sur le bouton cliqué seulement
-  vodCacheClear(); if (document.body.classList.contains('vod')) renderVod();   // page derrière la fiche à jour (Ma liste, Vu)
+  vodCacheClear(true); if (document.body.classList.contains('vod')) renderVod();   // page derrière la fiche à jour (Ma liste, Vu)
 }, true);
 // Distribution : molette = défilement horizontal ; clic sur une personne = ses titres (recherche par son identifiant TMDB)
 // (la molette fait défiler la fiche, même sur la distribution : plus de défilement de côté)
