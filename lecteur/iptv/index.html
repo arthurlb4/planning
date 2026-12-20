@@ -2926,13 +2926,22 @@ function torParse(t) {
   const se = /\bS(\d{1,2})\s?(?:E(\d{1,3}))?\b|\bSaison\s?(\d{1,2})\b|\b(\d{1,2})x(\d{2})\b/i.exec(s);
   const yr = /[\s(\[]((?:19|20)\d\d)(?=[\s)\].]|$)/.exec(s);
   const stop = /\b(2160p|1080p|720p|480p|4k|uhd|multi|truefrench|french|vff|vfq|vfi|vf2?|vostfr|subfrench|web(-?dl|rip)?|bluray|blu-ray|bdrip|brrip|hdrip|dvdrip|hdtv|remux|x26[45]|h ?26[45]|hevc|avc|hdr\d*|dv|10bit|aac|ac3|dts|complete|integrale|intégrale)\b/i.exec(s);
-  const cut = Math.min(...[se && se.index, yr && yr.index, stop && stop.index].filter(x => x != null && x > 0), s.length);
+  const rg = /\bS(\d{1,2})\s?(?:-|à|a|to)\s?S?(\d{1,2})\b|\bSaisons?\s?(\d{1,2})\s?(?:-|à|a)\s?(\d{1,2})\b/i.exec(s);
+  const cut = Math.min(...[se && se.index, rg && rg.index, yr && yr.index, stop && stop.index].filter(x => x != null && x > 0), s.length);
   const title = s.slice(0, cut).replace(/[\s\-–:([]+$/, '').trim();
   const season = se ? +(se[1] || se[3] || se[4]) : null, ep = se ? (se[2] != null ? +se[2] : se[5] != null ? +se[5] : null) : null;
-  return { title: title || s, year: yr ? +yr[1] : 0, season, ep, series: !!se || /\b(complete series|integrale|intégrale)\b/i.test(s) };
+  // plusieurs saisons dans un seul torrent : « S01-S03 », « S01-03 », « Saisons 1 à 3 » ; intégrale sans numéro : toutes
+  const s2 = rg ? +(rg[2] || rg[4]) : null, full = /\b(complete series|integrale|intégrale)\b/i.test(s);
+  return { title: title || s, year: yr ? +yr[1] : 0, season: rg ? +(rg[1] || rg[3]) : season, s2, full: full && !se, ep: rg ? null : ep, series: !!se || !!rg || full };
 }
-// « & » et « and » équivalents (His & Hers = His.and.Hers) : tous deux retirés de la clé
-const tnK = s => norm(String(s || '').replace(/&/g, ' ')).replace(/[^a-z0-9]+/g, ' ').replace(/(^| )and(?= |$)/g, ' ').replace(/ +/g, ' ').trim();
+/* clé de comparaison des titres (nom d'une publication ↔ titre TMDB) :
+   « & » et « and » retirés (His & Hers = His.and.Hers) ; sigles à points recollés (S.W.A.T. = SWAT) ; chiffres romains
+   II à IX en chiffres (Rocky II = Rocky 2 ; pas X ni V : Malcolm X, Henry V) */
+const TN_ROM = { ii: 2, iii: 3, iv: 4, vi: 6, vii: 7, viii: 8, ix: 9 };
+const tnK = s => norm(String(s || '').replace(/&/g, ' ')).replace(/[^a-z0-9]+/g, ' ').replace(/(^| )and(?= |$)/g, ' ')
+  .replace(/\b(?:[a-z] ){2,}[a-z]\b/g, m => m.replace(/ /g, '')).replace(/\b(ii|iii|iv|vi|vii|viii|ix)\b/g, m => TN_ROM[m]).replace(/ +/g, ' ').trim();
+// titre TMDB avec précision entre parenthèses (« Ghosts (US) », « Doctor Who (2005) ») : aussi cherché et comparé sans
+const tnAlt = t => { const b = String(t || '').replace(/\s*\([^)]*\)\s*$/, '').trim(); return b && b !== String(t || '').trim() ? b : ''; };
 // regroupement par titre (et année pour les films), rattaché à TMDB ensuite
 function torGroup(list) {
   const G = new Map();
@@ -3140,10 +3149,13 @@ async function torPlay(x, g, b, opts) {
 const VTS = { it: null, s: 0, cache: new Map(), eps: new Map() };
 const pad2 = n => String(n).padStart(2, '0');
 async function torFindSeason(titles, s) {
-  const qs = [...new Set(titles.filter(Boolean).map(t => t.trim()))].slice(0, 2), keys = new Set(qs.map(tnK)), seen = new Set(), all = [];
-  const L = await Promise.all(qs.flatMap(t => [prwSearch(t + ' S' + pad2(s), 'series').catch(() => null), s === 1 ? prwSearch(t, 'series').catch(() => null) : null]));
+  const base = [...new Set(titles.filter(Boolean).map(t => t.trim()))], qs = [...new Set(base.map(t => tnAlt(t) || t))].slice(0, 2);
+  const keys = new Set(base.concat(qs).map(tnK)), seen = new Set(), all = [];
+  // titre seul aussi pour chaque saison (pas seulement la 1) : packs de plusieurs saisons et intégrales
+  const L = await Promise.all(qs.flatMap(t => [prwSearch(t + ' S' + pad2(s), 'series').catch(() => null), prwSearch(t, 'series').catch(() => null)]));
   L.forEach(l => (l || []).forEach(x => { const k = (x.infoHash || x.title || '').toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push(x); } }));
-  return all.filter(x => { const p = x._p = x._p || torParse(x.title); return p.series && keys.has(tnK(p.title)) && p.season === s; });
+  return all.filter(x => { const p = x._p = x._p || torParse(x.title); const k = tnK(p.title); return p.series && (keys.has(k) || keys.has(k.replace(/ (us|uk|fr|au|ca|nz)$/, '')))   // « The Office US » = The Office
+    && (p.season === s || (p.s2 && s >= p.season && s <= p.s2) || p.full); });
 }
 // fichier de l'épisode n dans une saison complète : S01E05 / 1x05 / E05 dans le nom, sinon le n-ième par ordre de nom
 function torEpFile(vids, s, n, count) {
@@ -3177,7 +3189,8 @@ function torSeasonR(it, tm, s, g) {
   const ck = tm.id + ':' + s, R = VTS.cache.get(ck) || { p: null, done: false };
   if (!R.p) { R.p = torFindSeason([tm.name, tm.orig, it.name], s).catch(() => []).then(rel => {
     const ok = rel.filter(x => (x.seeders || 0) >= 1 && !(x._t || torTags(x.title)).cam);
-    const packs = ok.filter(x => x._p.ep == null).sort((a, b) => torScore(b, g) - torScore(a, g));
+    const exact = x => x._p.season === s && !x._p.s2 && !x._p.full ? 0 : 1;   // la saison seule avant les packs de plusieurs saisons
+    const packs = ok.filter(x => x._p.ep == null).sort((a, b) => exact(a) - exact(b) || torScore(b, g) - torScore(a, g));
     const epRel = {}, epAll = {}; ok.filter(x => x._p.ep != null).forEach(x => { const n = x._p.ep; (epAll[n] = epAll[n] || []).push(x); if (!epRel[n] || torScore(x, g) > torScore(epRel[n], g)) epRel[n] = x; });
     Object.values(epAll).forEach(l => l.sort((a, b) => torScore(b, g) - torScore(a, g)));
     Object.assign(R, { done: true, packs, bp: packs[0] || null, epRel, epAll }); return R;
@@ -3472,7 +3485,7 @@ function torClick(e) {
 const VT = { it: null, g: null, list: [] };
 // Publications d'un film dans les indexeurs : même titre (français, original…), même année à un an près
 async function torFindMovie(titles, year) {
-  const qs = [...new Set(titles.filter(Boolean).map(t => t.trim()))].slice(0, 3), seen = new Set(), all = [];
+  const qs = [...new Set(titles.filter(Boolean).map(t => t.trim()).map(t => tnAlt(t) || t))].slice(0, 3), seen = new Set(), all = [];
   for (const l of await Promise.all(qs.map(q => prwSearch(q, 'movie').catch(() => null)))) (l || []).forEach(x => { const k = (x.infoHash || x.title || '').toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push(x); } });
   const keys = new Set(qs.map(tnK));
   return all.filter(x => { const p = x._p = x._p || torParse(x.title); return !p.series && keys.has(tnK(p.title)) && (!year || !p.year || Math.abs(p.year - year) <= 1); });
