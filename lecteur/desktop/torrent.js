@@ -636,6 +636,13 @@ module.exports = function handleTorrent(req, res, u) {
     }).sort((a, b) => b.at - a.at);
     json(out); })().catch(e => json({ error: e.message }, 500)); return true;
   }
+  /* Tous les torrents de qBittorrent (aussi ceux ajoutés par Radarr ou à la main) : pour que la corbeille d'une affiche
+     retrouve le film par son nom de fichier, même s'il n'a pas été téléchargé par l'appli */
+  if (u.pathname === '/torrent/qbtall') { (async () => {
+    if (!(await qbtUp(QBT))) return json([]);
+    const l = await qbt('/api/v2/torrents/info').catch(() => null);
+    json((Array.isArray(l) ? l : []).map(x => ({ id: String(x.hash || '').toLowerCase(), name: x.name || '', size: x.size || x.total_size || 0, cat: x.category || '' })).filter(x => /^[0-9a-f]{40}$/.test(x.id)));
+  })().catch(e => json({ error: e.message }, 500)); return true; }
   /* Télécharger un épisode (ep = { s, n }) ou tout le torrent (saison) pour le garder, sans le regarder (menu Épisodes) :
      ouvert dans l'appli → demandé tout de suite et gardé par qBittorrent à la fin ; déjà dans qBittorrent → ses fichiers repassent
      en « télécharger » ; sinon → confié à qBittorrent avec seulement ces fichiers. Corps JSON { src, h, ep, cat }. */

@@ -4110,15 +4110,28 @@ function askConfirm(title, lines, ok) {
 async function trashItem(o) {
   const it = o.it, key = o.k || (it ? itemKey(it) : ''), name = (it && it.name) || (o.jfx && o.jfx.Name) || 'ce titre';
   const tm = (o.jfx && (o.jfx.ProviderIds || {}).Tmdb ? (o.jfx.Type === 'Series' ? 's' : 'm') + o.jfx.ProviderIds.Tmdb : '') || tmIdOf(it);
-  if (!(await askConfirm('Supprimer « ' + name + ' » ?', [o.fromHist ? 'Retiré de Reprendre et de l\'historique.' : 'Retiré de Reprendre (il reste dans l\'historique).', 'Fichiers effacés du disque : téléchargements de ce PC (et qBittorrent) et Ma médiathèque (Jellyfin).', 'Impossible à annuler.'], 'Supprimer'))) return;
-  const done = [];
-  // torrents de ce PC liés au titre
-  if (window.desktop && window.desktop.remux) {
-    const M = LS.get('vod.tordl', {}) || {}, L = await fetch(window.desktop.remux + '/torrent/list').then(r => r.ok ? r.json() : []).catch(() => []);
-    const ids = (Array.isArray(L) ? L : []).map(x => x.id).filter(id => { const m = M[id]; return m && ((key && m.k === key) || (tm && m.tmdb && (m.kind === 'series' ? 's' : 'm') + m.tmdb === tm)); });
-    for (const id of ids) { const r = await fetch(window.desktop.remux + '/torrent/delete?id=' + id, { method: 'POST' }).catch(() => null); if (r && r.ok) { delete M[id]; done.push('torrent'); } }
-    LS.set('vod.tordl', M);
+  /* torrents de ce PC liés au titre, cherchés avant la confirmation (qui les nomme) : notés par l'appli sur cet appareil, ou
+     reconnus par le moteur (fiche TMDB retenue au téléchargement), ou dans qBittorrent (même ajoutés par Radarr ou à la
+     main) d'après leur nom de fichier : titre (français ou original) et année */
+  const M = LS.get('vod.tordl', {}) || {}, R = window.desktop && window.desktop.remux, del = new Map();
+  if (R) {
+    const get = p => fetch(R + p, { signal: AbortSignal.timeout(10000) }).then(r => r.ok ? r.json() : []).catch(() => []);
+    const [L, Q] = await Promise.all([get('/torrent/list'), get('/torrent/qbtall')]);
+    const tk = [name, it && it.orig, o.jfx && o.jfx.OriginalTitle].filter(Boolean).map(tnK), yr = (it && it.year) || (o.jfx && o.jfx.ProductionYear) || 0, ser = tm ? tm[0] === 's' : it && it.kind === 'series';
+    const byName = n => { const t = String(n || '').replace(/[._]+/g, ' ');
+      if (ser) { const m = /^(.*?)\b(S\d{1,2}|Saison|Season|Integrale|Intégrale|Complete)\b/i.exec(t); return !!m && tk.includes(tnK(m[1])); }
+      const m = /^(.*?)[\s(\[]+((19|20)\d\d)\b/.exec(t); return !!m && tk.includes(tnK(m[1])) && (!yr || Math.abs(+m[2] - yr) <= 1); };
+    (Array.isArray(L) ? L : []).forEach(x => { const m = M[x.id];
+      if ((m && ((key && m.k === key) || (tm && m.tmdb && (m.kind === 'series' ? 's' : 'm') + m.tmdb === tm))) || (tm && x.tmdb && (x.kind === 'series' ? 's' : 'm') + x.tmdb === tm) || byName(x.name)) del.set(x.id, x.name || x.title || ''); });
+    (Array.isArray(Q) ? Q : []).forEach(x => { if (!del.has(x.id) && byName(x.name)) del.set(x.id, x.name); });
   }
+  const files = [...del.values()].filter(Boolean);
+  if (!(await askConfirm('Supprimer « ' + name + ' » ?', [o.fromHist ? 'Retiré de Reprendre et de l\'historique.' : 'Retiré de Reprendre (il reste dans l\'historique).',
+    files.length ? 'Effacés du disque (et retirés de qBittorrent) : ' + files.slice(0, 4).join(' · ') + (files.length > 4 ? ' … (' + files.length + ')' : '') + '.' : 'Aucun téléchargement de ce titre trouvé sur ce PC.',
+    jfConf() ? 'Ma médiathèque : le titre et ses fichiers sont effacés aussi.' : '', 'Impossible à annuler.'].filter(Boolean), 'Supprimer'))) return;
+  const done = [];
+  for (const id of del.keys()) { const r = await fetch(R + '/torrent/delete?id=' + id, { method: 'POST' }).catch(() => null); if (r && r.ok) { delete M[id]; done.push('torrent'); } }
+  if (R) LS.set('vod.tordl', M);
   // Ma médiathèque
   const jc = jfConf();
   if (jc) {
