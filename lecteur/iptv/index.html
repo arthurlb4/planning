@@ -2857,14 +2857,15 @@ async function prwIndexers() {
    30 jours) ; s'ils ont plus de 3 h (30 min si rien trouvé), la recherche est refaite en arrière-plan et la fiche ouverte mise à
    jour si quelque chose a changé. La recherche libre (onglet Indexeurs) reste toujours fraîche */
 const PRW_BG = new Set();
+const prwStrip = x => { const o = Object.assign({}, x); ['_t', '_p', '_ck', '_q', '_kind'].forEach(k => delete o[k]); return o; };
 async function prwSearch(q, kind) {
   if (!kind) return prwSearch0(q, kind);
   const ck = 'prw:' + kind + ':' + String(q || '').toLowerCase().trim(), c = await DB.cacheGet(ck).catch(() => null);
   const fresh = async () => { const l = await prwSearch0(q, kind);
-    if (Array.isArray(l)) await DB.cachePut({ id: ck, at: Date.now(), data: l.map(x => { const o = Object.assign({}, x); delete o._t; delete o._p; return o; }) }).catch(() => {});
+    if (Array.isArray(l)) { await DB.cachePut({ id: ck, at: Date.now(), data: l.map(prwStrip) }).catch(() => {}); l.forEach(x => Object.assign(x, { _ck: ck, _q: q, _kind: kind })); }
     return l; };
   if (!c || !Array.isArray(c.data) || Date.now() - c.at > 30 * 864e5) return fresh();
-  const age = Date.now() - c.at, out = c.data.map(x => Object.assign({}, x, { _t: torTags(x.title) }));
+  const age = Date.now() - c.at, out = c.data.map(x => Object.assign({}, x, { _t: torTags(x.title), _ck: ck, _q: q, _kind: kind }));
   if (age > (c.data.length ? 3 * 3600e3 : 1800e3) && !PRW_BG.has(ck)) {
     PRW_BG.add(ck);
     const key = l => (l || []).map(x => (x.infoHash || x.title || '') + ':' + (x.seeders || 0)).sort().join('|');
@@ -3122,6 +3123,16 @@ async function torPlay(x, g, b, opts) {
     if (j.ms && CH.cur && !CH.cur.done) { chMark('torrent', t2 - j.ms.ready); chMark('ready', t2); }
     if (j.qbt && CH.cur) { CH.cur.m.peers = CH.cur.m.peers || t2; }   // déjà sur le disque : pas de sources à joindre
     // .torrent refusé par l'indexeur (panne, 500…) : version suivante essayée d'elle-même
+    /* lien de téléchargement périmé (410, 404…) : les résultats de recherche sont gardés jusqu'à 3 h, et les liens de Prowlarr
+       ou de l'indexeur expirent. Recherche refaite tout de suite, même version reprise avec son lien neuf (une fois) */
+    if (j.error && /lien du torrent répond 4\d\d/.test(j.error) && x._ck && !opts.relink) {
+      const l = await prwSearch0(x._q, x._kind).catch(() => null), ih = String(x.infoHash || '').toLowerCase();
+      if (Array.isArray(l)) {
+        DB.cachePut({ id: x._ck, at: Date.now(), data: l.map(prwStrip) }).catch(() => {}); VTS.cache.clear();
+        const y = l.find(z => (ih && String(z.infoHash || '').toLowerCase() === ih) || (x.guid && z.guid === x.guid) || (z.title === x.title && z.indexer === x.indexer));
+        if (y && S.current === pend) { Object.assign(y, { _ck: x._ck, _q: x._q, _kind: x._kind }); setTimeout(() => torPlay(y, g, b, Object.assign({}, opts, { relink: 1 })), 0); return; }
+      }
+    }
     if (j.error && opts.next && /lien du torrent/.test(j.error)) { const nx = opts.next; setTimeout(() => nx(j.error), 0); return; }
     if (j.error) { if (S.current === pend) setStatus('err', 'Torrent : ' + esc(j.error)); toastLong('Torrent : ' + j.error); return; }
     TOR.cur = j; TOR.ctx = ctx;
