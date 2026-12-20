@@ -5914,7 +5914,7 @@ async function vodSeenFilter(box) {
     if (!row.querySelector('.poster[data-v]:not([data-jfv])')) continue;
     for (const p of [...row.querySelectorAll('.poster[data-v]:not([data-jfv])')]) {
       const it = V.shown[+p.dataset.v]; if (!it) continue;
-      const k = itemKey(it), st = await fmemo(FMEMO.s, k, () => seenState(it).catch(() => '')); if (!box.isConnected) return;
+      const k = itemKey(it), st = await fmemo(FMEMO.s, k, () => seenState(it).catch(() => '')); if (!box.isConnected && !box._off) return;
       if (st === 'hide') p.remove();
       else if (st === 'new' && !p.querySelector('.nsb')) { const im = p.querySelector('.im'); if (im) im.insertAdjacentHTML('beforeend', '<span class="nsb">Nouvelle saison</span>'); }
     }
@@ -6292,7 +6292,7 @@ async function vodCineFilter(box) {
     const h3 = (row.querySelector('h3') || {}).textContent || '', cine = row.dataset.cine === '1', mine = /^Ma liste/.test(h3), pers = mine || /^(Reprendre|Téléchargés|Ma médiathèque|À voir dans Ma médiathèque)/.test(h3);
     for (const p of [...row.querySelectorAll('.poster[data-v]:not([data-jfv])')]) {
       const it = V.shown[+p.dataset.v]; if (!it || it.kind !== 'movie' || (!it.tor && !cine)) continue;
-      const k = itemKey(it), st = await fmemo(FMEMO.r, k, () => relState(it).catch(() => 'ok')); if (!box.isConnected) return;
+      const k = itemKey(it), st = await fmemo(FMEMO.r, k, () => relState(it).catch(() => 'ok')); if (!box.isConnected && !box._off) return;
       const im = p.querySelector('.im'); if (!im || im.querySelector('.cnb')) continue;
       const ml = mine ? myListRaw().find(x => x.k === k || x.g === gKey(it)) : null;
       if (st === 'ok') {
@@ -6852,8 +6852,12 @@ async function renderVod() {
   if (V.tab !== tab0) return;   // onglet changé pendant le calcul : un autre calcul est en cours
   if (ck) { const c = VQ[ck]; VQ[ck] = { h, shown: V.shown.slice(), pl: S.pl, fh: c && c.h === h ? c.fh : '' }; if (bg && c && c.h === h) { V.shown = c.shown; return; } }
   if (bg && V.tab !== ck) return;
+  /* tri (déjà vus, au cinéma, doublons) fait sur une copie hors écran avant l'affichage (avant : sous les yeux, titre par
+     titre) ; 1,2 s au plus, le reste se termine ensuite sur la page */
+  const hf = await vodBuild(h);
+  if (V.tab !== tab0) return;
   const st = $('#vod').scrollTop;
-  box.innerHTML = h;
+  box.innerHTML = hf;
   if (bg) { $('#vod').scrollTop = st; V.lastTab = V.tab; vodPost(box); return; }
   // changement d'onglet : contenu en cascade (S.arrive posé au clic), onglets et recherche restent en place
   V.lastTab = V.tab;
@@ -6861,6 +6865,14 @@ async function renderVod() {
   const qi = $('#vodQ'); if (V.q) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
 }
 const VQ = {};
+async function vodBuild(h) {
+  try {
+    const t = document.createElement('div'); t._off = 1; t.innerHTML = h; vodDedupe(t);
+    const f = [!V.q && !V.cat && !['jf', 'hist'].includes(V.tab) ? vodSeenFilter(t) : null, vodCineFilter(t)];
+    await Promise.race([Promise.all(f), new Promise(r => setTimeout(r, 1200))]);
+    return t.innerHTML;
+  } catch (e) { return h; }
+}
 // Films & séries préparé en coulisse au lancement (sans l'ouvrir) : page prête, titres vérifiés dans les indexeurs d'avance
 const vodOn = () => document.body.classList.contains('vod') || !!V.pre;
 function vodPre() {
@@ -6871,6 +6883,8 @@ function vodPre() {
 setTimeout(() => { try { vodPre(); } catch (e) {} }, 8000);
 const vodCacheClear = seen => { Object.keys(VQ).forEach(k => delete VQ[k]); if (seen) { FMEMO.s.clear(); FMEMO.r.clear(); } };   // seen : avis « déjà vu » changé   // avis changé : pages gardées recalculées
 function vodPost(box) {
+  // affiches manquantes : recherche TMDB reposée (la page a pu être préparée hors écran, voir vodBuild)
+  setTimeout(() => { try { box.querySelectorAll('.poster[data-v]').forEach(p => { if (!p.querySelector('.im img')) coverWatch(+p.dataset.v); }); } catch (e) {} }, 0);
   /* affiches : les 14 premières de chaque rangée chargées sans attendre le défilement (les autres en arrivant près de l'écran) */
   setTimeout(() => { try { (box || document).querySelectorAll('#vod .vrow').forEach(r => [...r.querySelectorAll('.poster img[loading="lazy"]')].slice(0, 14).forEach(i => { i.loading = 'eager'; })); } catch (e) {} }, 800);
   vodDedupe(box);
