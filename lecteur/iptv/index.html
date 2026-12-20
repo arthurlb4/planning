@@ -6491,7 +6491,7 @@ async function frNotes(tmdbId, kind) {
 /* Note des affiches : TMDB, chargée seulement pour les affiches visibles, gardée 14 jours. */
 const NOTES = new Map();                                   // clé du titre → { sc, im }
 // une seule source partout (affiches, survol, fiche) : la note TMDB (au moins 20 votes)
-const noteOf = n => n && (n.sc || n.tm) ? (n.sc || n.tm).toFixed(1).replace('.', ',') : '';   // SensCritique si connue (appli Windows), sinon TMDB
+const noteOf = n => n && n.sc ? n.sc.toFixed(1).replace('.', ',') : '';   // SensCritique seulement (plus de note TMDB affichée)
 // note sur 10 d'un titre : TMDB si connue, sinon celle du catalogue
 const vRate = i => { const n = NOTES.get(itemKey(i)); const r = n && (n.sc || n.tm) ? n.sc || n.tm : +i.rating || 0; return r > 10 ? r / 10 : r; };
 // note TMDB (secours quand SensCritique et IMDb n'en ont pas) : au moins 20 votes ; gardée 14 jours
@@ -6695,15 +6695,6 @@ const noteIO = 'IntersectionObserver' in window ? new IntersectionObserver(es =>
   const k = itemKey(it); if (NQ.seen.has(k)) return; NQ.seen.add(k); NQ.q.push(it); noteNext();   // déjà gardée : affichée tout de suite, vérifiée quand même (caches de l'appli)
 }), { rootMargin: '200px' }) : null;
 if (noteIO) { let t0; new MutationObserver(() => { clearTimeout(t0); t0 = setTimeout(() => { document.querySelectorAll('#vod .poster[data-v]:not([data-nq])').forEach(p => { p.dataset.nq = '1'; noteIO.observe(p); }); scPre(); }, 200); }).observe($('#vodInner'), { childList: true, subtree: true }); }
-// note de la fiche : TMDB
-function frNotesHtml(n, tm) {
-  if (!n && !tm) return ''; n = n || {};
-  const f = (v, d) => v.toFixed(d).replace('.', ','), k = v => v >= 1000 ? Math.round(v / 1000) + ' k' : String(v);
-  const x = (tm ? `<span><b>TMDB</b> ${f(tm, 1)}/10${n.tmn ? ' <small>' + k(n.tmn) + ' votes</small>' : ''}</span>` : '')
-    + (n.sc ? `<span><b>SensCritique</b> ${f(n.sc, 1)}/10${n.scn ? ' <small>' + k(n.scn) + ' notes</small>' : ''}</span>` : '')
-    + (n.im ? `<span><b>IMDb</b> ${f(n.im, 1)}/10</span>` : '');
-  return x ? '<div class="frn">' + x + '</div>' : '';
-}
 // Titres TMDB → titres du catalogue (identifiant TMDB si le serveur le donne, sinon titre + année à un an près)
 const tnorm = t => norm(cleanTitle(t)).replace(/[^a-z0-9]+/g, ' ').trim();
 function popIndex(items) {
@@ -8005,10 +7996,9 @@ async function vodEnrich(it) {
   const genres = (d.genres || []).map(g => GFR[g.name] || g.name).slice(0, 3).join(', '), run = ti.kind === 'movie' ? (d.runtime ? fmtDur(d.runtime * 60) : '') : (d.number_of_seasons ? d.number_of_seasons + ' saison' + (d.number_of_seasons > 1 ? 's' : '') : '');
   const certTxt = cert && cert !== 'U' && cert !== 'TP' && cert !== 'Tous publics' ? '-' + String(cert).replace(/^-/, '') : cert ? 'Tous publics' : '';
   { const tv = d.vote_count >= 20 ? +d.vote_average || 0 : 0; if (tv) NOTES.set(itemKey(it), Object.assign({}, NOTES.get(itemKey(it)), { tm: tv }));
-    // notes en haut à droite de la fiche : TMDB (même avec peu de votes) et SensCritique quand elle existe ; sans les deux,
+    // note en haut à droite de la fiche : SensCritique ; sans elle,
     // la première trouvée ailleurs (IMDb, Allociné, BetaSeries, Letterboxd ; notes sur 5 ramenées sur 10)
     const notes = [], f = v => v.toFixed(1).replace('.', ',');
-    if (+d.vote_average && d.vote_count) notes.push({ v: +d.vote_average, l: 'TMDB', t: 'Note TMDB · ' + d.vote_count + ' vote' + (d.vote_count > 1 ? 's' : '') });
     const draw = () => { if (!V.open || V.open.it !== it) return; const h3 = $('#vodDetail .vd h3'), col = h3 && h3.parentElement; if (!col) return;
       // mis à jour sur place (avant : retiré puis remis, la note SensCritique arrivée ensuite faisait sauter l'en-tête)
       let box = col.querySelector('.frtop'); if (!notes.length) { if (box) box.remove(); return; }
@@ -8016,9 +8006,9 @@ async function vodEnrich(it) {
       const html = notes.map(n => `<span title="${esc(n.t)}"><b>${f(n.v)}</b><small>${n.l}</small></span>`).join('');
       if (!box) { col.insertAdjacentHTML('afterbegin', '<div class="frtop"></div>'); box = col.querySelector('.frtop'); }
       if (box.innerHTML !== html) box.innerHTML = html; };
-    // note SensCritique déjà connue (affiche) : montrée tout de suite avec la note TMDB, corrigée sur place si elle a bougé
+    // note SensCritique déjà connue (affiche) : montrée tout de suite, corrigée sur place si elle a bougé
     const scN0 = (NOTES.get(itemKey(it)) || {}).sc, scNote = scN0 ? { v: scN0, l: 'SensCritique', t: 'Note SensCritique' } : null; if (scNote) notes.push(scNote);
-    const scPut = (v, t) => { if (scNote) { if (scNote.v === v && scNote.t === t) return; scNote.v = v; scNote.t = t; } else notes.push({ v, l: 'SensCritique', t }); draw(); };
+    const scPut = (v, t) => { if (scNote) { if (scNote.v === v && scNote.t === t) return; scNote.v = v; scNote.t = t; } else { notes.length = 0; notes.push({ v, l: 'SensCritique', t }); } draw(); };   // remplace une note de secours (IMDb…)
     draw();
     let scOn = false;   // note SensCritique lue (SensCritique directement, ou What's on : le premier arrivé)
     frNotes(ti.id, ti.kind).then(n => { if (!n || !V.open || V.open.it !== it) return;
