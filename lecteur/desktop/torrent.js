@@ -619,6 +619,7 @@ module.exports = function handleTorrent(req, res, u) {
     // fichiers supprimés à la main (explorateur Windows) : retirés de la liste (et de l'index, pour ceux gardés par l'appli)
     const gone = Object.keys(o).filter(h => !c.get(h) && (o[h].qbt ? qp[h] === -1 || (qOk && qp[h] == null) : o[h].name && !fs.existsSync(path.join(o[h].dir || DIR, o[h].name))));
     if (gone.length) { gone.forEach(h => delete o[h]); idxWrite(o); }
+    let HN = {}; try { HN = RG.hints() || {}; } catch (e) {}
     const out = Object.entries(o).map(([id, e]) => {
       let pct = 0;
       const t = c.get(id); if (t && t.ready) pct = t.progress || 0;
@@ -626,7 +627,8 @@ module.exports = function handleTorrent(req, res, u) {
       else if (e.bf && e.np) { const b = Buffer.from(e.bf, 'base64'); let n = 0; for (let i = 0; i < e.np; i++) if (b[i >> 3] & (128 >> (i & 7))) n++; pct = n / e.np; }
       // état pour la fenêtre Téléchargements : lecture, arrière-plan, en pause (une lecture passe avant), VPN coupé, qBittorrent
       const st = t && t.ready ? (blocked ? 'vpn' : playing(t) ? 'play' : t._held ? 'held' : t._bg ? 'bg' : 'open') : e.qbt ? 'qbt' : e.bg ? 'wait' : 'kept';
-      return { id, name: e.name, size: e.size || 0, at: e.at || 0, pct, qbt: !!e.qbt, st, down: t && t.ready && !blocked ? t.downloadSpeed || 0 : 0, peers: t && t.ready ? t.numPeers : 0 };
+      const hn = HN[id] || {};   // fiche du film ou de la série (titre montré à la place du nom du fichier)
+      return { id, name: e.name, title: hn.title || '', year: hn.year || 0, kind: hn.kind || '', tmdb: hn.tmdb || 0, size: e.size || 0, at: e.at || 0, pct, qbt: !!e.qbt, st, down: t && t.ready && !blocked ? t.downloadSpeed || 0 : 0, peers: t && t.ready ? t.numPeers : 0 };
     }).sort((a, b) => b.at - a.at);
     json(out); })().catch(e => json({ error: e.message }, 500)); return true;
   }

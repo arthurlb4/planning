@@ -3331,18 +3331,21 @@ function movDli() {
   const d = $('#vodDetail [data-mdl]'), it = V.open && V.open.it; if (!d || !it) return;
   movHave(it).then(async v => {
     if (!d.isConnected) return; dliSet(d, v.p);
-    // juste le cercle qui se remplit ; le détail (vitesse, temps restant) au survol
-    const inf = d.parentNode.querySelector('.mdli'); if (inf) inf.remove(); const say = () => {};
+    // avancement écrit à côté du rond : part reçue, vitesse, temps restant, où il se télécharge (le détail aussi au survol)
+    const say = t => { let e = d.parentNode.querySelector('.mdli'); if (!t) { if (e) e.remove(); return; }
+      if (!e) { e = document.createElement('span'); e.className = 'mdli'; d.after(e); } e.textContent = t; };
     clearTimeout(movDli.t);
-    if (!v.h || v.p >= 0.995) { say(''); return; }
+    if (!v.h || v.p >= 0.995) { say(v.p >= 0.995 ? 'Sur ce PC' : ''); return; }
     const q = await fetch(window.desktop.remux + '/torrent/qinfo?h=' + v.h).then(r => r.ok ? r.json() : null).catch(() => null);
     if (!d.isConnected) return;
     const pc = Math.floor((q && q.where ? q.p : v.p) * 100) + ' %'; if (q && q.where) dliSet(d, q.p);
-    if (!q || !q.where) { say(pc); d.title = 'Téléchargé en partie sur ce PC : ' + pc + ' (clic : reprendre le téléchargement avec qBittorrent)'; return; }
+    if (!q || !q.where) { say(pc + ' sur ce PC · arrêté'); d.title = 'Téléchargé en partie sur ce PC : ' + pc + ' (clic : reprendre le téléchargement avec qBittorrent)'; return; }
     const paused = /^(paused|stopped)/i.test(q.state || ''), stalled = /stalled|metaDL|queued/i.test(q.state || '') || (!paused && !q.dl);
-    const who = q.where === 'app' ? 'pendant la lecture' : 'qBittorrent';
+    // moteur de l'appli : état de la fenêtre Téléchargements (lecture, arrière-plan, en pause pour une autre lecture, VPN coupé)
+    const ast = q.where === 'app' ? ((DLW.l || []).find(x => x.id === v.h) || {}).st : '';
+    const who = q.where !== 'app' ? 'qBittorrent' : ast === 'bg' ? 'en arrière-plan' : ast === 'held' ? 'en pause : une lecture passe avant' : ast === 'vpn' ? 'en pause : VPN coupé' : 'pendant la lecture';
     const txt = paused ? pc + ' · en pause' : stalled ? pc + ' · en attente de sources' : pc + ' · ' + fmtSpd(q.dl) + (q.eta >= 0 ? ' · reste ' + fmtEta(q.eta) : '');
-    say(txt); d.classList.toggle('busyq', !paused);
+    say(txt + ' · ' + who); d.classList.toggle('busyq', !paused);
     d.title = paused ? 'Téléchargement en pause dans qBittorrent : ' + pc + ' (clic : reprendre)' : 'Téléchargement en cours (' + who + ') : ' + txt;
     movDli.t = setTimeout(movDli, 3000);
   }).catch(() => {});
@@ -3687,26 +3690,35 @@ async function ixRefresh() {
   $('#vod').scrollTop = top; document.querySelectorAll('#vod .vscroll').forEach((x, i) => { if (rows[i]) x.scrollLeft = rows[i]; });
 }
 /* Ma liste : le .torrent de la version que « Lire » choisira (même recherche, même choix que la fiche) est demandé d'avance à
-   l'indexeur et gardé sur le PC par le moteur (/torrent/meta) ; au lancement, plus d'attente de l'indexeur (≈ 6 s). Films
-   seulement, un à la fois, jamais pendant une lecture ou une recherche, arrêt aux mêmes signaux de Prowlarr que les
-   recherches de l'accueil ; 15 au plus par passage (90 s après l'ouverture, puis toutes les 6 h), chacun refait après 7 jours. */
+   l'indexeur et gardé sur le PC par le moteur (/torrent/meta) ; au lancement, plus d'attente de l'indexeur (≈ 6 s). Films, et
+   saison 1 des séries (saison complète, sinon l'épisode 1). Un à la fois, jamais pendant une lecture ou une recherche, arrêt aux
+   mêmes signaux de Prowlarr que les recherches de l'accueil ; 15 au plus par passage (90 s après l'ouverture, puis toutes les
+   6 h, et dès l'ajout d'un titre à Ma liste), chacun refait après 7 jours. */
 const ML_PRE = { run: false };
 async function mlPre() {
-  if (ML_PRE.run) { ML_PRE.again = true; return; }   // film ajouté pendant un passage : repris juste après
+  if (ML_PRE.run) { ML_PRE.again = true; return; }   // titre ajouté pendant un passage : repris juste après
   if (!window.desktop || !window.desktop.remux || !ixOn() || !V.data) return;
   ML_PRE.run = true; let n = 0;
   try {
-    for (const it of myListItems(['m'])) {
+    for (const it of myListItems(['m', 's'])) {
       if (n >= 15 || !ixOn()) break;
-      const id = 'm' + (it.tmdb || it.id), o = LS.get('dev.mlpre', {}) || {};
+      const ser = it.kind === 'series', id = (ser ? 's' : 'm') + (it.tmdb || it.id), o = LS.get('dev.mlpre', {}) || {};
       if (o[id] && Date.now() - o[id].at < 7 * 864e5) continue;
       while (ixBusy() || document.body.classList.contains('playing')) await new Promise(r => setTimeout(r, 10e3));
       n++;
       const ti = await tmdbInfo(it).catch(() => null), d = (ti && ti.d) || {};
-      const name = d.title || it.name, orig = d.original_title || '', year = it.year || +String(d.release_date || '').slice(0, 4) || 0;
-      const rel = await torFindMovie([name, orig, it.name], year).catch(() => []);
-      const g = { kind: 'movie', title: name, year, rel, tm: { id: ti && ti.id, name, orig, year, lang: d.original_language || it.ol || '' } };
-      const bx = rel.length ? torBest(rel, g) : null, h = bx && String(bx.infoHash || '').toLowerCase(), url = bx && bx.downloadUrl;
+      let bx = null;
+      if (ser) {
+        // comme la fiche de la série (vodTorSeason) : même recherche de la saison 1, même choix
+        if (ti) { const g = { kind: 'series', tm: { id: ti.id, name: d.name || it.name, orig: d.original_name || '', poster: d.poster_path || '', lang: d.original_language || it.ol || '' } };
+          const R = torSeasonR(it, g.tm, 1, g); await R.p.catch(() => null); bx = R.bp || (R.epRel && R.epRel[1]) || null; }
+      } else {
+        const name = d.title || it.name, orig = d.original_title || '', year = it.year || +String(d.release_date || '').slice(0, 4) || 0;
+        const rel = await torFindMovie([name, orig, it.name], year).catch(() => []);
+        const g = { kind: 'movie', title: name, year, rel, tm: { id: ti && ti.id, name, orig, year, lang: d.original_language || it.ol || '' } };
+        bx = rel.length ? torBest(rel, g) : null;
+      }
+      const h = bx && String(bx.infoHash || '').toLowerCase(), url = bx && bx.downloadUrl;
       let ok = 0;
       // seulement un vrai .torrent dont l'empreinte est connue (un lien magnet n'a rien à demander d'avance)
       if (h && /^[0-9a-f]{40}$/.test(h) && /^https?:\/\//i.test(url || '')) {
@@ -7340,7 +7352,7 @@ function toggleMyList(it) {
   LS.set('vod.mylist2', on ? l.filter(x => x.k !== k && x.g !== g) : [{ k, g, n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0, p: it.cover || '', at: Date.now() }].concat(l));
   // .torrent demandé d'avance tout de suite (la recherche de la fiche, déjà faite, est reprise du cache ; une recherche encore en
   // cours est attendue par mlPre)
-  if (!on && it.kind === 'movie' && typeof mlPre === 'function') setTimeout(() => mlPre().catch(() => {}), 0);
+  if (!on && typeof mlPre === 'function') setTimeout(() => mlPre().catch(() => {}), 0);
   return !on;
 }
 function myListItems(kinds) {
@@ -9861,8 +9873,12 @@ async function dlPoll() {
 function dlPaint() {
   const mo = n => n < 1e6 ? Math.round((n || 0) / 1e3) + ' ko' : n < 1e9 ? (n / 1e6).toFixed(0) + ' Mo' : (n / 1e9).toFixed(1).replace('.', ',') + ' Go';
   const L = DLW.l.filter(x => x.st !== 'kept').slice(0, 30);
-  $('#dlList').innerHTML = L.length ? L.map(x => `<div class="dwr"><div class="dwm"><div class="dwn" title="${esc(x.name || '')}">${esc(x.name || 'Torrent')}</div>
-    <div class="dws">${DL_ST[x.st] || ''} · ${Math.round((x.pct || 0) * 100)} % de ${mo(x.size)}${x.down > 0 ? ' · ' + mo(x.down) + '/s' : ''}${x.peers ? ' · ' + x.peers + ' source' + (x.peers > 1 ? 's' : '') : ''}</div>
+  // nom de la fiche (retenu au lancement par la page, sinon par le moteur pour le rangement) ; nom du fichier au survol
+  const M = LS.get('vod.tordl', {}) || {}, nm = x => { const m = M[x.id]; const t = (m && m.n) || x.title; const y = (m && m.y) || x.year; return t ? t + (y ? ' (' + y + ')' : '') : x.name || 'Torrent'; };
+  // passé à qBittorrent mais pas fini (bouton Télécharger, ou repris par lui) : pas « Terminé »
+  const lab = x => x.st === 'qbt' && (x.pct || 0) < 0.999 ? 'En téléchargement dans qBittorrent' : DL_ST[x.st] || '';
+  $('#dlList').innerHTML = L.length ? L.map(x => `<div class="dwr"><div class="dwm"><div class="dwn" title="${esc(x.name || '')}">${esc(nm(x))}</div>
+    <div class="dws">${lab(x)} · ${Math.round((x.pct || 0) * 100)} % de ${mo(x.size)}${x.down > 0 ? ' · ' + mo(x.down) + '/s' : ''}${x.peers ? ' · ' + x.peers + ' source' + (x.peers > 1 ? 's' : '') : ''}</div>
     <div class="dwb"><i style="width:${Math.round((x.pct || 0) * 100)}%"></i></div></div>
     <button class="btn icon" data-dldel="${x.id}" title="Arrêter et supprimer les fichiers"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>`).join('') : '<p class="hint">Aucun téléchargement.</p>';
 }

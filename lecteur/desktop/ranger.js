@@ -194,7 +194,9 @@ async function recentSeries() {
   (Array.isArray(h) ? h : []).forEach(r => put(r.series, Date.parse(r.date) || Date.now()));
   return [...out.values()];
 }
-module.exports = { hintSave, rangeAll, autorunSetup, log, recentMovies, recentSeries };
+// fiches retenues par torrent (titre, année…) : noms montrés dans la fenêtre Téléchargements
+const hints = () => readJ(HINTS);
+module.exports = { hintSave, rangeAll, autorunSetup, log, recentMovies, recentSeries, hints };
 
 // appel par qBittorrent : node ranger.js <empreinte>
 if (require.main === module) {
