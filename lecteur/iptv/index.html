@@ -8455,7 +8455,23 @@ function vbCuts() {
 }
 setInterval(vbCuts, 2000);
 ['play', 'pause', 'volumechange', 'seeked', 'loadedmetadata'].forEach(ev => video.addEventListener(ev, vbarUpdate));
+/* Torrent pas fini : qBittorrent télécharge dans l'ordre et ne sait pas aller chercher un endroit précis du film. Aller plus
+   loin que la partie téléchargée faisait attendre le lecteur, et il ne repartait plus même en revenant en arrière : la
+   destination est ramenée au bout de la partie téléchargée (10 s avant), avec un message. Renvoie le temps permis. */
+function torSeekOk(t) {
+  const c = S.current, i = TMAP.info; if (!c || !c.vod || !/\/torrent\/file\//.test(c.url || '') || !i || !i.map || i.fprog >= 1) return t;
+  const dur = S.engine === 'mpv' ? S.mpvSt.dur || 0 : S.remux && S.remux.info ? S.remux.info.duration || 0 : isFinite(video.duration) ? video.duration : 0; if (!dur) return t;
+  const n = i.map.length, at = x => Math.max(0, Math.min(n - 1, Math.floor(x / dur * n))), ok = k => +i.map[k] >= 9;
+  if (ok(at(t)) && ok(Math.min(n - 1, at(t) + 1))) return t;
+  const cur = curPos(); let k = at(cur); while (k < n && ok(k)) k++;
+  const lim = Math.max(cur, k / n * dur - 10);
+  if (t <= cur) return t;
+  if (lim <= cur + 2) { toast('Pas encore téléchargé à cet endroit : qBittorrent télécharge le film dans l\'ordre'); return null; }
+  toast('Téléchargé jusqu\'à ' + fmtT(k / n * dur) + ' : avance limitée à ce point');
+  return lim;
+}
 function seekBy(d) {
+  if (d > 0) { const t0 = curPos(), t = torSeekOk(t0 + d); if (t == null) return; if (t < t0 + d) d = Math.max(0, t - t0); if (!d) return; }
   // seek exact : sans lui mpv saute à l'image clé la plus proche (souvent 15 s au lieu de 10)
   if (mpvOn()) {
     if (S.current && !S.current.vod) { const w = mpvLiveWin(); if (!w) { toast('Pas encore de retour possible sur ce direct'); return; }
@@ -8480,7 +8496,9 @@ function seekBy(d) {
 $('#vbBack').onclick = () => seekBy(-10);
 $('#vbFwd').onclick = () => seekBy(10);
 $('#vbRange').addEventListener('input', e => { if (S.engine !== 'remux' && !mpvOn()) video.currentTime = +e.target.value; });
-$('#vbRange').addEventListener('change', e => { if (S.engine === 'remux') remuxStart(+e.target.value); else if (mpvOn()) { const C = S.current;
+$('#vbRange').addEventListener('change', e => {
+  { const t = torSeekOk(+e.target.value); if (t == null) { vbarUpdate(); return; } if (t !== +e.target.value) e.target.value = t; }
+  if (S.engine === 'remux') remuxStart(+e.target.value); else if (mpvOn()) { const C = S.current;
     if (C && C.rpLive && C.replayOf) { const span = rpSpan(C.replayOf) || RP_SPAN, behind = Math.max(0, span - +e.target.value), t = Date.now() - behind * 1000, dur = S.mpvSt.dur || 0;
       if (behind < 20) { play(C.replayOf); return; }                                            // tout au bout : le direct
       if (behind < RP_LAG) { toast('Les 3 dernières minutes ne sont pas encore disponibles en replay'); return; }
