@@ -2857,6 +2857,8 @@ async function prwIndexers() {
    30 jours) ; s'ils ont plus de 3 h (30 min si rien trouvé), la recherche est refaite en arrière-plan et la fiche ouverte mise à
    jour si quelque chose a changé. La recherche libre (onglet Indexeurs) reste toujours fraîche */
 const PRW_BG = new Set();
+// erreurs du .torrent expliquées (410 : Prowlarr signale la version indisponible chez l'indexeur — retirée, ou limite atteinte)
+const torErrTxt = e => String(e || '').replace(/répond 410\b.*/, 'répond 410 : version indisponible chez l\'indexeur (retirée, ou limite de téléchargements atteinte ; voir l\'historique de Prowlarr)');
 const prwStrip = x => { const o = Object.assign({}, x); ['_t', '_p', '_ck', '_q', '_kind'].forEach(k => delete o[k]); return o; };
 async function prwSearch(q, kind) {
   if (!kind) return prwSearch0(q, kind);
@@ -3098,6 +3100,12 @@ async function torCtx(x) {
 const toastLong = t => { toast(t); clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').classList.remove('show'), 7000); };
 async function torPlay(x, g, b, opts) {
   opts = opts || {};
+  /* version choisie dans la fiche (ou reprise) dont l'indexeur ne donne plus le .torrent (410 : retirée ou indisponible) :
+     autre version du même film essayée d'elle-même, comme « Lire » (2 de plus au plus) */
+  if (!opts.next && VT.list.includes(x)) { const bad = opts._bad || new Set(), o0 = opts;
+    opts = Object.assign({}, o0, { _bad: bad, next: err => { bad.add(x); const l = VT.list.filter(y => !bad.has(y)), y = bad.size <= 2 && l.length ? torBest(l, VT.g) : null;
+      if (!y) { const m = torErrTxt(err); if (S.current && S.current.pending) setStatus('err', 'Torrent : ' + esc(m)); toastLong('Torrent : ' + m); return; }
+      toast('Version indisponible chez l\'indexeur : essai d\'une autre'); torPlay(y, VT.g, b, Object.assign({}, o0, { _bad: bad, next: null, relink: 0 })); } }); }
   const src = x.magnetUrl || x.downloadUrl; if (!src || TOR.busyPlay) return;
   if (!opts.local && !vpnOk()) { toastLong(VPN_MSG); return; }   // film complet sur le PC : rien à télécharger, pas besoin du VPN
   TOR.busyPlay = true; IX.hold = Date.now() + 60e3;   // Prowlarr libre pendant la mise en route
@@ -3134,7 +3142,7 @@ async function torPlay(x, g, b, opts) {
       }
     }
     if (j.error && opts.next && /lien du torrent/.test(j.error)) { const nx = opts.next; setTimeout(() => nx(j.error), 0); return; }
-    if (j.error) { if (S.current === pend) setStatus('err', 'Torrent : ' + esc(j.error)); toastLong('Torrent : ' + j.error); return; }
+    if (j.error) { const m = torErrTxt(j.error); if (S.current === pend) setStatus('err', 'Torrent : ' + esc(m)); toastLong('Torrent : ' + m); return; }
     TOR.cur = j; TOR.ctx = ctx;
     const vids = j.files.filter(f => f.video);
     // film : le plus gros fichier vidéo ; série : le premier épisode
@@ -3470,7 +3478,7 @@ async function torPlayBest(it, b) {
   const bad = new Set(), go = x => torPlay(x, VT.g, b, { remember: it, pname: it.name, it, extra: () => ({ it, name: it.name, torAlts: movieAlts(it, x) }),
     // indexeur qui ne donne pas le .torrent : version suivante (2 essais de plus au plus)
     next: err => { bad.add(x); const l = VT.it === it ? VT.list.filter(y => !bad.has(y)) : [], y = bad.size <= 2 && l.length ? torBest(l, VT.g) : null;
-      if (!y) { if (S.current && S.current.pending) setStatus('err', 'Torrent : ' + esc(err)); toastLong('Torrent : ' + err); return; }
+      if (!y) { if (S.current && S.current.pending) setStatus('err', 'Torrent : ' + esc(torErrTxt(err))); toastLong('Torrent : ' + torErrTxt(err)); return; }
       toast('Indexeur indisponible pour cette version : essai d\'une autre'); go(y); } });
   return go(bx);
 }
