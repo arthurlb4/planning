@@ -482,6 +482,7 @@ async function bgResume() {
     if (!(e.bg || e.give) || e.qbt || (client && client.get(h))) continue;
     let buf = null; try { buf = cleanTorrent(fs.readFileSync(path.join(META, h + '.torrent'))); } catch (er) { continue; }
     if (await qbtHas(h).catch(() => null)) { o[h].qbt = 1; delete o[h].bg; delete o[h].give; idxWrite(o); continue; }   // déjà partagé
+    RG.log('reprise en arrière-plan : ' + (e.name || h) + ' (contrôle des fichiers déjà reçus)');
     try { const i = await addWt(buf, e.cat || '', e.dir || DIR), t = getClient().get(i.id); if (!t) continue;
       t._bg = true; t._watched = new Set((e.w || []).filter(k => t.files[k])); t.files.forEach(f => f.deselect()); bgSelect(t); RG.log('téléchargement repris en arrière-plan : ' + t.name); }
     catch (er) {}
@@ -584,8 +585,12 @@ module.exports = function handleTorrent(req, res, u) {
       // durées pour le chronométrage de la mise en route (page) : .torrent auprès de l'indexeur, puis torrent prêt
       const t0 = Date.now(); let t1 = 0;
       const hint = () => ({ kind: u.searchParams.get('cat') === 'series' ? 'series' : 'movie', tmdb: +u.searchParams.get('tmdb') || 0, title: u.searchParams.get('title') || '', orig: u.searchParams.get('orig') || '', year: +u.searchParams.get('year') || 0 });
-      known.then(k => k || fromBody(body)).then(src => { t1 = Date.now(); return add(src, u.searchParams.get('cat') || ''); })
-        .then(i => { if (u.searchParams.get('cat') && i && i.id) RG.hintSave(i.id, hint()); json(Object.assign({}, i, { ms: { torrent: t1 - t0, ready: Date.now() - t1 } })); }, e => json({ error: e.message || String(e) }, 504));
+      // journal : durée de chaque étape (diagnostic d'une mise en route bloquée)
+      const nm = u.searchParams.get('title') || h || '?', ot = client ? client.torrents.length : 0;
+      RG.log('ajout ' + nm + ' : demandé (' + ot + ' torrent(s) déjà ouverts' + (blocked ? ', VPN coupé' : '') + ')');
+      known.then(k => k || fromBody(body)).then(src => { t1 = Date.now(); RG.log('ajout ' + nm + ' : .torrent reçu en ' + ((t1 - t0) / 1000).toFixed(1) + ' s'); return add(src, u.searchParams.get('cat') || ''); })
+        .then(i => { RG.log('ajout ' + nm + ' : prêt en ' + ((Date.now() - t1) / 1000).toFixed(1) + ' s' + (i && i.qbt ? ' (qBittorrent)' : '')); if (u.searchParams.get('cat') && i && i.id) RG.hintSave(i.id, hint()); json(Object.assign({}, i, { ms: { torrent: t1 - t0, ready: Date.now() - t1 } })); },
+          e => { RG.log('ajout ' + nm + ' : échec après ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s : ' + (e.message || e)); json({ error: e.message || String(e) }, 504); });
     });
     return true;
   }
