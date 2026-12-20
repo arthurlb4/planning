@@ -3686,6 +3686,38 @@ async function ixRefresh() {
   await renderVod();
   $('#vod').scrollTop = top; document.querySelectorAll('#vod .vscroll').forEach((x, i) => { if (rows[i]) x.scrollLeft = rows[i]; });
 }
+/* Ma liste : le .torrent de la version que « Lire » choisira (même recherche, même choix que la fiche) est demandé d'avance à
+   l'indexeur et gardé sur le PC par le moteur (/torrent/meta) ; au lancement, plus d'attente de l'indexeur (≈ 6 s). Films
+   seulement, un à la fois, jamais pendant une lecture ou une recherche, arrêt aux mêmes signaux de Prowlarr que les
+   recherches de l'accueil ; 15 au plus par passage (90 s après l'ouverture, puis toutes les 6 h), chacun refait après 7 jours. */
+const ML_PRE = { run: false };
+async function mlPre() {
+  if (ML_PRE.run || !window.desktop || !window.desktop.remux || !ixOn() || !V.data) return;
+  ML_PRE.run = true; let n = 0;
+  try {
+    for (const it of myListItems(['m'])) {
+      if (n >= 15 || !ixOn()) break;
+      const id = 'm' + (it.tmdb || it.id), o = LS.get('dev.mlpre', {}) || {};
+      if (o[id] && Date.now() - o[id].at < 7 * 864e5) continue;
+      while (ixBusy() || document.body.classList.contains('playing')) await new Promise(r => setTimeout(r, 10e3));
+      n++;
+      const ti = await tmdbInfo(it).catch(() => null), d = (ti && ti.d) || {};
+      const name = d.title || it.name, orig = d.original_title || '', year = it.year || +String(d.release_date || '').slice(0, 4) || 0;
+      const rel = await torFindMovie([name, orig, it.name], year).catch(() => []);
+      const g = { kind: 'movie', title: name, year, rel, tm: { id: ti && ti.id, name, orig, year, lang: d.original_language || it.ol || '' } };
+      const bx = rel.length ? torBest(rel, g) : null, h = bx && String(bx.infoHash || '').toLowerCase(), url = bx && bx.downloadUrl;
+      let ok = 0;
+      // seulement un vrai .torrent dont l'empreinte est connue (un lien magnet n'a rien à demander d'avance)
+      if (h && /^[0-9a-f]{40}$/.test(h) && /^https?:\/\//i.test(url || '')) {
+        const j = await fetch(window.desktop.remux + '/torrent/meta?h=' + h, { method: 'POST', body: url }).then(r => r.json()).catch(() => null);
+        ok = j && j.ok ? 1 : 0;
+      }
+      const o2 = LS.get('dev.mlpre', {}) || {}; o2[id] = { at: Date.now(), ok, h: h || '' }; LS.set('dev.mlpre', o2);
+      await new Promise(r => setTimeout(r, 4000));   // indexeurs ménagés
+    }
+  } finally { ML_PRE.run = false; }
+}
+setTimeout(() => { mlPre().catch(() => {}); setInterval(() => mlPre().catch(() => {}), 6 * 3600e3); }, 90e3);
 function vodTorLoad(it) {
   VT.it = it; VT.g = null; VT.list = []; VT.state = '';
   VT.p = vodTorLoad0(it).catch(() => {}).finally(() => { if (VT.it === it && VT.state === 'loading') VT.state = 'done'; });
@@ -7305,6 +7337,7 @@ const inMyList = it => { const k = itemKey(it); let g = ''; try { g = gKey(it); 
 function toggleMyList(it) {
   const k = itemKey(it), g = gKey(it), l = myListRaw(), on = l.some(x => x.k === k || x.g === g);
   LS.set('vod.mylist2', on ? l.filter(x => x.k !== k && x.g !== g) : [{ k, g, n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0, p: it.cover || '', at: Date.now() }].concat(l));
+  if (!on && it.kind === 'movie' && typeof mlPre === 'function') setTimeout(() => mlPre().catch(() => {}), 10e3);   // .torrent demandé d'avance
   return !on;
 }
 function myListItems(kinds) {
