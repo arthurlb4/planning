@@ -250,8 +250,9 @@ async function add(body, h, cat, hint) {
   }
   if (!isDone(t)) {
     // dans l'ordre, début et fin d'abord (torrent déjà dans qBittorrent sans ces réglages)
-    if (!t.seq_dl) await post('/api/v2/torrents/toggleSequentialDownload', { hashes: h }).catch(() => {});
-    if (!t.f_l_piece_prio) await post('/api/v2/torrents/toggleFirstLastPiecePrio', { hashes: h }).catch(() => {});
+    // bascule (l'API n'a que ça) : seulement si qBittorrent dit clairement « non », sinon on risquait de l'éteindre
+    if (t.seq_dl === false) await post('/api/v2/torrents/toggleSequentialDownload', { hashes: h }).catch(() => {});
+    if (t.f_l_piece_prio === false) await post('/api/v2/torrents/toggleFirstLastPiecePrio', { hashes: h }).catch(() => {});
     await pauseOthers(h);
   }
   if (STOPPED.test(t.state || '') || fresh) await qStart(h).catch(() => {});
@@ -259,6 +260,7 @@ async function add(body, h, cat, hint) {
   if (hint && cat) RG.hintSave(h, hint);
   idxSet(h, { name: t.name, size: t.size || 0, at: Date.now(), cat: cat || t.category || '' });
   PLAY.add(h); QS.delete(h);
+  RG.log('lecture ' + t.name + ' : ' + (fresh ? 'ajouté' : 'déjà dans qBittorrent') + ', état ' + t.state + ', ' + Math.round((t.progress || 0) * 100) + ' %, ordre ' + t.seq_dl + ', début/fin ' + t.f_l_piece_prio);
   files = (await qFiles(h).catch(() => null)) || files;
   return { id: h, name: t.name, files: infoFiles(files), qbt: isDone(t), ms: { torrent: t1 - t0, ready: Date.now() - t1 } };
 }
