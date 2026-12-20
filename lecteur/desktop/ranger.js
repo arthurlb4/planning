@@ -111,8 +111,13 @@ async function sonarrSeries(c, hint, name) {
   return arr(c, '/series', { method: 'POST', body: Object.assign({}, cand, d, { monitored: false, seasonFolder: true, addOptions: { monitor: 'none', searchForMissingEpisodes: false, searchForCutoffUnmetEpisodes: false } }) });
 }
 // import par Radarr / Sonarr (mode copie : un lien quand c'est le même disque) des fichiers vidéo finis seulement
-async function manualImport(c, folder, idField, id, doneFiles, hash) {
-  const items = await arr(c, '/manualimport?folder=' + encodeURIComponent(folder) + '&' + idField + '=' + id + '&filterExistingFiles=true');
+/* Film ou série tout juste ajouté à Radarr / Sonarr : son dossier dans la médiathèque (C:\Mediatheque\Films\Titre (année))
+   n'existe pas encore, et avec « filterExistingFiles » ils le lisent pour écarter les fichiers déjà présents → erreur 500
+   « Could not find a part of the path ». Dossier créé d'abord ; sinon nouvel essai sans ce filtre. */
+async function manualImport(c, folder, idField, id, doneFiles, hash, dest) {
+  if (dest) try { fs.mkdirSync(dest, { recursive: true }); } catch (e) {}
+  const q = f => arr(c, '/manualimport?folder=' + encodeURIComponent(folder) + '&' + idField + '=' + id + '&filterExistingFiles=' + f);
+  const items = await q(true).catch(e => { if (/could not find a part of the path|directorynotfound/i.test(e.message)) return q(false); throw e; });
   const want = new Set(doneFiles.map(f => path.resolve(f).toLowerCase()));
   const files = (items || []).filter(i => want.has(path.resolve(i.path).toLowerCase()) && (idField !== 'seriesId' || (i.episodes || []).length))
     .map(i => Object.assign({ path: i.path, quality: i.quality, languages: i.languages, releaseGroup: i.releaseGroup, downloadId: hash.toUpperCase() },
@@ -136,11 +141,11 @@ async function rangeOne(t) {
   if (cat === 'films') {
     const c = arrConf('Radarr', 7878); if (!c) return 'Radarr introuvable';
     const m = await radarrMovie(c, hint, t.name); if (!m) return 'film non reconnu';
-    n = await manualImport(c, folder, 'movieId', m.id, todo, t.hash);
+    n = await manualImport(c, folder, 'movieId', m.id, todo, t.hash, m.path);
   } else {
     const c = arrConf('Sonarr', 8989); if (!c) return 'Sonarr introuvable';
     const s = await sonarrSeries(c, hint, t.name); if (!s) return 'série non reconnue';
-    n = await manualImport(c, folder, 'seriesId', s.id, todo, t.hash);
+    n = await manualImport(c, folder, 'seriesId', s.id, todo, t.hash, s.path);
   }
   if (n) { DONEJ[t.hash] = { at: Date.now(), f: [...prev, ...todo] }; writeJ(DONE, DONEJ); }
   return n ? n + ' fichier(s) envoyé(s) au rangement' : 'rien d\'importable';
