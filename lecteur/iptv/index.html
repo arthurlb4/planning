@@ -3107,6 +3107,8 @@ async function torPlay(x, g, b, opts) {
     const j = !r ? { error: 'module de l\'appli injoignable' } : r.status === 404 ? { error: 'mettez à jour l\'appli Windows (1.20 et plus)' } : await r.json().catch(() => ({ error: 'réponse illisible' }));
     if (j.ms && CH.cur && !CH.cur.done) { chMark('torrent', t2 - j.ms.ready); chMark('ready', t2); }
     if (j.qbt && CH.cur) { CH.cur.m.peers = CH.cur.m.peers || t2; }   // déjà sur le disque : pas de sources à joindre
+    // .torrent refusé par l'indexeur (panne, 500…) : version suivante essayée d'elle-même
+    if (j.error && opts.next && /lien du torrent/.test(j.error)) { const nx = opts.next; setTimeout(() => nx(j.error), 0); return; }
     if (j.error) { if (S.current === pend) setStatus('err', 'Torrent : ' + esc(j.error)); toastLong('Torrent : ' + j.error); return; }
     TOR.cur = j; TOR.ctx = ctx;
     const vids = j.files.filter(f => f.video);
@@ -3433,7 +3435,12 @@ async function torPlayBest(it, b) {
   if (VT.it !== it) return;
   const bx = VT.list.length ? torBest(VT.list, VT.g) : null;
   if (!bx) { toastLong('Aucune version de « ' + it.name + ' » dans vos indexeurs'); if (it.tor) ixNone(it); return; }
-  return torPlay(bx, VT.g, b, { remember: it, pname: it.name, it, extra: () => ({ it, name: it.name, torAlts: movieAlts(it, bx) }) });
+  const bad = new Set(), go = x => torPlay(x, VT.g, b, { remember: it, pname: it.name, it, extra: () => ({ it, name: it.name, torAlts: movieAlts(it, x) }),
+    // indexeur qui ne donne pas le .torrent : version suivante (2 essais de plus au plus)
+    next: err => { bad.add(x); const l = VT.it === it ? VT.list.filter(y => !bad.has(y)) : [], y = bad.size <= 2 && l.length ? torBest(l, VT.g) : null;
+      if (!y) { if (S.current && S.current.pending) setStatus('err', 'Torrent : ' + esc(err)); toastLong('Torrent : ' + err); return; }
+      toast('Indexeur indisponible pour cette version : essai d\'une autre'); go(y); } });
+  return go(bx);
 }
 function torStop() {
   clearInterval(TOR.t);

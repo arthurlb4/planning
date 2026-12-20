@@ -203,7 +203,7 @@ async function fromBody(body) {
       // erreur réseau : la cause précise (connexion refusée, délai, nom inconnu…) dans le message
       const get = u => fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(30000) });
       let r;
-      try { r = await get(url); }
+      try { r = await get(url); if (r.status >= 500) { await pause(1500); r = await get(url); } }   // indexeur en panne passagère : un nouvel essai
       catch (e) {
         const lh = /^(https?:\/\/)(localhost)([:/])/i.exec(url);
         if (lh) { try { r = await get(url.replace(/^(https?:\/\/)localhost/i, '$1127.0.0.1')); } catch (e2) { e = e2; } }
