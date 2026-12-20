@@ -180,7 +180,7 @@ function addWt(src, cat, dir) {
         if (f && f._startPiece != null && t.pieceLength) try {
           const nh = Math.max(2, Math.ceil(24e6 / t.pieceLength)), ne = Math.max(1, Math.ceil(16e6 / t.pieceLength)), e0 = Math.max(f._startPiece, f._endPiece - ne + 1);
           t.select(f._startPiece, Math.min(f._endPiece, f._startPiece + nh), 3); t.select(e0, f._endPiece, 3);
-          t.critical(f._startPiece, Math.min(f._endPiece, f._startPiece + 1)); t.critical(e0, f._endPiece);
+          t.critical(f._startPiece, Math.min(f._endPiece, f._startPiece + Math.max(1, Math.ceil(16e6 / t.pieceLength)))); t.critical(e0, f._endPiece);
         } catch (e) {}
         idxTouch(t); metaSave(t);
         resolve(info(t));
@@ -264,7 +264,10 @@ function sendFile(t, f, req, res) {
       if (t.destroyed) return; const p0 = pc(pos), p1 = Math.min(pEnd, p0 + Math.max(2, Math.ceil(64e6 / t.pieceLength)));
       if (cur && cur[0] === p0) return;
       const prio = t._prioN = (t._prioN || 1) + 1;
-      try { if (cur) t.deselect(cur[0], cur[1], cur[2]); t.select(p0, p1, prio); t.critical(p0, Math.min(p1, p0 + 1)); } catch (e) {}
+      /* « urgents » : les ≈ 16 Mo à l'endroit lu (avant : 1 ou 2 morceaux). Un morceau urgent peut être redemandé à une source
+         plus rapide quand celle qui l'a pris traîne ; sans ça, la lecture restait bloquée sur un morceau confié à une source
+         lente pendant que les autres téléchargeaient loin devant (film déjà à 30 % au démarrage) */
+      try { if (cur) t.deselect(cur[0], cur[1], cur[2]); t.select(p0, p1, prio); t.critical(p0, Math.min(p1, p0 + Math.max(1, Math.ceil(16e6 / t.pieceLength)))); } catch (e) {}
       cur = [p0, p1, prio]; at = pos;
     };
     win(start);

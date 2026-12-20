@@ -573,7 +573,10 @@ body.hasmatch #nowScore{display:inline}
 /* Fiche : bande-annonce bord à bord en haut de la fenêtre, le bouton fermer posé dessus */
 #vodModal .sheet{position:relative;scrollbar-width:none}
 /* fiche plus haute que la fenêtre : bas fondu (plus de bout de titre coupé net, « Titres similaires »…) tant qu'il reste à faire défiler */
-#vodModal .sheet.fadeb{-webkit-mask-image:linear-gradient(#000 calc(100% - 90px),transparent calc(100% - 6px));mask-image:linear-gradient(#000 calc(100% - 90px),transparent calc(100% - 6px))}
+/* fondu du bas : le contenu seul (pas le fond de la fiche) — masque sur #vodDetail, étendu jusqu'aux bords de la fiche
+   (marges négatives = padding) pour ne pas rogner la bande-annonce ; --fy = bas visible de la fiche, mis à jour au défilement */
+#vodModal .sheet.fadeb #vodDetail{margin:0 calc(-1 * var(--sp,20px)) calc(-1 * var(--sp,20px));padding:0 var(--sp,20px) var(--sp,20px);-webkit-mask-image:linear-gradient(#000 calc(var(--fy,100%) - 90px),transparent calc(var(--fy,100%) - 6px));mask-image:linear-gradient(#000 calc(var(--fy,100%) - 90px),transparent calc(var(--fy,100%) - 6px))}
+#vodModal .sheet.fadeb.hastr #vodDetail{margin-top:calc(-1 * var(--sp,20px));padding-top:var(--sp,20px)}
 #vodModal .sheet::-webkit-scrollbar{display:none}   /* fiche : défilement sans barre (elle dépassait des coins arrondis et décalait la bande-annonce) */
 #vodModal .sheet.hastr>h2{position:absolute;top:12px;right:12px;z-index:5;margin:0}
 #vodModal .sheet.hastr>h2 span{display:none}
@@ -7759,7 +7762,10 @@ $('#vodDetail').addEventListener('click', e => {
   const eb = e.target.closest('#vodTorS [data-tse]'); if (eb) { e.stopPropagation(); if (!eb.disabled && !eb.classList.contains('busy')) vodTorEp(+eb.dataset.tse, eb); return; }
 
 }, true);
-{ const sh = $('#vodModal .sheet'), f = () => sh.classList.toggle('fadeb', sh.scrollHeight - sh.scrollTop - sh.clientHeight > 8);
+{ const sh = $('#vodModal .sheet'), vd = $('#vodDetail'), f = () => {
+    const on = sh.scrollHeight - sh.scrollTop - sh.clientHeight > 8; sh.classList.toggle('fadeb', on); if (!on) return;
+    sh.style.setProperty('--sp', getComputedStyle(sh).paddingLeft);
+    vd.style.setProperty('--fy', (sh.scrollTop + sh.clientHeight - vd.offsetTop) + 'px'); };
   sh.addEventListener('scroll', f, { passive: true }); addEventListener('resize', f); if (window.ResizeObserver) new ResizeObserver(f).observe($('#vodDetail')); }
 $('#vodDetail').addEventListener('change', e => { if (e.target.id === 'seasonSel') { LS.set('season.' + V.open.it.id, e.target.value); openVod(V.open.it); } });
 $('#vodDetail').addEventListener('click', e => {
@@ -9214,13 +9220,12 @@ window.addEventListener('message', e => {
 const YT_PLAY = new Map();
 // rappel tout de suite (tant pis pour le bouton pause de YouTube, visible un instant)
 // strict : rien montré tant que la vidéo ne joue pas vraiment (aperçus au survol : sinon YouTube montrait son image avec le titre)
-/* Bandes-annonces en 1080p (ou le maximum) : YouTube choisit la qualité d'après la taille du lecteur ; l'iframe est donc
-   dessinée en 1920 px de large, réduite à la taille voulue (même cadrage), et suivie quand l'aperçu s'agrandit */
+/* Bandes-annonces en 1080p (ou le maximum) : demandé à YouTube (vq=hd1080 dans l'adresse, puis à l'ouverture et au
+   démarrage). Le lecteur garde sa taille et son cadrage : pas de lecteur agrandi puis réduit (image mal calée) */
 function ytBig(f) {
-  const p = f && f.parentNode; if (!p) return;
-  const fit = () => { f.style.width = f.style.height = f.style.transform = ''; const w = f.offsetWidth, h = f.offsetHeight; if (!w || !h) return;
-    const k = w / 1920; if (k >= 1) return; f.style.width = '1920px'; f.style.height = (h / k) + 'px'; f.style.transformOrigin = '0 0'; f.style.transform = 'scale(' + k + ')'; };
-  fit(); if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(fit)).observe(p);
+  if (!f) return;
+  const q = () => { try { ['setPlaybackQualityRange', 'setPlaybackQuality'].forEach(func => f.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: ['hd1080', 'highres'] }), '*')); } catch (e) {} };
+  f.addEventListener('load', () => { q(); setTimeout(q, 1500); setTimeout(q, 4000); });
 }
 function ytOnPlay(f, cb, max, strict) { let done = false; const go = () => { if (done) return; done = true; YT_PLAY.delete(f); cb(); }; YT_PLAY.set(f, go); setTimeout(strict ? () => YT_PLAY.delete(f) : go, max || 4000); }
 // demande à YouTube de nous envoyer l'état de lecture (fin de la vidéo)
