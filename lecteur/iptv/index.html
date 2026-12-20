@@ -8366,8 +8366,13 @@ if (window.desktop && window.desktop.mpv) {
         const reached = c.rpSeg + S.mpvSt.pos * 1000, goal = c.rpLive ? Date.now() - 90e3 : c.rp.end - 60e3;
         if (reached < goal) {
           const short = S.mpvSt.pos - (c.rpLo || 0) < 60, k = short ? (S.rpCut && S.rpCut.p === c.rp && Date.now() - S.rpCut.at < 120e3 ? S.rpCut.n + 1 : 1) : 0;
-          S.rpCut = { p: c.rp, n: k, at: Date.now() };
-          if (k <= 3) { if (st.exit || !c.rpLive) incident(c, 'replay coupé à ' + fmtDur((reached - c.rp.start) / 1000) + ' → relancé au même endroit', 'mpv'); playReplay(c.replayOf, c.rp, (reached - c.rp.start) / 1000); return; }
+          /* coupé de nouveau au même endroit (passage abîmé sur le serveur) : relancé un peu plus loin à chaque fois (15, 30,
+             60 s) au lieu de boucler sur le même point de coupe — c'était à faire à la main avec +10 */
+          const same = S.rpCut && S.rpCut.p === c.rp && Date.now() - S.rpCut.at < 180e3 && Math.abs(reached - S.rpCut.r) < 30e3, sk = same ? Math.min(3, (S.rpCut.s || 0) + 1) : 0, jump = [0, 15, 30, 60][sk];
+          const to = Math.max(reached, same ? S.rpCut.r : 0) + jump * 1000;
+          S.rpCut = { p: c.rp, n: k, at: Date.now(), r: reached, s: sk };
+          if (k <= 5 && to < goal) { if (st.exit || !c.rpLive || jump) incident(c, 'replay coupé à ' + fmtDur((reached - c.rp.start) / 1000) + (jump ? ' (même endroit) → relancé ' + jump + ' s plus loin' : ' → relancé au même endroit'), 'mpv');
+            if (jump) toast('Passage illisible sur le serveur : ' + jump + ' s sautées'); playReplay(c.replayOf, c.rp, (to - c.rp.start) / 1000); return; }
         }
       }
       if (st.eof && c.next && c.it) { nextEpGo(); return; }                        // épisode suivant
