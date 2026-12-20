@@ -245,7 +245,7 @@ async function add(body, h, cat, hint) {
     const main = cat === 'series' ? null : vids.sort((a, b) => b[1].size - a[1].size)[0];
     const off = files.map((f, k) => fIdx(f, k)).filter(i => !main || i !== main[0]);
     await qPrio(h, off, 0).catch(() => {});
-    if (main) await qPrio(h, [main[0]], 7).catch(() => {});
+    if (main) await qPrio(h, [main[0]], 1).catch(() => {});
     idxSet(h, { mine: 1 });
   }
   if (!isDone(t)) {
@@ -268,8 +268,11 @@ const BUMP = new Set();
 async function serve(h, i, req, res) {
   let s = await qs(h, true);
   const f = fileOf(s, i); if (!s.t || !f) { res.statusCode = 404; return res.end(); }
-  // vidéo demandée : priorité maximale (épisode d'une saison, torrent déjà dans qBittorrent)
-  if (f.progress < 1 && f.priority < 7 && !BUMP.has(h + ':' + i)) { BUMP.add(h + ':' + i); await qPrio(h, [i], 7).catch(() => {}); if (STOPPED.test(s.t.state || '')) await qStart(h).catch(() => {}); s.at = 0; }
+  /* vidéo demandée : priorité NORMALE (1), surtout pas « maximale ». Dans le moteur de qBittorrent (libtorrent), les morceaux
+     de priorité haute passent avant l'ordre séquentiel et sont pris au hasard (les plus rares d'abord) : en 1.64.0, tout le
+     film était en priorité maximale et se téléchargeait en désordre. Seuls le premier et le dernier morceau (réglage « premiers
+     et derniers morceaux en premier ») sont en priorité haute : ils arrivent d'abord, puis le reste dans l'ordre */
+  if (f.progress < 1 && f.priority !== 1 && !BUMP.has(h + ':' + i)) { BUMP.add(h + ':' + i); await qPrio(h, [i], 1).catch(() => {}); if (STOPPED.test(s.t.state || '')) await qStart(h).catch(() => {}); s.at = 0; }
   idxSet(h, { at: Date.now() }); PLAY.add(h);
   const size = f.size, m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
   let start = 0, end = size - 1;
@@ -459,7 +462,7 @@ module.exports = function handleTorrent(req, res, u) {
   if (P === '/torrent/prefetch') return run(async () => {
     const h = H('id'), fi = +u.searchParams.get('f'); if (!h) return json({ ok: false });
     const s = await qs(h), f = fileOf(s, fi); if (!f) return json({ ok: false });
-    if (f.progress < 1 && f.priority < 6) await qPrio(h, [fi], 6);   // juste après l'épisode en cours (priorité 7)
+    if (f.progress < 1 && f.priority === 0) await qPrio(h, [fi], 1);   // téléchargé à la suite (même priorité normale, dans l'ordre)
     json({ ok: true, disk: f.progress >= 1 });
   });
 
