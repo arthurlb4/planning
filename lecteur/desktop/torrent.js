@@ -156,7 +156,11 @@ async function qs(h, pieces) {
       const [t, files] = await Promise.all([qInfo(h), qFiles(h)]);
       s.t = t; if (files) s.files = files;
       if (t && !s.psz) { const p = await qbt('/api/v2/torrents/properties?hash=' + h).catch(() => null); if (p && p.piece_size > 0) s.psz = p.piece_size; }
-      if (s.files) { let o = 0; s.off = []; s.files.forEach((f, k) => { s.off[fIdx(f, k)] = o; o += f.size; }); }
+      /* début de chaque fichier dans le torrent : somme des tailles des fichiers d'avant ; mais les torrents récents (v2,
+         hybrides) glissent des fichiers de remplissage invisibles (pas listés par qBittorrent) et chaque fichier commence
+         alors sur un nouveau morceau : son premier morceau (piece_range) fait foi */
+      if (s.files) { let o = 0; s.off = []; s.files.forEach((f, k) => { const pr = f.piece_range;
+        s.off[fIdx(f, k)] = s.psz && Array.isArray(pr) && Math.floor(o / s.psz) !== pr[0] ? pr[0] * s.psz : o; o += f.size; }); }
       s.at = Date.now();
     })().finally(() => { s.busy = null; });
     await s.busy;
@@ -264,7 +268,7 @@ async function add(body, h, cat, hint) {
   files = (await qFiles(h).catch(() => null)) || files;
   return { id: h, name: t.name, files: infoFiles(files), qbt: isDone(t), ms: { torrent: t1 - t0, ready: Date.now() - t1 } };
 }
-const BUMP = new Set();
+const BUMP = new Set(), WAIT = new Map();
 async function serve(h, i, req, res) {
   let s = await qs(h, true);
   const f = fileOf(s, i); if (!s.t || !f) { res.statusCode = 404; return res.end(); }
@@ -288,7 +292,7 @@ async function serve(h, i, req, res) {
   const CH = 2 << 20;
   let pos = start, w0 = 0, wLog = -1;
   // attente de plus de 8 s au même endroit : notée dans le journal (diagnostic : quel octet, quel morceau, fichier trouvé ou non)
-  const waitLog = why => { if (!w0) w0 = Date.now(); if (Date.now() - w0 > 8000 && wLog !== pos) { wLog = pos; const [p0] = s.psz ? pieceSpan(s, i, pos, pos) : [-1];
+  const waitLog = why => { if (!w0) w0 = Date.now(); WAIT.set(h, { pos, size, why, at: w0 }); if (Date.now() - w0 > 8000 && wLog !== pos) { wLog = pos; const [p0] = s.psz ? pieceSpan(s, i, pos, pos) : [-1];
     RG.log('attente ' + (s.t && s.t.name) + ' : octet ' + pos + ' / ' + size + ' (' + (100 * pos / size).toFixed(1) + ' %), morceau ' + p0 + ' état ' + (s.ps ? s.ps[p0] : '?') + ', ' + why + ', qBittorrent ' + (s.t && s.t.state) + ' ' + Math.round(((s.t && s.t.progress) || 0) * 1000) / 10 + ' %'); } };
   RG.log('demande ' + (s.t && s.t.name) + ' : octets ' + start + '-' + end + ' / ' + size);
   while (pos <= end && !closed) {
@@ -297,7 +301,7 @@ async function serve(h, i, req, res) {
     if (!s.t) break;                                         // retiré de qBittorrent
     if (!ready(s, i, pos, pos + len - 1)) { waitLog('morceau pas arrivé'); await pause(300); continue; }
     const p = filePath(s, i); if (!p) { waitLog('fichier introuvable sur le disque (' + [s.t.download_path, s.t.save_path].filter(Boolean).join(' | ') + ' + ' + f.name + ')'); s.at = 0; await pause(500); continue; }
-    w0 = 0;
+    w0 = 0; WAIT.delete(h);
     let n = 0; const buf = Buffer.allocUnsafe(len);
     try { const fd = await fs.promises.open(p, 'r'); try { n = (await fd.read(buf, 0, len, pos)).bytesRead; } finally { await fd.close(); } }
     catch (e) { s.at = 0; await pause(500); continue; }
@@ -440,7 +444,7 @@ module.exports = function handleTorrent(req, res, u) {
   }, 504);
 
   const m = /^\/torrent\/file\/([0-9a-f]{40})\/(\d+)\//i.exec(P);
-  if (m) { serve(m[1].toLowerCase(), +m[2], req, res).catch(() => { if (!res.headersSent) { res.statusCode = 404; res.end(); } else res.destroy(); }); return true; }
+  if (m) { serve(m[1].toLowerCase(), +m[2], req, res).catch(() => { if (!res.headersSent) { res.statusCode = 404; res.end(); } else res.destroy(); }).finally(() => WAIT.delete(m[1].toLowerCase())); return true; }
 
   if (P === '/torrent/info') return run(async () => {
     const h = H('id'); if (!h) return json({ error: 'id' }, 400);
@@ -450,6 +454,8 @@ module.exports = function handleTorrent(req, res, u) {
       known: Math.max(0, t.num_complete || 0) + Math.max(0, t.num_incomplete || 0), down: t.dlspeed || 0, up: t.upspeed || 0, warn: '', err: '' };
     if (f) {
       o.fprog = f.progress; o.fsize = f.size; o.map = pieceMap(s, +fi); o.qbt = f.progress >= 1;
+      // lecture qui attend un passage pas encore arrivé : où (part du fichier) et depuis combien de temps
+      const w = WAIT.get(h); if (w && Date.now() - w.at < 600e3) o.wait = { p: w.pos / Math.max(1, w.size), why: w.why, s: Math.round((Date.now() - w.at) / 1000) };
       const at = Math.max(0, Math.min(1, +u.searchParams.get('at') || 0)); o.ahead = ahead(s, +fi, Math.floor(at * Math.max(0, f.size - 1)));
     }
     // aucune source : message du tracker (refus, torrent inconnu…)
