@@ -6850,7 +6850,7 @@ async function renderVod() {
   // derrière, elle ne remplace l'affichage que si elle a changé
   const ck = !V.q && !V.cat && ['home', 'movie', 'series'].includes(V.tab) ? V.tab : null, bg = V.bgFor === V.tab; V.bgFor = null;
   if (V.tab !== tab0) return;   // onglet changé pendant le calcul : un autre calcul est en cours
-  if (ck) { const c = VQ[ck]; VQ[ck] = { h, shown: V.shown.slice(), pl: S.pl }; if (bg && c && c.h === h) { V.shown = c.shown; return; } }
+  if (ck) { const c = VQ[ck]; VQ[ck] = { h, shown: V.shown.slice(), pl: S.pl, fh: c && c.h === h ? c.fh : '' }; if (bg && c && c.h === h) { V.shown = c.shown; return; } }
   if (bg && V.tab !== ck) return;
   const st = $('#vod').scrollTop;
   box.innerHTML = h;
@@ -6874,8 +6874,11 @@ function vodPost(box) {
   /* affiches : les 14 premières de chaque rangée chargées sans attendre le défilement (les autres en arrivant près de l'écran) */
   setTimeout(() => { try { (box || document).querySelectorAll('#vod .vrow').forEach(r => [...r.querySelectorAll('.poster img[loading="lazy"]')].slice(0, 14).forEach(i => { i.loading = 'eager'; })); } catch (e) {} }, 800);
   vodDedupe(box);
-  if (!V.q && !V.cat && !['jf', 'hist'].includes(V.tab)) vodSeenFilter(box);   // pas sur Ma médiathèque ni l'Historique
-  vodCineFilter(box);
+  const tab = V.tab, f1 = !V.q && !V.cat && !['jf', 'hist'].includes(V.tab) ? vodSeenFilter(box) : null;   // pas sur Ma médiathèque ni l'Historique
+  // page filtrée gardée pour l'affichage immédiat suivant (vodQuick) : elle arrive déjà filtrée
+  Promise.all([f1, vodCineFilter(box)]).then(() => { const c = VQ[tab]; if (c && V.tab === tab && !V.q && !V.cat && box.isConnected && box.id === 'vodInner') { const k = box.cloneNode(true);   // sans les marques d'animation ni d'observation (reposées à l'affichage)
+      k.querySelectorAll('[data-rv],[data-nq],.rv0,.rv1').forEach(e => { e.removeAttribute('data-rv'); e.removeAttribute('data-nq'); e.classList.remove('rv0', 'rv1'); });
+      c.fh = k.innerHTML; } }).catch(() => {});
   ixScan(); setTimeout(() => jfTmFill().catch(() => {}), 300);
   scIndFill();
 }
@@ -6885,7 +6888,7 @@ function vodQuick(arrive) {
   if (V.q) { const c = VQ.search; if (!c || c.q !== V.q || c.pl !== S.pl) return false;   // retour sur une recherche : résultats retrouvés
     const box = $('#vodInner'); V.shown = c.shown.slice(); box.innerHTML = c.h; vodPost(box); requestAnimationFrame(() => { $('#vod').scrollTop = c.top; }); return true; }
   const c = VQ[V.tab]; if (!c || c.pl !== S.pl || V.q || V.cat) return false;
-  const box = $('#vodInner'); V.shown = c.shown.slice(); box.innerHTML = c.h;
+  const box = $('#vodInner'); V.shown = c.shown.slice(); box.innerHTML = c.fh || c.h;
   V.lastTab = V.tab; vodPost(box);
   V.bgFor = V.tab; setTimeout(renderVod, 400);
   return true;
