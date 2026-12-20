@@ -7786,6 +7786,9 @@ async function openVod(it) {
     LCHK.busy = true; langProbe(it).then(() => { const l = $('#vodLangs'); if (l && V.open && V.open.it === it) l.textContent = langLine(it) || (langState(it) === 'fr' ? '' : 'Langues : non lues'); LCHK.dirty = true; }).finally(() => { LCHK.busy = false; });
   }
 }
+/* émissions de télévision (talk-shows, téléréalité, journaux : genres TMDB Talk, Reality, News) : écartées de la recherche ;
+   un acteur invité sur un plateau n'y fait plus apparaître l'émission */
+const tvShowG = new Set([10763, 10764, 10767]), notShow = x => !(x && (x.media_type === 'tv' || x.first_air_date != null) && (x.genre_ids || []).some(g => tvShowG.has(g)));
 // Recherche enrichie (clé TMDB) : films d'un acteur ou d'un réalisateur, titres connus sous un autre nom, genres
 async function vodSearchMore(q0, already) {
   const box = $('#vodTm'); if (!box || !LS.get('pref.tmdb', '') || norm(q0).trim().length < 3) return;
@@ -7803,18 +7806,18 @@ async function vodSearchMore(q0, already) {
     const cc = await tmdb('/person/' + PS.id + '/combined_credits').catch(() => null);
     if (cc && V.q === q0) {
       const pop = (a, b) => (b.popularity || 0) - (a.popularity || 0);
-      const dir = (cc.crew || []).filter(c => c.job === 'Director' || c.job === 'Creator').sort(pop), act = (cc.cast || []).filter(c => (c.episode_count || 2) > 1 || c.media_type === 'movie').sort(pop);
+      const dir = (cc.crew || []).filter(c => (c.job === 'Director' || c.job === 'Creator') && notShow(c)).sort(pop), act = (cc.cast || []).filter(c => ((c.episode_count || 2) > 1 || c.media_type === 'movie') && notShow(c)).sort(pop);
       if (dir.length) row('Réalisés par ' + PS.name, popList(dir.map(x => put(x)), P, meta, ['m', 's']));
       if (act.length) row('Avec ' + PS.name, popList(act.map(x => put(x)), P, meta, ['m', 's']));
     }
   }
-  const titles = (r.results || []).filter(x => x.media_type === 'movie' || x.media_type === 'tv').map(x => put(x));
+  const titles = (r.results || []).filter(x => (x.media_type === 'movie' || x.media_type === 'tv') && notShow(x)).map(x => put(x));
   row('Titres correspondants', popList(titles, P, meta, ['m', 's']));
   const person = PS ? null : (r.results || []).find(x => x.media_type === 'person');
   if (person) {
     const cc = await tmdb('/person/' + person.id + '/combined_credits').catch(() => null);
     if (cc && V.q === q0) {
-      const all = (cc.cast || []).concat((cc.crew || []).filter(c => c.job === 'Director')).sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+      const all = (cc.cast || []).concat((cc.crew || []).filter(c => c.job === 'Director')).filter(notShow).sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
       row((person.known_for_department === 'Directing' ? 'Réalisés par ' : 'Avec ') + person.name, popList(all.map(x => put(x)), P, meta, ['m', 's']));
     }
   }
