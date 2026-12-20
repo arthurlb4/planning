@@ -387,7 +387,8 @@ app.on('before-quit', () => mpvStop());
 app.userAgentFallback = app.userAgentFallback.replace(/\s(Electron|lecteur-iptv|Lecteur IPTV)\/[\w.-]+/gi, '');
 // Identité Windows de l'appli : épinglage à la barre des tâches et regroupement des fenêtres
 app.setAppUserModelId('com.franceinfoplanning.iptv');
-// Mise à jour automatique : nouvelle version cherchée sur GitHub au lancement puis toutes les 6 h, téléchargée en arrière-plan,
+// Mise à jour automatique : nouvelle version cherchée sur GitHub au lancement, toutes les 15 min et au retour sur la fenêtre
+// (au plus une fois par 5 min), téléchargée en arrière-plan,
 // installée à la fermeture de l'appli (ou tout de suite si on accepte de redémarrer)
 // L'état est montré dans le menu ☰ de la page (version, recherche, téléchargement en %, erreur) avec un bouton « Vérifier ».
 let updState = { state: 'idle' };
@@ -407,10 +408,14 @@ function setupUpdates(win) {
   // latest.yml absent quelques secondes pendant la mise en ligne d'une nouvelle version : nouvel essai 2 min plus tard
   autoUpdater.on('error', e => { const msg = String(e && e.message || e).split('\n')[0].slice(0, 200);
     if (/latest\.yml|404/i.test(msg)) { send({ state: 'checking' }); setTimeout(check, 120e3); return; } send({ state: 'error', msg }); });
-  const check = () => autoUpdater.checkForUpdates().catch(() => {});   // erreurs traitées par l'évènement « error »
+  let lastCheck = 0;
+  const check = () => { lastCheck = Date.now(); autoUpdater.checkForUpdates().catch(() => {}); };   // erreurs traitées par l'évènement « error »
+  // recherche d'elle-même, sauf pendant un téléchargement ou une version déjà prête (le bandeau la propose)
+  const auto = () => { if (updState.state !== 'downloading' && updState.state !== 'ready' && Date.now() - lastCheck > 5 * 60e3) check(); };
   ipcMain.on('upd-check', () => { if (updState.state === 'ready') { process.env.LECTEUR_MAJ = '1'; autoUpdater.quitAndInstall(true, true); } else if (updState.state !== 'downloading') check(); });
   setTimeout(check, 5000);
-  setInterval(check, 6 * 3600e3);
+  setInterval(auto, 15 * 60e3);
+  win.on('focus', auto);
 }
 ipcMain.on('upd-state', e => { e.returnValue = updState; });
 // Boutons de fenêtre de la page (fenêtre sans barre de Windows)
