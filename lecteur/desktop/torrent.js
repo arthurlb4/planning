@@ -287,7 +287,11 @@ function sendFile(t, f, req, res) {
   const st = f.createReadStream({ start, end }), mySel = t && t._lastSel; if (t) t._lastSel = null;
   // sélection de CE flux retirée à sa fermeture (voir _selFix dans addWt)
   if (mySel) res.on('close', () => { try { if (t.destroyed) return; const i = t._selections.indexOf(mySel); if (i >= 0) { t._selections.splice(i, 1); t._updateSelections(); } } catch (e) {} });
-  if (t) { const r = { t, f, pos: start, st, at: Date.now() }; RD.add(r); st.on('data', b => { r.pos += b.length; r.at = Date.now(); }); res.on('close', () => { RD.delete(r); }); throttleTick(); }
+  if (t) { const r = { t, f, pos: start, st, at: Date.now(), t0: Date.now(), n: 0 }; RD.add(r); throttleTick();
+    /* journal (ranger.log) : passage attendu plus de 2 s avant ses premiers octets — où, et combien de temps (démarrage lent) */
+    st.on('data', b => { if (!r.n++ && Date.now() - r.t0 > 2000) RG.log('lecture ' + t.name.slice(0, 40) + ' : passage à ' + (start / size * 100).toFixed(1) + ' % reçu en ' + ((Date.now() - r.t0) / 1000).toFixed(1) + ' s (fichier à ' + Math.round(f.progress * 100) + ' %, ' + (t.wires || []).length + ' sources)');
+      r.pos += b.length; r.at = Date.now(); });
+    res.on('close', () => { RD.delete(r); }); }
   /* Lecteur qui saute (index en fin de fichier, déplacement) : la demande la plus récente passe avant les autres. Sans ça,
      webtorrent sert ses sélections dans l'ordre d'arrivée et la première (tout le fichier depuis le début) passe d'abord :
      la fin n'arrivait qu'avec le fichier presque entier. */
@@ -785,6 +789,10 @@ module.exports = function handleTorrent(req, res, u) {
       o.map = map; o.fprog = f.progress; o.fsize = f.length;
       // part prête juste après l'endroit demandé (fraction du fichier) : barre d'attente de la page
       const at = Math.max(0, Math.min(1, +u.searchParams.get('at') || 0)), ah = aheadBytes(t, f, at * f.length); o.ahead = ah === Infinity ? f.length : ah;
+      /* passage que le lecteur attend vraiment (index en fin de fichier, reprise plus loin) : la demande ouverte sans octets
+         depuis 3 s et plus — dit tel quel par la page, au lieu d'une part calculée au mauvais endroit */
+      let w = null; for (const r of RD) if (r.t === t && r.f === f && Date.now() - r.at >= 3000 && !t.bitfield.get(Math.floor((f.offset + r.pos) / t.pieceLength)) && (!w || r.at < w.at)) w = r;
+      if (w) o.wait = { p: w.pos / f.length, s: Math.round((Date.now() - w.at) / 1000) };
     }
     json(o); return true;
   }
