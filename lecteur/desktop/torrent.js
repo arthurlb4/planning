@@ -283,13 +283,18 @@ async function serve(h, i, req, res) {
   /* Lecture par tranches de 2 Mo : chaque tranche attend que ses morceaux soient arrivés, puis est lue sur le disque. Fichier
      rouvert à chaque tranche : jamais gardé ouvert (qBittorrent peut le renommer ou le déplacer à la fin) */
   const CH = 2 << 20;
-  let pos = start;
+  let pos = start, w0 = 0, wLog = -1;
+  // attente de plus de 8 s au même endroit : notée dans le journal (diagnostic : quel octet, quel morceau, fichier trouvé ou non)
+  const waitLog = why => { if (!w0) w0 = Date.now(); if (Date.now() - w0 > 8000 && wLog !== pos) { wLog = pos; const [p0] = s.psz ? pieceSpan(s, i, pos, pos) : [-1];
+    RG.log('attente ' + (s.t && s.t.name) + ' : octet ' + pos + ' / ' + size + ' (' + (100 * pos / size).toFixed(1) + ' %), morceau ' + p0 + ' état ' + (s.ps ? s.ps[p0] : '?') + ', ' + why + ', qBittorrent ' + (s.t && s.t.state) + ' ' + Math.round(((s.t && s.t.progress) || 0) * 1000) / 10 + ' %'); } };
+  RG.log('demande ' + (s.t && s.t.name) + ' : octets ' + start + '-' + end + ' / ' + size);
   while (pos <= end && !closed) {
     const len = Math.min(CH, end - pos + 1);
     try { s = await qs(h, true); } catch (e) { await pause(1000); continue; }
     if (!s.t) break;                                         // retiré de qBittorrent
-    if (!ready(s, i, pos, pos + len - 1)) { await pause(300); continue; }
-    const p = filePath(s, i); if (!p) { s.at = 0; await pause(500); continue; }
+    if (!ready(s, i, pos, pos + len - 1)) { waitLog('morceau pas arrivé'); await pause(300); continue; }
+    const p = filePath(s, i); if (!p) { waitLog('fichier introuvable sur le disque (' + [s.t.download_path, s.t.save_path].filter(Boolean).join(' | ') + ' + ' + f.name + ')'); s.at = 0; await pause(500); continue; }
+    w0 = 0;
     let n = 0; const buf = Buffer.allocUnsafe(len);
     try { const fd = await fs.promises.open(p, 'r'); try { n = (await fd.read(buf, 0, len, pos)).bytesRead; } finally { await fd.close(); } }
     catch (e) { s.at = 0; await pause(500); continue; }
