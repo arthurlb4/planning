@@ -3939,6 +3939,17 @@ function jfPlay(x, fit) {
   // épisode lancé hors de la fiche de la série : la série retrouvée sur TMDB par Jellyfin, dès qu'il répond
   if (ep && !fit && x.SeriesId) jfGet('/Users/' + jfConf().uid + '/Items/' + x.SeriesId).then(s => { if (tmOf(s)) { const v = vi('s', s); if (S.current && S.current.jfId === x.Id) S.current.it = v; cur.it = v; } }).catch(() => {});
   jfPost('/Sessions/Playing', { ItemId: x.Id, PositionTicks: Math.round(pos * 1e7) });
+  /* épisode : tous les épisodes de la série dans Jellyfin (doublons retirés), pour le menu Épisodes, précédent / suivant et
+     l'enchaînement automatique */
+  if (ep && x.SeriesId) jfGet('/Shows/' + x.SeriesId + '/Episodes?UserId=' + jfConf().uid + '&Fields=' + JF_FIELDS).then(r => {
+    const L = jfDedup((r && r.Items) || []).filter(e => e.ParentIndexNumber > 0 && e.IndexNumber > 0)
+      .sort((a, b) => a.ParentIndexNumber - b.ParentIndexNumber || a.IndexNumber - b.IndexNumber)
+      .map(e => ({ s: e.ParentIndexNumber, n: e.IndexNumber, t: e.Name || '', x: e }));
+    if (!L.length || S.current !== cur) return;
+    cur.jfSeq = L; const k = L.findIndex(e => e.s === ep.s && e.n === ep.n), nx = k >= 0 ? L[k + 1] : null;
+    cur.next = nx ? { s: nx.s, n: nx.n, name: (cur.it && cur.it.name ? cur.it.name + ' · ' : '') + 'S' + nx.s + 'E' + nx.n, url: '', jf: nx.x } : null;
+    try { epUi(); } catch (e) {}
+  }).catch(() => {});
 }
 // position envoyée à Jellyfin toutes les 15 s, et à l'arrêt
 setInterval(() => {
@@ -9107,7 +9118,8 @@ function nextEpHalt() {
 }
 function nextEpGo() {
   nextEpHalt(); const c = S.current, b = $('#nextBox'); if (b) b.remove(); if (!c || !c.next || !c.it) return;
-  if (c.next.season) return torSeasonPlay(c, c.next.s, 1);   // torrent : premier épisode de la saison suivante (recherchée si besoin)
+  if (c.next.season) return torSeasonPlay(c, c.next.s, 1);
+  if (c.next.jf) return jfPlay(c.next.jf, c.it);   // Ma médiathèque : épisode suivant dans Jellyfin   // torrent : premier épisode de la saison suivante (recherchée si besoin)
   // saison complète en torrent : épisode suivant dans le même torrent, et le suivant d'après retenu
   if (c.torSeq) { const k2 = c.torSeq.findIndex(x => x.url === c.next.url); const nx = c.torSeq[k2]; if (nx) return play(Object.assign({}, c, { url: nx.url, name: nx.name, ep: { s: nx.s, n: nx.n }, next: c.torSeq[k2 + 1] || null })); }
   const fl = V.open && V.open.it === c.it ? V.open.flat : null, k = fl ? fl.findIndex(x => epUrl(x) === c.next.url) : -1;
@@ -9118,6 +9130,7 @@ function nextEpGo() {
    Épisodes avec le choix de la saison. Abonnement : tous les épisodes de la série ; torrent : ceux de la saison ouverte. */
 function epNav() {
   const c = S.current; if (!c || !c.vod || !c.it || !c.ep) return null;
+  if (c.jfSeq && c.jfSeq.length) return { l: c.jfSeq.map(x => ({ s: x.s, n: x.n, url: '', t: x.t })), go: k => jfPlay(c.jfSeq[k].x, c.it) };   // Ma médiathèque
   if (c.torSeq && c.torSeq.length) return { tor: true, l: c.torSeq.map(x => ({ s: x.s, n: x.n, url: x.url, t: '' })),
     go: k => { const nx = c.torSeq[k]; play(Object.assign({}, c, { url: nx.url, name: nx.name, ep: { s: nx.s, n: nx.n }, next: c.torSeq[k + 1] || null })); } };
   const fl = c.flat || (V.open && V.open.it === c.it ? V.open.flat : null); if (!fl || !fl.length) return null;
