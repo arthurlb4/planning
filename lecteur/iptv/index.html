@@ -3596,8 +3596,19 @@ async function ixRefresh() {
 }
 function vodTorLoad(it) {
   VT.it = it; VT.g = null; VT.list = []; VT.state = '';
-  VT.p = vodTorLoad0(it).catch(() => {}).finally(() => { if (VT.it === it && VT.state === 'loading') VT.state = 'done'; });
+  VT.p = vodTorLoad0(it).catch(() => {}).finally(() => { if (VT.it === it && VT.state === 'loading') VT.state = 'done'; torPre(it); });
   return VT.p;
+}
+/* .torrent du meilleur choix demandé à l'indexeur dès la fiche ouverte (gardé par l'appli Windows) : au clic sur Lecture, il est
+   déjà là (avant : jusqu'à 30 s d'attente de l'indexeur, étape « Fichier .torrent » de la mise en route). Une fois par torrent. */
+const TPRE = new Set();
+function torPre(it) {
+  try {
+    if (VT.it !== it || !VT.list.length || !window.desktop || !window.desktop.remux || !vpnOk()) return;
+    const x = torBest(VT.list, VT.g), h = String((x && x.infoHash) || '').toLowerCase();
+    if (!x || x.magnetUrl || !x.downloadUrl || !/^[0-9a-f]{40}$/.test(h) || TPRE.has(h)) return;
+    TPRE.add(h); fetch(window.desktop.remux + '/torrent/meta?h=' + h, { method: 'POST', body: x.downloadUrl }).catch(() => {});
+  } catch (e) {}
 }
 async function vodTorLoad0(it) {
   if (!torOk() || !prwConf() || it.kind !== 'movie') return;
@@ -5087,7 +5098,7 @@ function refreshStats() {
     const cn = String(M.vcodec || '').replace(/\s*\(.*$/, ''), hdr = /pq|hlg/i.test(M.gamma || '') ? ' · HDR' : '';
     const ch = M.ach === 1 ? 'mono' : M.ach === 2 ? 'stéréo' : M.ach === 6 ? '5.1' : M.ach === 8 ? '7.1' : M.ach ? M.ach + ' canaux' : '';
     el.innerHTML = `<h4>Image et son</h4><table>
-      ${row('Résolution', hh ? `${hh >= 2000 ? 2160 : hh >= 1000 ? 1080 : hh >= 700 ? 720 : hh}p${hh >= 2000 || w >= 3200 ? ' (4K)' : hh >= 1000 ? ' (Full HD)' : ''}${hdr}` : '')}
+      ${row('Résolution', hh ? `${hh >= 2000 || w >= 3200 ? 2160 : hh >= 1000 || w >= 1800 ? 1080 : hh >= 700 ? 720 : hh}p${hh >= 2000 || w >= 3200 ? ' (4K)' : hh >= 1000 ? ' (Full HD)' : ''}${hdr}` : '')}
       ${row('Images/s', M.fps ? String(Math.round(+M.fps)) : '')}
       ${row('Vidéo', esc(cn) + (M.vbr ? ' · ' + kb(M.vbr) : ''))}
       ${row('Son', esc(String(M.acodec || '').toUpperCase()) + (ch ? ' · ' + ch : ''))}

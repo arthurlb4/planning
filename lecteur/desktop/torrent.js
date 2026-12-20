@@ -521,6 +521,19 @@ module.exports = function handleTorrent(req, res, u) {
   }
   let c;
   try { c = getClient(); } catch (e) { json({ error: 'module torrent indisponible : ' + e.message }, 500); return true; }
+  // .torrent demandé d'avance (fiche ouverte) : gardé dans .meta, l'ajout au clic n'attend plus l'indexeur
+  if (u.pathname === '/torrent/meta' && req.method === 'POST') {
+    const parts = []; req.on('data', b => parts.push(b));
+    req.on('end', async () => {
+      const h = (u.searchParams.get('h') || '').toLowerCase(), body = Buffer.concat(parts).toString().trim();
+      if (!/^[0-9a-f]{40}$/.test(h) || !/^https?:\/\//i.test(body)) return json({ error: 'paramètres' }, 400);
+      if (c.get(h) || fs.existsSync(path.join(META, h + '.torrent'))) return json({ ok: true, had: true });
+      try { const src = await fromBody(body); if (!Buffer.isBuffer(src) || bufHash(src) !== h) return json({ ok: false });
+        fs.mkdirSync(META, { recursive: true }); fs.writeFileSync(path.join(META, h + '.torrent'), src); json({ ok: true }); }
+      catch (e) { json({ error: e.message }, 502); }
+    });
+    return true;
+  }
   if (u.pathname === '/torrent/add' && req.method === 'POST') {
     const parts = []; req.on('data', b => parts.push(b));
     req.on('end', async () => {
