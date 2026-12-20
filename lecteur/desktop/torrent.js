@@ -172,6 +172,12 @@ function addWt(src, cat, dir) {
         // Seul le fichier vidéo principal est demandé (pas les bonus, sous-titres…), dans l'ordre ; il ne faut pas tout
         // désélectionner : sans rien à demander, l'appli n'intéresse plus les pairs, qui coupent la connexion (0 source)
         t.deselect(0, t.pieces.length - 1, false);
+        /* Chaque flux de lecture (webtorrent, createReadStream) se réserve « de l'endroit lu jusqu'à la fin du fichier » en
+           priorité 1 ; webtorrent fait tourner toutes les sélections prioritaires à tour de rôle (une source pleine passe à la
+           suivante) : ces grandes plages passaient devant le début, la fin (index du MKV) et la fenêtre de lecture, d'où plus d'une
+           minute d'attente avec le film déjà bien avancé ailleurs. Ramenées à la priorité 0 (ordre du fichier, après les nôtres) */
+        if (!t._selFix) { t._selFix = true; const s0 = t.select.bind(t), d0 = t.deselect.bind(t);
+          t.select = (a, b, p, n) => s0(a, b, p === true ? 0 : p, n); t.deselect = (a, b, p) => d0(a, b, p === true ? 0 : p); }
         t.files.forEach(f => f.deselect());
         const f = mainFile(t); if (f) f.select();
         /* début ET fin du film demandés en urgence : un MKV range souvent son index (pour se déplacer) à la fin du fichier, et
