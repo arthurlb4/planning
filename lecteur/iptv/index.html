@@ -2273,10 +2273,19 @@ const EURO_CUP = /ligue des champions|champions league|ligue europa|europa leagu
 /* Matchs de vos équipes absents du programme des chaînes françaises (NBA…) : le calendrier vient d'ESPN (vrais matchs, heure exacte,
    matchs terminés écartés) ; l'abonnement sert seulement à trouver où le regarder. Un match qu'aucune chaîne ne diffuse n'est pas
    montré. Cherché au plus toutes les 15 min ; tableaux ESPN gardés 1 h (10 min pour aujourd'hui). */
+/* lecture ESPN : refus (403, souvent selon l'adresse de sortie, VPN) → même demande sur leur autre adresse ; échec noté
+   (chemin et code) pour la trace du journal */
+const ESPN_ERR = [];
+async function espnGet(u) {
+  const one = x => fetch(x).then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))));
+  try { return await one(u); } catch (e) {
+    try { return await one(u.replace('//site.api.espn.com/', '//site.web.api.espn.com/')); }
+    catch (e2) { ESPN_ERR.push(u.replace(/^.*\/sports\//, '').replace(/\?.*?(\d{8}).*$/, ' $1') + ' : ' + (e.message || 'injoignable') + '/' + (e2.message || 'injoignable')); ESPN_ERR.splice(0, ESPN_ERR.length - 3); return null; } }
+}
 async function espnDay(path, ymd, today) {
   const u = ESPN + path + '/scoreboard?dates=' + ymd, hit = ESPN_SB.get(u);
   if (hit && Date.now() - hit.at < (today ? 10 : 60) * 60e3) return hit.j;
-  const j = await fetch(u).then(r => r.ok ? r.json() : null).catch(() => null); if (j) ESPN_SB.set(u, { at: Date.now(), j }); return j;
+  const j = await espnGet(u); if (j) ESPN_SB.set(u, { at: Date.now(), j }); return j;
 }
 async function subTeamEvents() {
   const teams = myTeams().filter(t => norm(t).trim()); if (!teams.length) return [];
@@ -9157,7 +9166,7 @@ async function espnFind(text, sport) {
   for (const path of ESPN_PATHS[sport] || Object.values(ESPN_PATHS).flat()) {   // sport inconnu : tous les championnats suivis
     for (const dt of dates) {
       const u = ESPN + path + '/scoreboard?dates=' + dt, hit = ESPN_SB.get(u);
-      const j = hit && Date.now() - hit.at < 10 * 60e3 ? hit.j : await fetch(u).then(r => r.ok ? r.json() : Promise.reject(new Error('réponse ' + r.status))).catch(e => { MATCH.err = (e && e.message) || 'injoignable'; return null; });
+      const j = hit && Date.now() - hit.at < 10 * 60e3 ? hit.j : await espnGet(u); if (!j) MATCH.err = ESPN_ERR.slice(-1)[0] || 'injoignable';
       if (j && !(hit && hit.j === j)) ESPN_SB.set(u, { at: Date.now(), j });
       for (const e of (j && j.events) || []) {
         const cs = e.competitions && e.competitions[0] && e.competitions[0].competitors || [];
@@ -9196,7 +9205,7 @@ const LEAGUE_FR = { 'French Ligue 1': 'Ligue 1', 'French Ligue 2': 'Ligue 2', 'E
 const EV_FR = { Goal: '⚽ But', 'Goal - Header': '⚽ But de la tête', 'Penalty - Scored': '⚽ Penalty', 'Own Goal': '⚽ But contre son camp', 'Yellow Card': '🟨 Carton jaune', 'Red Card': '🟥 Carton rouge', Substitution: '🔁 Remplacement', Halftime: 'Mi-temps', Kickoff: 'Coup d\'envoi', 'End Regular Time': 'Fin du temps réglementaire' };
 async function refreshMatch(render) {
   if (!MATCH.ev) return;
-  const j = await fetch(ESPN + MATCH.ev.path + '/summary?event=' + MATCH.ev.id).then(r => r.json()).catch(() => null);
+  const j = await espnGet(ESPN + MATCH.ev.path + '/summary?event=' + MATCH.ev.id);
   if (!j || !j.header) return;
   const comp = j.header.competitions[0], cs = comp.competitors.slice().sort((x, y) => (x.homeAway === 'home' ? 0 : 1) - (y.homeAway === 'home' ? 0 : 1));
   const st = comp.status && comp.status.type || {}, clock = comp.status && comp.status.displayClock;
