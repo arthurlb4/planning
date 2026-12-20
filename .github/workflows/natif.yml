@@ -7,11 +7,7 @@ on:
     branches: [main]
     paths:
       - 'lecteur/natif/**'
-      - 'lecteur/desktop/remux.js'
-      - 'lecteur/desktop/torrent.js'
-      - 'lecteur/desktop/torrent-proc.js'
-      - 'lecteur/desktop/backend.js'
-      - 'lecteur/desktop/ranger.js'
+      - 'lecteur/desktop/*.js'
       - 'lecteur/mediatheque/**'
       - 'lecteur/desktop/icon.ico'
       - 'lecteur/desktop/package.json'
@@ -49,10 +45,16 @@ jobs:
         shell: bash
         run: |
           mkdir -p build/app/backend build/app/node
-          cp lecteur/desktop/{remux,torrent,torrent-proc,backend,ranger}.js build/app/backend/
+          # tous les fichiers du serveur (un nouveau fichier, comme qstream.js, n'est plus oublié) ; pas ceux de la fenêtre Electron
+          for f in lecteur/desktop/*.js; do case "$(basename "$f")" in main.js|preload.js) ;; *) cp "$f" build/app/backend/ ;; esac; done
+          # chaque fichier demandé par un autre (require('./…')) doit être là : sinon la compilation échoue au lieu de l'appli
+          for f in build/app/backend/*.js; do grep -o "require('\./[a-z0-9-]*')" "$f" | sed "s/require('\.\/\(.*\)')/\1/" | while read m; do [ -f "build/app/backend/$m.js" ] || [ "$m" = package ] || { echo "manque $m.js (demandé par $f)"; exit 1; }; done || exit 1; done
+          ls build/app/backend
           mkdir -p build/app/mediatheque && cp lecteur/mediatheque/{installer.ps1,LISEZ-MOI.md,Guide.html,Guide.txt} build/app/mediatheque/
           cd build/app/backend
-          echo '{"name":"lecteur-backend","private":true,"dependencies":{"webtorrent":"1.9.7","ffmpeg-static":"5.2.0"}}' > package.json
+          # version de l'appli (moteur torrent resté ouvert d'une version précédente : reconnu et remplacé, voir remux.js)
+          echo '{"name":"lecteur-backend","version":"'"$(node -p "require('../../../lecteur/desktop/package.json').version")"'","private":true,"dependencies":{"webtorrent":"1.9.7","ffmpeg-static":"5.2.0"}}' > package.json
+          cat package.json
           npm install --omit=dev --no-audit --no-fund
           cp "$(which node)" ../node/node.exe
           ls ../node
