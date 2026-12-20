@@ -6424,17 +6424,30 @@ async function noteLoad(it) {
   if (tv && tv.p) { PROV.set(key, tv.p); document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || itemKey(x) !== key) return;
     const py = p.querySelector('.py'); if (py && !py.querySelector('.pvd')) py.insertAdjacentHTML('beforeend', provHtml(tv.p)); }); }
   if (tm) NOTES.set(key, Object.assign({}, NOTES.get(key), { tm }));
-  // note SensCritique (appli Windows) : demandée à côté, elle remplace la note TMDB dès qu'elle arrive
-  if (window.desktop && window.desktop.remux && tv) scNoteOf(id, kind, tv.t || it.name, tv.o || it.orig || '', tv.y || it.year || 0).then(sc => { if (!sc) return; NOTES.set(key, Object.assign({}, NOTES.get(key), { sc })); notePaint(key); }).catch(() => {});
+  // note SensCritique : demandée à côté, elle remplace la note TMDB dès qu'elle arrive
+  if (tv) scNoteOf(id, kind, tv.t || it.name, tv.o || it.orig || '', tv.y || it.year || 0).then(sc => { if (!sc) return; NOTES.set(key, Object.assign({}, NOTES.get(key), { sc })); notePaint(key); }).catch(() => {});
   if (tm) notePaint(key);
 }
 /* Note SensCritique d'un titre, lue par l'appli Windows (voir /scnote) ; gardée 30 jours (introuvable : 7 jours) */
+/* Note SensCritique : d'abord What's on (notes de SensCritique par identifiant TMDB, lu directement, sur tous les appareils) ;
+   sinon, sur l'appli Windows, recherche sur SensCritique depuis ce PC. Gardée 30 jours (sans note : 7 jours).
+   (scn2 : les « sans note » de la première version, dont la recherche ne trouvait presque rien, sont redemandés) */
+const SCW = { n: 0, q: [] };
 async function scNoteOf(id, kind, t, o, y) {
-  const ck = 'scn1:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
+  const ck = 'scn2:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
   if (c && Date.now() - c.at < (c.data ? 30 : 7) * 864e5) return c.data;
-  const j = await fetch(window.desktop.remux + '/scnote?k=' + (kind === 'tv' ? 's' : 'm') + '&t=' + encodeURIComponent(t) + '&o=' + encodeURIComponent(o) + '&y=' + (y || '')).then(r => r.ok ? r.json() : null).catch(() => null);
-  if (!j || j.wait || j.error) return null;                       // appli ancienne, limite du jour ou refus : redemandé plus tard
-  const v = +j.r || 0; DB.cachePut({ id: ck, at: Date.now(), data: v || 0 }); return v || null;
+  let v = 0, ok = false;
+  while (SCW.n >= 4) await new Promise(r => SCW.q.push(r));   // 4 demandes à la fois au plus (service gratuit)
+  SCW.n++;
+  const w = await fetch('https://whatson-api.onrender.com/?item_type=' + (kind === 'tv' ? 'tvshow' : 'movie') + '&tmdbid=' + id, { signal: AbortSignal.timeout(20000) })
+    .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { SCW.n--; const nx = SCW.q.shift(); if (nx) nx(); });
+  if (w && Array.isArray(w.results)) { ok = true; const x = w.results.find(r => +r.id === +id) || w.results[0], sc = x && x.senscritique; v = sc && +sc.users_rating_count >= 10 ? +sc.users_rating || 0 : 0; }
+  if (!v && window.desktop && window.desktop.remux) {
+    const j = await fetch(window.desktop.remux + '/scnote?k=' + (kind === 'tv' ? 's' : 'm') + '&t=' + encodeURIComponent(t) + '&o=' + encodeURIComponent(o) + '&y=' + (y || '')).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (j && !j.wait && !j.error) { ok = true; v = +j.r || 0; }
+  }
+  if (!ok) return null;                                          // aucune réponse (service en sommeil, limite) : redemandé plus tard
+  DB.cachePut({ id: ck, at: Date.now(), data: v || 0 }); return v || null;
 }
 function notePaint(key) {
   // note à droite du nom, sous l'affiche
