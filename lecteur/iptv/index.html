@@ -3514,16 +3514,19 @@ function ixVirtual(id, m) {
   return virtItem(id, m, c && c.ok ? { q: c.q, s: c.s } : {});
 }
 // rien trouvé dans les indexeurs pour ce titre : retenu (il n'est plus proposé pendant une semaine)
-function ixNone(it, d) { if (!it || !it.tmdb) return; const o = ixGet(); o[(it.kind === 'series' ? 's' : 'm') + it.tmdb] = { ok: 0, at: Date.now(), t: it.name, o: it.orig || '', y: it.year || 0, c: it.cover || '', d: d || '' }; LS.set('dev.ix', o); }
+function ixNone(it, d) { if (!it || !it.tmdb) return; const o = ixGet(); o[(it.kind === 'series' ? 's' : 'm') + it.tmdb] = { ok: 0, at: Date.now(), t: it.name, o: it.orig || '', y: it.year || 0, c: it.cover || '', d: d || '', f: 1 }; LS.set('dev.ix', o); }   // f : fiche ouverte (Prochainement)
 /* Titres introuvables retenus sans leur fiche (anciennes versions) : titre, année, date de sortie et affiche relus sur TMDB,
    30 au plus par lancement, pour la rangée Prochainement */
 async function ixMetaFill() {
   if (IX.mf) return; IX.mf = 1;
-  const o = ixGet(), todo = Object.keys(o).filter(id => o[id] && !o[id].ok && !o[id].t && /^[ms]\d+$/.test(id)).slice(0, 30); let n = 0;
+  /* aussi : popularité TMDB des titres récents (« grands succès » de Prochainement), relue tous les 7 jours, 80 par lancement */
+  const o = ixGet(), y0 = new Date().getFullYear() - 1, todo = Object.keys(o).filter(id => o[id] && !o[id].ok && /^[ms]\d+$/.test(id)
+    && (!o[id].t || ((o[id].y || 9999) >= y0 && !(Date.now() - (o[id].pa || 0) < 7 * 864e5)))).slice(0, 80); let n = 0;
   for (const id of todo) {
     const d = await tmdb('/' + (id[0] === 's' ? 'tv' : 'movie') + '/' + id.slice(1)).catch(() => null); if (!d) continue;
     const dt = d.release_date || d.first_air_date || '', x = ixGet(); if (!x[id] || x[id].ok) continue;
-    Object.assign(x[id], { t: d.title || d.name || '', o: d.original_title || d.original_name || '', y: +dt.slice(0, 4) || 0, d: dt, c: d.poster_path ? 'https://image.tmdb.org/t/p/w342' + d.poster_path : '' }); LS.set('dev.ix', x); n++;
+    Object.assign(x[id], { t: d.title || d.name || '', o: d.original_title || d.original_name || '', y: +dt.slice(0, 4) || 0, d: dt, c: d.poster_path ? 'https://image.tmdb.org/t/p/w342' + d.poster_path : '',
+      pp: Math.round(+d.popularity || 0), vn: +d.vote_count || 0, pa: Date.now() }); LS.set('dev.ix', x); n++;
   }
   if (n) vodCacheClear();
 }
@@ -3560,7 +3563,7 @@ function ixNext() {
     const [id, m] = IX.q.shift(); IX.run++; IX.n++;
     (id[0] === 's' ? torFindSeason([m.t, m.o], 1) : torFindMovie([m.t, m.o], m.y)).then(rel => {
       const ok = rel.filter(x => (x.seeders || 0) >= (id[0] === 's' ? 1 : 3) && !(x._t || torTags(x.title)).cam), g = { kind: id[0] === 's' ? 'series' : 'movie', tm: { lang: m.l || '' } }, bx = ok.length ? torBest(ok, g) : null;
-      const o = ixGet(); o[id] = bx ? { ok: 1, q: torQ(bx), s: bx.size || 0, at: Date.now() } : { ok: 0, at: Date.now(), t: m.t, o: m.o || '', y: m.y || 0, c: m.c || '' };
+      const o = ixGet(); o[id] = bx ? { ok: 1, q: torQ(bx), s: bx.size || 0, at: Date.now() } : { ok: 0, at: Date.now(), t: m.t, o: m.o || '', y: m.y || 0, c: m.c || '', sc: m.sc ? 1 : 0 };
       /* mémoire des titres vérifiés : 8000 (avant 1500 — dépassée avec l'accueil, Films et Séries préchargés : les plus anciens
          étaient oubliés puis recherchés à nouveau, en boucle). Au-delà : les plus anciens introuvables oubliés d'abord */
       const k = Object.keys(o); if (k.length > 8000) k.sort((a, b) => (!!o[a].ok - !!o[b].ok) || (o[a].at || 0) - (o[b].at || 0)).slice(0, k.length - 8000).forEach(x => delete o[x]);
@@ -6783,11 +6786,13 @@ async function renderVod() {
      indexeurs ; ils rejoignent les autres rangées dès qu'une recherche en coulisse les trouve */
   if (h.includes('<!--SOON-->')) {
     const ix = ixGet(), kd = V.tab === 'movie' ? 'm' : V.tab === 'series' ? 's' : 'ms', meta = (TM.data && TM.data.meta) || {};
-    const y0 = new Date().getFullYear() - 1, since = Date.now() - 365 * 864e5;
+    const y0 = new Date().getFullYear() - 1, since = Date.now() - 365 * 864e5, mlk = new Set(myListRaw().flatMap(x => [x.k, x.g]).filter(Boolean));
     const soon = Object.keys(ix).filter(id => kd.includes(id[0]) && ix[id] && !ix[id].ok).map(id => {
       const e = ix[id], v = IX.virt.get(id) || (meta[id] && meta[id].t ? virtItem(id, meta[id]) : e.t ? virtItem(id, { t: e.t, o: e.o, y: e.y }) : null);
       if (v && !v.cover && e.c) v.cover = e.c;
-      const ok = v && (e.d ? Date.parse(e.d) >= since : (v.year || 0) >= y0);
+      /* seulement ce qui t'intéresse : fiche ouverte, Ma liste, SensCritique, ou grand succès TMDB (très populaire ou très voté) */
+      const want = e.f || e.sc || (meta[id] && meta[id].sc) || (e.pp || 0) >= 40 || (e.vn || 0) >= 1000 || (v && (mlk.has(itemKey(v)) || mlk.has(gKey(v))));
+      const ok = v && want && (e.d ? Date.parse(e.d) >= since : (v.year || 0) >= y0);
       return ok ? { v, k: e.d ? Date.parse(e.d) : (v.year || 0) * 1e10 } : null; }).filter(Boolean).sort((a, b) => b.k - a.k).map(x => x.v);
     h = h.replace('<!--SOON-->', () => soon.length ? vodRow('Prochainement', 'récents, pas encore dans vos indexeurs · ils rejoindront les autres rangées dès qu’ils y seront', soon.slice(0, 40), false, true).replace('class="vrow"', 'class="vrow" data-soon="1"') : '');
     if (vodVirt()) ixMetaFill();
