@@ -22,6 +22,9 @@ const srv = http.createServer((req, res) => {
   lastReq = Date.now();
   const u = new URL(req.url, 'http://127.0.0.1');
   res.setHeader('Access-Control-Allow-Origin', '*');
+  /* « Arrêter les téléchargements » (icône près de l'horloge, appli fermée) : arrêt du processus ; les films commencés sont
+     notés pour reprendre au prochain lancement (torrent.js, à la sortie). Seulement sans page web (pas d'en-tête Origin). */
+  if (u.pathname === '/torrent/quit' && req.method === 'POST' && !req.headers.origin) { res.end('{"ok":true}'); setTimeout(bye, 300); return; }
   if (!handle(req, res, u)) { res.statusCode = 404; res.end(); }
 });
 srv.listen(0, '127.0.0.1', () => {

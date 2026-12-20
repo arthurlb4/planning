@@ -11,5 +11,7 @@ static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.Run(new MainForm());
+        // fenêtre fermée : icône près de l'horloge tant que des téléchargements continuent (pas pour une mise à jour)
+        if (!Updater.Pending) Tray.RunIfBusy();
     }
 }
