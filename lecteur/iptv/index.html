@@ -6556,7 +6556,7 @@ async function noteLoad(it) {
     const py = p.querySelector('.py'); if (py && !py.querySelector('.pvd')) py.insertAdjacentHTML('beforeend', provHtml(tv.p)); }); }
   if (tm) { NOTES.set(key, Object.assign({}, NOTES.get(key), { tm })); npSave(); }
   // note SensCritique : demandée à côté, elle remplace la note TMDB dès qu'elle arrive
-  if (tv) scNoteOf(id, kind, tv.t || it.name, tv.o || it.orig || '', tv.y || it.year || 0).then(sc => { if (!sc) return; NOTES.set(key, Object.assign({}, NOTES.get(key), { sc })); npSave(); notePaint(key); }).catch(() => {});
+  if (tv) scNoteOf(id, kind, tv.t || it.name, tv.o || it.orig || '', tv.y || it.year || 0, it.name).then(sc => { if (!sc) return; NOTES.set(key, Object.assign({}, NOTES.get(key), { sc })); npSave(); notePaint(key); }).catch(() => {});
   if (tm) notePaint(key);
 }
 /* Note SensCritique d'un titre, lue par l'appli Windows (voir /scnote) ; gardée 30 jours (introuvable : 7 jours) */
@@ -6617,20 +6617,21 @@ function frTPaint(id, t) {
     x.name = t; const n = p.querySelector('.ptn'); if (n) n.textContent = t; });
 }
 /* SensCritique d'un titre : par son titre, puis (film) par son réalisateur, lu au générique TMDB ; titre français retenu */
-async function scLook(kind, id, t, o, y) {
+async function scLook(kind, id, t, o, y, cur) {   // cur : nom affiché par l'appli (t : titre de TMDB, s'il est connu)
   let f = await scFind(kind, id, t, o, y).catch(() => null);
   if (f === 0 && kind !== 'tv' && y && LS.get('pref.tmdb', '')) {
     const cr = await tmdb('/movie/' + id + '/credits').catch(() => null), dr = cr && ((cr.crew || []).find(c => c.job === 'Director') || {}).name;
     if (dr) f = await scFind(kind, id, t, o, y, dr).catch(() => null);
   }
   // titre affiché = titre original (TMDB sans titre français), ou fiche retrouvée par son réalisateur
-  if (frBetter(f, t, o)) frTSet((kind === 'tv' ? 's' : 'm') + id, f.t);
+  if (frBetter(f, cur || t, o, cur && t)) frTSet((kind === 'tv' ? 's' : 'm') + id, f.t);
   return f;
 }
 /* Titre de SensCritique (le titre français) à la place de celui affiché : fiche retrouvée par son réalisateur, titre
    affiché = titre original (TMDB sans titre français), ou titre français = titre original (film sorti en France sous son
    titre d'origine : « Soudain », alors que TMDB donne « All of a Sudden ») */
-const frBetter = (f, t, o) => !!(f && f.t && scN(f.t) !== scN(t) && (f.by === 'real' || (o && (scN(t) === scN(o) || scN(f.t) === scN(o)))));
+const frBetter = (f, t, o, tf) => !!(f && f.t && scN(f.t) !== scN(t) && (f.by === 'real' || (o && (scN(t) === scN(o) || scN(f.t) === scN(o)))
+  || (tf && scN(f.t) === scN(tf))));   // tf : titre français actuel de TMDB, d'accord avec SensCritique (nom gardé par l'appli plus ancien)
 /* À l'ouverture de la page : tous ses titres (pas seulement ceux à l'écran) passés à SensCritique en coulisse, un à la fois,
    pour avoir le titre français avant qu'ils ne s'affichent (gardé ensuite 30 jours : les fois suivantes, rien à demander) */
 const SCP = { q: [], seen: new Set(), on: false };
@@ -6640,12 +6641,12 @@ function scPre() {
   (async () => { while (SCP.q.length) { const x = SCP.q.shift(); await scLook(x.kind === 'series' ? 'tv' : 'movie', x.tmdb, x.name, x.orig || '', x.year || 0).catch(() => {}); await new Promise(r => setTimeout(r, 250)); } SCP.on = false; })();
 }
 const SCW = { n: 0, q: [] };
-async function scNoteOf(id, kind, t, o, y) {
+async function scNoteOf(id, kind, t, o, y, cur) {
   const ck = 'scn3:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
   if (c && Date.now() - c.at < (c.data ? 30 : 7) * 864e5) return c.data;
   let v = 0, ok = false;
   // SensCritique lui-même d'abord (rapide, sans limite connue) ; What's on (service gratuit, parfois lent ou saturé) en secours
-  { const f = await scLook(kind, id, t, o, y); if (f != null) ok = true; if (f && f.n >= 10) v = f.r; }
+  { const f = await scLook(kind, id, t, o, y, cur); if (f != null) ok = true; if (f && f.n >= 10) v = f.r; }
   if (!v) {
     while (SCW.n >= 4) await new Promise(r => SCW.q.push(r));   // 4 demandes à la fois au plus (service gratuit)
     SCW.n++;
@@ -8006,7 +8007,7 @@ async function vodEnrich(it) {
         if (!scOn && sc.r && sc.n >= 10) { scOn = true; notes.push({ v: sc.r, l: 'SensCritique', t: 'Note SensCritique · ' + sc.n + ' notes' }); draw(); }
         const cur = it.name;
         if (d.original_language === 'fr' && o0 && scN(o0) !== scN(cur)) { frTSet(ky, o0); it.name = o0; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = o0; return; }
-        if (frBetter(sc, cur, o0)) {
+        if (frBetter(sc, cur, o0, t0)) {
           frTSet(ky, sc.t); it.name = sc.t; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = sc.t; }
       }).catch(() => {}); } }
   // date de sortie exacte : en France (salles) pour un film quand TMDB la connaît, sinon la première sortie ; série : 1re diffusion
