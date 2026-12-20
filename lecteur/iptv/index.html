@@ -6830,7 +6830,7 @@ async function renderVod() {
   const yr = new Date().getFullYear(), byAdded = (a, b) => b.added - a.added, byRate = (a, b) => b.rating - a.rating || b.added - a.added;
   let h = `<div class="vtop">
     ${['home:Accueil', 'movie:Films', 'series:Séries', 'hist:Historique', 'jf:Ma médiathèque'].map(t => { const [k, l] = t.split(':'); return `<button class="chip${V.tab === k && !V.q ? ' on' : ''}" data-tab="${k}">${l}</button>`; }).join('')}
-    ${window.desktop && window.desktop.remux && typeof torOk === 'function' && torOk() ? `<button class="chip" data-dlw title="Téléchargements de l'appli : avancement, arrière-plan, partage">Téléchargements<span class="dlc">${(window.DLW && DLW.n) || ''}</span></button>` : ''}
+    ${window.desktop && window.desktop.remux && typeof torOk === 'function' && torOk() ? `<button class="chip" data-dlw title="Téléchargements de l'appli : avancement, arrière-plan, partage">Téléchargements<span class="dlc">${(window.DLW && DLW.n) || ''}</span></button>${(setTimeout(() => typeof dlPoll === 'function' && dlPoll(), 0), '')}` : ''}
     <button class="chip" data-reload title="Recharger les catalogues depuis le serveur">↻</button>
     <label class="searchbar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="vodQ" type="search" placeholder="Titre d'un film ou d'une série" value="${esc(V.q)}" autocomplete="off"></label></div>`;
   if (!all.length && !noSub) { box.innerHTML = h + '<div class="empty">Aucun film ni série en français trouvé sur ce serveur.</div>'; return; }
@@ -10019,13 +10019,13 @@ function torRelease(c) {
 }
 /* ---------- Fenêtre Téléchargements (appli Windows) : torrents de l'appli, avancement et état ; bouton en haut tant qu'un
    téléchargement est en cours ---------- */
-var DLW = { l: [], n: 0 };   // var : lu par la barre d'onglets, qui peut être dessinée avant cette ligne
+var DLW = { l: [], n: +LS.get('dev.dlwn', 0) || 0 };   // var : lu par la barre d'onglets, qui peut être dessinée avant cette ligne ; pastille du dernier relevé, tout de suite
 const DL_ST = { paused: 'En pause', play: 'En lecture', bg: 'En arrière-plan', held: 'En pause : une lecture passe avant', vpn: 'En pause : VPN coupé', wait: 'Reprendra au prochain lancement', qbt: 'Terminé : partagé par qBittorrent', open: 'Ouvert', kept: 'Aperçu gardé sur ce PC' };
 async function dlPoll() {
   if (!window.desktop || !window.desktop.remux || typeof torOk !== 'function' || !torOk()) return;
   const L = await fetch(window.desktop.remux + '/torrent/list').then(r => r.ok ? r.json() : null).catch(() => null); if (!Array.isArray(L)) return;
   DLW.l = L; const act = L.filter(x => ['play', 'bg', 'held', 'vpn', 'wait'].includes(x.st));
-  DLW.n = act.length; document.querySelectorAll('[data-dlw] .dlc').forEach(x => { x.textContent = act.length || ''; });   // pastille : téléchargements en cours
+  DLW.n = act.length; if (+LS.get('dev.dlwn', 0) !== act.length) LS.set('dev.dlwn', act.length); document.querySelectorAll('[data-dlw] .dlc').forEach(x => { x.textContent = act.length || ''; });   // pastille : téléchargements en cours
   if ($('#dlModal').classList.contains('open')) dlPaint();
 }
 function dlPaint() {
@@ -10060,7 +10060,7 @@ $('#dlList').addEventListener('click', async e => {
   if (!(await askConfirm('Supprimer « ' + nm + ' » ?', [x.st === 'qbt' && (x.pct || 0) >= 0.999 ? 'Retiré de qBittorrent : il ne sera plus partagé.' : 'Téléchargement arrêté.', 'Fichiers effacés du disque. Impossible à annuler.'], 'Supprimer'))) return;
   await fetch(window.desktop.remux + '/torrent/delete?id=' + b.dataset.dldel, { method: 'POST' }).catch(() => {}); dlPoll();
 });
-setInterval(dlPoll, 5000); setTimeout(dlPoll, 25000);
+setInterval(dlPoll, 5000); setTimeout(dlPoll, 300); setTimeout(dlPoll, 3000); setTimeout(dlPoll, 25000);   // dès le lancement (moteur parfois pas encore prêt : redemandé)
 function stopAll() { torRelease(S.current); token++; stopEngines(); unfreeze(); S.engine = ''; S.current = null; document.body.classList.remove('playing', 'mini', 'hasmatch', 'vodplay', 'rplay', 'live'); MATCH.ev = null; MATCH.key = ''; toggleStats(false); toggleSide(false); $('#nowEpg').textContent = ''; setStatus('msg', '<span class="hint">Choisissez une chaîne dans la liste.</span>'); $('#nowName').textContent = '—'; $('#nowSub').textContent = ''; qualBtnUpdate(null); document.title = 'Lecteur IPTV'; }
 
 /* Liste par adresse : directement si le serveur l'accepte, sinon via le serveur de l'app (CORS, adresse en http, blocage) */
