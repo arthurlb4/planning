@@ -6583,7 +6583,31 @@ async function scFind(kind, id, t, o, y, dir) {
 /* Titre français : celui de SensCritique quand TMDB n'en a pas (titre affiché = titre original, ou fiche retrouvée par son
    réalisateur) ; film français : son titre original. Retenu par titre (dev.frt) et repris partout (rangées, recherche) */
 const frT = (id, t, o, l) => (LS.get('dev.frt', {}) || {})[id] || (l === 'fr' && o ? o : t);
-function frTSet(id, t) { if (!t) return; const m = LS.get('dev.frt', {}) || {}; if (m[id] === t) return; m[id] = t; const k = Object.keys(m); if (k.length > 2000) delete m[k[0]]; LS.set('dev.frt', m); }
+function frTSet(id, t) { if (!t) return; const m = LS.get('dev.frt', {}) || {}; if (m[id] !== t) { m[id] = t; const k = Object.keys(m); if (k.length > 2000) delete m[k[0]]; LS.set('dev.frt', m); } frTPaint(id, t); }
+// titre français arrivé : changé tout de suite sur les affiches déjà à l'écran
+function frTPaint(id, t) {
+  document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || !x.tmdb || (x.kind === 'series' ? 's' : 'm') + x.tmdb !== id || x.name === t) return;
+    x.name = t; const n = p.querySelector('.ptn'); if (n) n.textContent = t; });
+}
+/* SensCritique d'un titre : par son titre, puis (film) par son réalisateur, lu au générique TMDB ; titre français retenu */
+async function scLook(kind, id, t, o, y) {
+  let f = await scFind(kind, id, t, o, y).catch(() => null);
+  if (f === 0 && kind !== 'tv' && y && LS.get('pref.tmdb', '')) {
+    const cr = await tmdb('/movie/' + id + '/credits').catch(() => null), dr = cr && ((cr.crew || []).find(c => c.job === 'Director') || {}).name;
+    if (dr) f = await scFind(kind, id, t, o, y, dr).catch(() => null);
+  }
+  // titre affiché = titre original (TMDB sans titre français), ou fiche retrouvée par son réalisateur
+  if (f && f.t && scN(f.t) !== scN(t) && (f.by === 'real' || (o && scN(t) === scN(o)))) frTSet((kind === 'tv' ? 's' : 'm') + id, f.t);
+  return f;
+}
+/* À l'ouverture de la page : tous ses titres (pas seulement ceux à l'écran) passés à SensCritique en coulisse, un à la fois,
+   pour avoir le titre français avant qu'ils ne s'affichent (gardé ensuite 30 jours : les fois suivantes, rien à demander) */
+const SCP = { q: [], seen: new Set(), on: false };
+function scPre() {
+  (V.shown || []).forEach(x => { if (!x || !x.tmdb || !x.tor) return; const k = (x.kind === 'series' ? 's' : 'm') + x.tmdb; if (SCP.seen.has(k)) return; SCP.seen.add(k); SCP.q.push(x); });
+  if (SCP.on) return; SCP.on = true;
+  (async () => { while (SCP.q.length) { const x = SCP.q.shift(); await scLook(x.kind === 'series' ? 'tv' : 'movie', x.tmdb, x.name, x.orig || '', x.year || 0).catch(() => {}); await new Promise(r => setTimeout(r, 250)); } SCP.on = false; })();
+}
 const SCW = { n: 0, q: [] };
 async function scNoteOf(id, kind, t, o, y) {
   const ck = 'scn3:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
@@ -6594,12 +6618,7 @@ async function scNoteOf(id, kind, t, o, y) {
   const w = await fetch('https://whatson-api.onrender.com/?item_type=' + (kind === 'tv' ? 'tvshow' : 'movie') + '&tmdbid=' + id, { signal: AbortSignal.timeout(20000) })
     .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { SCW.n--; const nx = SCW.q.shift(); if (nx) nx(); });
   if (w && Array.isArray(w.results)) { ok = true; const x = w.results.find(r => +r.id === +id) || w.results[0], sc = x && x.senscritique; v = sc && +sc.users_rating_count >= 10 ? +sc.users_rating || 0 : 0; }
-  if (!v) { let f = await scFind(kind, id, t, o, y).catch(() => null); if (f != null) ok = true;
-    // film introuvable par son titre : cherché par son réalisateur (générique TMDB) ; son titre français est retenu au passage
-    if (f === 0 && kind !== 'tv' && y && LS.get('pref.tmdb', '')) {
-      const cr = await tmdb('/movie/' + id + '/credits').catch(() => null), dr = cr && ((cr.crew || []).find(c => c.job === 'Director') || {}).name;
-      if (dr) { f = await scFind(kind, id, t, o, y, dr).catch(() => null); if (f && f.by === 'real' && f.t && scN(f.t) !== scN(t)) frTSet('m' + id, f.t); } }
-    if (f && f.n >= 10) v = f.r; }
+  if (!v) { const f = await scLook(kind, id, t, o, y); if (f != null) ok = true; if (f && f.n >= 10) v = f.r; }
   if (!v && window.desktop && window.desktop.remux) {
     const j = await fetch(window.desktop.remux + '/scnote?k=' + (kind === 'tv' ? 's' : 'm') + '&t=' + encodeURIComponent(t) + '&o=' + encodeURIComponent(o) + '&y=' + (y || '')).then(r => r.ok ? r.json() : null).catch(() => null);
     if (j && !j.wait && !j.error) { ok = true; v = +j.r || 0; }
@@ -6621,7 +6640,7 @@ const noteIO = 'IntersectionObserver' in window ? new IntersectionObserver(es =>
   const it = V.shown[+e.target.dataset.v]; if (!it || !it.id || !LS.get('pref.tmdb', '')) return;
   const k = itemKey(it); if (NQ.seen.has(k)) return; NQ.seen.add(k); NQ.q.push(it); noteNext();   // déjà gardée : affichée tout de suite, vérifiée quand même (caches de l'appli)
 }), { rootMargin: '200px' }) : null;
-if (noteIO) { let t0; new MutationObserver(() => { clearTimeout(t0); t0 = setTimeout(() => document.querySelectorAll('#vod .poster[data-v]:not([data-nq])').forEach(p => { p.dataset.nq = '1'; noteIO.observe(p); }), 200); }).observe($('#vodInner'), { childList: true, subtree: true }); }
+if (noteIO) { let t0; new MutationObserver(() => { clearTimeout(t0); t0 = setTimeout(() => { document.querySelectorAll('#vod .poster[data-v]:not([data-nq])').forEach(p => { p.dataset.nq = '1'; noteIO.observe(p); }); scPre(); }, 200); }).observe($('#vodInner'), { childList: true, subtree: true }); }
 // note de la fiche : TMDB
 function frNotesHtml(n, tm) {
   if (!n && !tm) return ''; n = n || {};
