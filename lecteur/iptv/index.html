@@ -533,7 +533,7 @@ html.verre .split>.btn.primary{box-shadow:inset 0 .5px 0 #fff,inset 0 -2px 4px r
 .vd .cv{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:var(--bg3)}
 #vodDetail .vd h3{font-size:22px;margin:0 0 4px;text-transform:none;letter-spacing:0;color:var(--text)}
 .vd .mt{color:var(--text3);font-size:13px;margin-bottom:10px}
-.vd .plot{line-height:1.5;color:var(--text2);font-size:14px}.vd .plot.tagl{font-style:italic;font-size:15px;color:var(--text2);margin:-2px 0 14px;-webkit-line-clamp:unset}.vd .plot.tagl + .mt{margin-bottom:2px}.vd .hasnote{position:relative}#vodDetail .vd .hasnote h3{padding-right:84px}.vd .frtop{position:absolute;top:2px;right:0;display:flex;gap:20px;line-height:1}.vd .frtop span{display:flex;flex-direction:column;align-items:center}#vodDetail .vd .hasnote.has2 h3{padding-right:200px}.vd .frtop b{font-size:26px;font-weight:700;color:var(--text)}.vd .frtop small{font-size:11px;color:var(--text3);margin-top:4px;letter-spacing:.04em}
+.vd .plot{line-height:1.5;color:var(--text2);font-size:14px}.vd .plot.tagl{font-style:italic;font-size:15px;color:var(--text2);margin:-2px 0 14px;-webkit-line-clamp:unset}.vd .plot.tagl + .mt{margin-bottom:2px}.vd .hasnote{position:relative}#vodDetail .vd .hasnote h3{padding-right:84px}.vd .frtop{position:absolute;top:2px;right:0;display:flex;gap:20px;line-height:1}.vd .frtop span{display:flex;flex-direction:column;align-items:center}#vodDetail .vd .hasnote.has2 h3{padding-right:200px}#vodDetail .vd .hasnote.has3 h3{padding-right:300px}.vd .frtop small{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vd .frtop b{font-size:26px;font-weight:700;color:var(--text)}.vd .frtop small{font-size:11px;color:var(--text3);margin-top:4px;letter-spacing:.04em}
 /* résumés trop longs (épisodes, fiche) : 3 lignes puis « Voir + » */
 .mclamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.mclamp.open{display:block;-webkit-line-clamp:unset;overflow:visible}
 .vd .plot.mclamp{-webkit-line-clamp:5}.ep .ept .mclamp.open{display:block;-webkit-line-clamp:unset;overflow:visible}
@@ -8060,27 +8060,35 @@ async function vodEnrich(it) {
   { const tv = d.vote_count >= 20 ? +d.vote_average || 0 : 0; if (tv) NOTES.set(itemKey(it), Object.assign({}, NOTES.get(itemKey(it)), { tm: tv }));
     // note en haut à droite de la fiche : SensCritique ; sans elle,
     // la première trouvée ailleurs (IMDb, Allociné, BetaSeries, Letterboxd ; notes sur 5 ramenées sur 10)
-    const notes = [], f = v => v.toFixed(1).replace('.', ',');
+    const notes = [], f = v => v.toFixed(Number.isInteger(v) ? 0 : 1).replace('.', ',');
     const draw = () => { if (!V.open || V.open.it !== it) return; const h3 = $('#vodDetail .vd h3'), col = h3 && h3.parentElement; if (!col) return;
       // mis à jour sur place (avant : retiré puis remis, la note SensCritique arrivée ensuite faisait sauter l'en-tête)
       let box = col.querySelector('.frtop'); if (!notes.length) { if (box) box.remove(); return; }
-      col.classList.add('hasnote'); col.classList.toggle('has2', notes.length > 1);
+      col.classList.add('hasnote'); col.classList.toggle('has2', notes.length > 1); col.classList.toggle('has3', notes.length > 2);
       const html = notes.map(n => `<span title="${esc(n.t)}"><b>${f(n.v)}</b><small>${n.l}</small></span>`).join('');
       if (!box) { col.insertAdjacentHTML('afterbegin', '<div class="frtop"></div>'); box = col.querySelector('.frtop'); }
       if (box.innerHTML !== html) box.innerHTML = html; };
     // note SensCritique déjà connue (affiche) : montrée tout de suite, corrigée sur place si elle a bougé
-    const scN0 = (NOTES.get(itemKey(it)) || {}).sc, scNote = scN0 ? { v: scN0, l: 'SensCritique', t: 'Note SensCritique' } : null; if (scNote) notes.push(scNote);
-    const scPut = (v, t) => { if (scNote) { if (scNote.v === v && scNote.t === t) return; scNote.v = v; scNote.t = t; } else { notes.length = 0; notes.push({ v, l: 'SensCritique', t }); } draw(); };   // remplace une note de secours (IMDb…)
+    const scN0 = (NOTES.get(itemKey(it)) || {}).sc; let scNote = scN0 ? { v: scN0, l: 'SensCritique', t: 'Note SensCritique' } : null; if (scNote) notes.push(scNote);
+    // remplace une note de secours (IMDb…) ; ma note et celle des éclaireurs restent
+    const scPut = (v, t) => { if (scNote) { if (scNote.v === v && scNote.t === t) return; scNote.v = v; scNote.t = t; } else { for (let i = notes.length; i--;) if (notes[i].fb) notes.splice(i, 1); notes.unshift(scNote = { v, l: 'SensCritique', t }); } draw(); };
     draw();
     let scOn = false;   // note SensCritique lue (SensCritique directement, ou What's on : le premier arrivé)
     frNotes(ti.id, ti.kind).then(n => { if (!n || !V.open || V.open.it !== it) return;
       if (n.sc && !scOn) { scOn = true; scPut(n.sc, 'Note SensCritique' + (n.scn ? ' · ' + n.scn + ' notes' : '')); scSync(it, ti.kind, ti.id, n.sc); }
-      if (!notes.length && !scOn) { const o = n.im ? ['IMDb', n.im] : n.ac ? ['Allociné', n.ac * 2] : n.bs ? ['BetaSeries', n.bs * 2] : n.lb ? ['Letterboxd', n.lb * 2] : null; if (o) notes.push({ v: o[1], l: o[0], t: 'Note ' + o[0] }); }
+      if (!scNote && !scOn && !notes.some(x => x.fb)) { const o = n.im ? ['IMDb', n.im] : n.ac ? ['Allociné', n.ac * 2] : n.bs ? ['BetaSeries', n.bs * 2] : n.lb ? ['Letterboxd', n.lb * 2] : null; if (o) notes.unshift({ v: o[1], l: o[0], t: 'Note ' + o[0], fb: 1 }); }
       draw(); }).catch(() => {});
     { // SensCritique lu directement, en même temps (What's on ne l'a pas toujours) ; titre français s'il manque
       const crw = (d.credits || {}).crew || [], dr = (crw.find(c => c.job === 'Director') || {}).name || '', ky = (ti.kind === 'tv' ? 's' : 'm') + ti.id;
       const t0 = d.title || d.name || it.name, o0 = d.original_title || d.original_name || '', y0 = +String(d.release_date || d.first_air_date || '').slice(0, 4) || it.year || 0;
       scFind(ti.kind, ti.id, t0, o0, y0, dr).then(sc => { if (!sc || !V.open || V.open.it !== it) return;
+        // ma note et celle de mes éclaireurs (SensCritique), d'après le numéro du titre sur SensCritique
+        const scId = +((/(\d+)\/?$/.exec(sc.u || '') || [])[1]) || 0;
+        if (scId) scRates().then(m => { const e = m && m[scId]; if (!e || !V.open || V.open.it !== it) return;
+          if (e.me) notes.push({ v: e.me, l: 'Ma note', t: 'Ma note SensCritique' });
+          if (e.s && e.s.length) { const av = Math.round(e.s.reduce((a, x) => a + x[1], 0) / e.s.length * 10) / 10;
+            notes.push({ v: av, l: e.s.length === 1 ? e.s[0][0] : e.s.length + ' éclaireurs', t: (e.s.length > 1 ? 'Moyenne de mes éclaireurs · ' : 'Note de mon éclaireur · ') + e.s.map(x => x[0] + ' ' + x[1]).join(', ') }); }
+          draw(); }).catch(() => {});
         if (!scOn && sc.r && sc.n >= 10) { scOn = true; scPut(sc.r, 'Note SensCritique · ' + sc.n + ' notes'); scSync(it, ti.kind, ti.id, sc.r); }
         const cur = it.name;
         if (d.original_language === 'fr' && o0 && scN(o0) !== scN(cur)) { frTSet(ky, o0); it.name = o0; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = o0; return; }
@@ -11231,6 +11239,34 @@ async function scoutTop() {
   const data = { ids, meta }; if (ids.length) DB.cachePut({ id: ck, at: Date.now(), data });
   return ids.length ? data : null;
 }
+/* Notes de SensCritique : les miennes et celles des éclaireurs cochés, par numéro de titre SensCritique (fiches). Relues une
+   fois par jour, ou tout de suite après une synchronisation demandée */
+const SCR = { k: '', p: null, force: false };
+async function scRatesOf(u) {
+  const out = [];
+  for (let off = 0; off < 10000; off += 100) {
+    const d = await scGql('query C($u:String!,$o:Int){user(username:$u){collection(action:RATING,limit:100,offset:$o){products{id universe otherUserInfos{rating}}}}}', { u, o: off });
+    const l = (d && d.user && d.user.collection && d.user.collection.products) || [];
+    l.forEach(p => { const r = p && p.otherUserInfos && +p.otherUserInfos.rating; if (r && (p.universe === 1 || p.universe === 4)) out.push([+p.id, r]); });
+    if (l.length < 100) break;
+  }
+  return out;
+}
+function scRates() {
+  const me = String(LS.get('pref.scuser', '') || '').trim(), on = me ? scoutsOn() : []; if (!me) return Promise.resolve(null);
+  const k = 'scr1:' + me + '|' + on.map(x => x.u).sort().join(',');
+  if (SCR.k === k && SCR.p && !SCR.force) return SCR.p;
+  const force = SCR.force; SCR.force = false; SCR.k = k;
+  SCR.p = (async () => {
+    const c = force ? null : await DB.cacheGet(k).catch(() => null); if (c && Date.now() - c.at < 864e5) return c.data;
+    const m = {}, put = (id, who, r) => { const e = m[id] || (m[id] = {}); if (!who) e.me = r; else (e.s || (e.s = [])).push([who, r]); };
+    for (const [id, r] of await scRatesOf(me).catch(() => [])) put(id, '', r);
+    for (const sc of on) for (const [id, r] of await scRatesOf(sc.u).catch(() => [])) put(id, sc.n, r);
+    if (Object.keys(m).length) DB.cachePut({ id: k, at: Date.now(), data: m }).catch(() => {});
+    return m;
+  })();
+  SCR.p.catch(() => { SCR.p = null; }); return SCR.p;
+}
 async function scCollSync(force) {
   const user = String(LS.get('pref.scuser', '') || '').trim(); if (!user || SCC.run || !LS.get('pref.tmdb', '')) return null;
   const st = LS.get('dev.scc', {}) || {}; if (!force && st.u === user && Date.now() - (st.at || 0) < 864e5) return null;
@@ -11288,7 +11324,7 @@ $('#srcBox').addEventListener('click', e => {
   else if (k === 'scout') { const u = b.dataset.u, l = new Set(LS.get('pref.scoff', []) || []); if (l.has(u)) l.delete(u); else l.add(u); LS.set('pref.scoff', [...l]); V.force2 = true; done(); }
   else if (k === 'scc') { const u = ($('#scUser').value || '').trim().replace(/^.*senscritique\.com\//i, '').replace(/[/?#].*$/, ''); LS.set('pref.scuser', u); if (!u) { done('SensCritique délié'); return; }
     if (!LS.get('pref.tmdb', '')) { toast('Activez d\'abord TMDB (juste au-dessus)'); return; }
-    toast('Synchronisation SensCritique…'); const p = scCollSync(true); renderSrcBox(); p.then(r => { const st = LS.get('dev.scc', {}) || {}; toast(st.err ? 'SensCritique : ' + st.err : r ? r.nl + ' ajouté(s) à Ma liste, ' + r.ns + ' marqué(s) vus' + (r.miss ? ', ' + r.miss + ' non reconnu(s)' : '') : 'Déjà en cours'); }); }
+    toast('Synchronisation SensCritique…'); SCR.force = true; const p = scCollSync(true); renderSrcBox(); p.then(r => { const st = LS.get('dev.scc', {}) || {}; toast(st.err ? 'SensCritique : ' + st.err : r ? r.nl + ' ajouté(s) à Ma liste, ' + r.ns + ' marqué(s) vus' + (r.miss ? ', ' + r.miss + ' non reconnu(s)' : '') : 'Déjà en cours'); }); }
   else if (k === 'jfout') { LS.set('dev.jf', null); done('Ma médiathèque déliée'); }
   else if (k === 'jfgo') { closeModals(); V.tab = 'jf'; V.q = ''; setHomeView(true, true, 'vod'); }
 });
