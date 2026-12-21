@@ -473,7 +473,7 @@ function bgKick() {
     if (!t.ready || t._giving) return;
     // mis en pause dans la fenêtre Téléchargements : rien ne se télécharge (pas même en arrière-plan) jusqu'à la reprise
     if (t._upause && !live.includes(t)) { if (!t._held) { t._held = true; try { t.files.forEach(f => f.deselect()); t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } catch (e) {} } return; }
-    if (live.length && !live.includes(t)) { if (!t._held) { t._held = true; try { t.files.forEach(f => f.deselect()); t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } catch (e) {} } return; }
+    if (live.length && !live.includes(t) && !(t._pre && Date.now() - t._pre < 20 * 60e3)) { if (!t._held) { t._held = true; try { t.files.forEach(f => f.deselect()); t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } catch (e) {} } return; }
     if (t._held && !blocked) { t._held = false; try { t.resume(); } catch (e) {} if (t._bg) bgSelect(t); }
     if (t._bg && !live.includes(t)) { if (t.done || t.progress >= 1 || (t._watched && [...t._watched].every(i => t.files[i] && t.files[i].progress >= 1))) give(t).catch(() => {}); }
   });
@@ -784,6 +784,14 @@ module.exports = function handleTorrent(req, res, u) {
     // épisode en cours lu depuis le disque, suivant pas fini : le torrent est repris dès maintenant pour en préparer le début
     if (q) { QSTR.prefetch(id, fi).then(j => json(j), e => json({ ok: false, error: e.message })); return true; }
     const t = c.get(id), f = t && t.ready ? t.files[fi] : null;
+    /* only=1 : torrent ouvert juste pour préparer l'épisode suivant (torrent à un épisode, voir la page) : seul son début est
+       demandé, pas tout l'épisode (la connexion reste à celui qu'on regarde), et il n'est pas mis en pause par la lecture en
+       cours (bgKick) pendant 20 min */
+    if (t && f && u.searchParams.get('only') === '1' && t._playing == null && !playing(t)) {
+      try { t.files.forEach(x => x.deselect()); } catch (e) {}
+      t._pre = Date.now(); if (t._held) { t._held = false; try { t.resume(); } catch (e) {} }
+      RG.log('épisode suivant préparé (début) : ' + t.name);
+    }
     json({ ok: prefetch(t, f) }); return true;
   }
   if (u.pathname === '/torrent/info') {

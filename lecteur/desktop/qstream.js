@@ -81,7 +81,15 @@ async function serve(h, i, req, res) {
      de priorité haute passent avant l'ordre séquentiel et sont pris au hasard (les plus rares d'abord) : en 1.64.0, tout le
      film était en priorité maximale et se téléchargeait en désordre. Seuls le premier et le dernier morceau (réglage « premiers
      et derniers morceaux en premier ») sont en priorité haute : ils arrivent d'abord, puis le reste dans l'ordre */
-  if (f.progress < 1 && f.priority !== 1 && !BUMP.has(h + ':' + i)) { BUMP.add(h + ':' + i); await qPrio(h, [i], 1).catch(() => {}); if (STOPPED.test(s.t.state || '')) await qStart(h).catch(() => {}); s.at = 0; }
+  if (f.progress < 1) {
+    if (f.priority !== 1 && !BUMP.has(h + ':' + i)) { BUMP.add(h + ':' + i); await qPrio(h, [i], 1).catch(() => {}); }
+    /* torrent dont la vidéo d'avant était FINIE (saison : épisode 1 fini et confié, épisode 2 lu ensuite) : jamais préparé à
+       l'ouverture (voir torrent.js add) → pas dans l'ordre (le début arrivait, puis le reste au hasard : lecture bloquée) ou
+       resté arrêté. Préparé une fois ici ; arrêté entre-temps : relancé */
+    await qEnsure(h);
+    if (STOPPED.test(s.t.state || '')) await qStart(h).catch(() => {});
+    s.at = 0;
+  }
 
   const size = f.size, m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
   let start = 0, end = size - 1;
@@ -118,7 +126,10 @@ async function serve(h, i, req, res) {
 }
 /* Torrent pas fini de qBittorrent ouvert pour la lecture : dans l'ordre, début et fin d'abord (réglages vérifiés), démarré
    s'il était arrêté. Les priorités se règlent une fois le torrent chargé (sinon écrasées : « checkingResumeData ») */
+const PREP = new Set();
+async function qEnsure(h) { if (PREP.has(h)) return; PREP.add(h); const t = await qInfo(h).catch(() => null); if (!t) { PREP.delete(h); return; } await qPrep(h, t).catch(() => {}); }
 async function qPrep(h, t) {
+  PREP.add(h);
   for (let k = 0; k < 60 && t && /^(checking|moving)/i.test(t.state || ''); k++) { await pause(250); t = (await qInfo(h).catch(() => null)) || t; }
   if (!t) return;
   if (t.seq_dl === false) await post('/api/v2/torrents/toggleSequentialDownload', { hashes: h }).catch(() => {});
@@ -138,5 +149,7 @@ async function info(h, fi, at) {
   }
   return o;
 }
-async function prefetch(h, fi) { const s = await qs(h), f = fileOf(s, fi); if (f && f.progress < 1 && f.priority === 0) await qPrio(h, [fi], 1); return { ok: !!f, disk: !!f && f.progress >= 1 }; }
+async function prefetch(h, fi) { const s = await qs(h), f = fileOf(s, fi);
+  if (f && f.progress < 1) { if (f.priority === 0) await qPrio(h, [fi], 1); await qEnsure(h); }   // dans l'ordre, démarré
+  return { ok: !!f, disk: !!f && f.progress >= 1 }; }
 module.exports = { init: f => { qbt = f; }, serve: (h, i, req, res) => serve(h, i, req, res).catch(() => { if (!res.headersSent) { res.statusCode = 404; res.end(); } else res.destroy(); }).finally(() => WAIT.delete(h)), info, prep: qPrep, prefetch };

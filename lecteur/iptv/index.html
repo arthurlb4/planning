@@ -3471,6 +3471,22 @@ async function vodTorEp(n, b) {
   try { return await torEpPlay({ it, s, g, eplist: VTS.eplist || [], R }, x, n, 0); }
   finally { if (d0 && d0.isConnected) d0.textContent = was; }        // lecture lancée (ou ratée) : la fiche reprend son texte
 }
+/* Épisode suivant dans un AUTRE torrent (épisode seul, ou premier de la saison suivante) : pendant le dernier quart d'heure de
+   celui qu'on regarde, son torrent est cherché (même choix que pour le lancer), ouvert, et seul son début (≈ 64 Mo) est
+   téléchargé : il démarre vite. Jamais sans le VPN (vérifié ici et par l'appli) ; rien si l'épisode est déjà sur le PC. */
+async function torPreNext(c) {
+  const A = c && c.torAlts, nx = c && c.next; if (!A || !A.g || !A.g.tm || !nx || !window.desktop || !window.desktop.remux || !vpnOk()) return;
+  const tm = A.g.tm, loc = await epLocal(tm.id, nx.s, nx.n).catch(() => null); if (loc || S.current !== c) return;
+  const R = torSeasonR(A.it, tm, nx.s, A.g); if (!R.done) await R.p;
+  const x = R.bp || R.epRel[nx.n], src = x && (x.magnetUrl || x.downloadUrl); if (!src || S.current !== c || !vpnOk()) return;
+  const j = await fetch(window.desktop.remux + '/torrent/add?cat=series' + (/^[0-9a-f]{40}$/i.test(x.infoHash || '') ? '&h=' + x.infoHash.toLowerCase() : '')
+    + '&tmdb=' + (tm.id || '') + '&title=' + encodeURIComponent(tm.name || '') + '&orig=' + encodeURIComponent(tm.orig || '') + '&year=' + (tm.year || ''),
+    { method: 'POST', body: src, signal: AbortSignal.timeout(180e3) }).then(r => r.json()).catch(() => null);
+  if (!j || j.error || !Array.isArray(j.files) || !j.id) return;
+  const vids = j.files.filter(f => f.video), eps = nx.season ? (await tmdbSeason(tm.id, nx.s).catch(() => null)) || [] : A.eplist || [];
+  const f = x._p && x._p.ep == null ? torEpFile(vids, nx.s, nx.n, eps.length) : vids.sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }))[0];
+  if (f) fetch(window.desktop.remux + '/torrent/prefetch?id=' + j.id + '&f=' + f.i + '&only=1').catch(() => {});
+}
 function torEpPlay(C, x, n, resumeAt) {
   const { it, s, g } = C, eps = C.eplist, tm = g.tm, lab = k => tm.name + ' · S' + pad2(s) + 'E' + pad2(k);
   const alts = { kind: 'series', it, s, g, eplist: eps, R: C.R, cur: x };
@@ -3483,7 +3499,9 @@ function torEpPlay(C, x, n, resumeAt) {
       return { name: lab(n), it, ep: { s, n }, torSeq: seq, next: k >= 0 ? seq[k + 1] || null : null, torAlts: alts };
     }
   });
-  return torPlay(x, g, null, { resumeAt, pname: lab(n), it, extra: () => ({ name: lab(n), it, ep: { s, n }, torAlts: alts }) });
+  // torrent d'un seul épisode : l'épisode suivant (s'il existe dans la saison) est cherché à son tour (voir torPreNext)
+  const nx = (eps || []).some(e => e.n === n + 1) ? { s, n: n + 1, name: lab(n + 1), url: 'torep:' + s + ':' + (n + 1), torEp: true } : null;
+  return torPlay(x, g, null, { resumeAt, pname: lab(n), it, extra: () => ({ name: lab(n), it, ep: { s, n }, torAlts: alts, next: nx }) });
 }
 /* Torrent déjà commencé pour un film : retenu par fiche TMDB (vod.torlast, synchronisé), reproposé en tête du menu Lecture
    et par « Reprendre » ; relu à l'identique (même torrent, même fichier : morceaux gardés une semaine sur le PC, position
@@ -7631,7 +7649,7 @@ function histTrack(c, ended) {
   if (done && !c.ep) markSeen(c.it);                     // film fini : « Déjà vu » et sorti de Ma liste
   if (done && c.ep) epSeenSet(c.it, c.ep.s, c.ep.n);     // épisode fini : coché dans la fiche de la série
   if (done) {
-    if (c.next) histPut({ k, nk: nameKey(c.it), url: /^torseason:/.test(c.next.url) ? '' : c.next.url, lab: 'S' + c.next.s + 'E' + c.next.n, pos: 0, dur: 0, nx: null });   // série : prochain épisode à voir
+    if (c.next) histPut({ k, nk: nameKey(c.it), url: /^tor(season|ep):/.test(c.next.url) ? '' : c.next.url, lab: 'S' + c.next.s + 'E' + c.next.n, pos: 0, dur: 0, nx: null });   // série : prochain épisode à voir
     else if (c.ep) {                                     // épisode suivant inconnu ici (torrent d'un épisode, fin de saison) : la série reste dans Reprendre si elle continue
       const it = c.it, s0 = c.ep.s, n0 = c.ep.n, nk = nameKey(it);
       tvSeasons(it).then(T => { const nx = !T ? [s0, n0 + 1] : n0 < (T.eps[s0] || 0) ? [s0, n0 + 1] : T.ns > s0 ? [s0 + 1, 1] : null;
@@ -9487,7 +9505,7 @@ function nextEpHalt() {
 }
 function nextEpGo() {
   nextEpHalt(); const c = S.current, b = $('#nextBox'); if (b) b.remove(); if (!c || !c.next || !c.it) return;
-  if (c.next.season) return torSeasonPlay(c, c.next.s, 1);
+  if (c.next.season || c.next.torEp) return torSeasonPlay(c, c.next.s, c.next.n || 1);   // autre torrent (saison suivante, épisode seul)
   if (c.next.jf) return jfPlay(c.next.jf, c.it);   // Ma médiathèque : épisode suivant dans Jellyfin   // torrent : premier épisode de la saison suivante (recherchée si besoin)
   // saison complète en torrent : épisode suivant dans le même torrent, et le suivant d'après retenu
   if (c.torSeq) { const k2 = c.torSeq.findIndex(x => x.url === c.next.url); const nx = c.torSeq[k2]; if (nx) return play(Object.assign({}, c, { url: nx.url, name: nx.name, ep: { s: nx.s, n: nx.n }, next: c.torSeq[k2 + 1] || null })); }
@@ -9677,9 +9695,10 @@ function vodTick() {
   else if (!inIntro && sk) sk.remove();
   // saison complète en torrent : le début de l'épisode suivant (≈ 64 Mo) téléchargé dès qu'on entre dans le dernier quart d'heure
   // (ou 3 min avant le générique, s'il commence plus tôt), y compris en y sautant : il est là bien avant la fin
+  if (c.next && (c.next.torEp || c.next.season) && !c._pre && dur > 300 && (dur - pos < 900 || (M.end && pos >= M.end - 180))) { c._pre = 1; torPreNext(c); }
   if (c.next && c.torSeq && !c._pre && dur > 300 && (dur - pos < 900 || (M.end && pos >= M.end - 180))) { c._pre = 1; const m = /\/torrent\/file\/([0-9a-f]{40})\/(\d+)\//i.exec(c.next.url || ''); if (m && window.desktop) fetch(window.desktop.remux + '/torrent/prefetch?id=' + m[1] + '&f=' + m[2]).catch(() => {}); }
   /* torrent, dernier épisode de la saison : la saison suivante (si elle existe) devient l'« épisode suivant » */
-  if (!c.next && c.torSeq && c.torAlts && c.ep && !c._nsChk) { c._nsChk = 1; tvSeasons(c.it).then(T => {
+  if (!c.next && c.torAlts && c.ep && !c._nsChk) { c._nsChk = 1; tvSeasons(c.it).then(T => {
     if (!T || S.current !== c || c.next || !(T.ns > c.ep.s) || c.ep.n < (T.eps[c.ep.s] || c.ep.n)) return;
     const s2 = c.ep.s + 1; c.next = { s: s2, n: 1, name: c.it.name + ' · S' + s2 + 'E1', url: 'torseason:' + s2, season: true };
   }).catch(() => {}); }
