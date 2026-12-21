@@ -3993,6 +3993,22 @@ function _ephRowsHtml(yms,limit,sv){
       +'</div>';
   });
   return rendRows;}
+// Rendus / Congés / Contrôle redessinés (+/−, réglage) : seuls les nœuds qui changent sont remplacés, la fenêtre et ses cases restent
+// (rien ne réapparaît : pas de flash des cases, du flou de fond ni du défilement)
+function _morph(o,n){if(o.nodeType!==n.nodeType||o.nodeName!==n.nodeName){o.replaceWith(n);return;}
+  if(o.nodeType===3||o.nodeType===8){if(o.data!==n.data)o.data=n.data;return;}if(o.nodeType!==1)return;
+  [].slice.call(o.attributes).forEach(function(at){if(!n.hasAttribute(at.name))o.removeAttribute(at.name);});
+  [].slice.call(n.attributes).forEach(function(at){if(o.getAttribute(at.name)!==at.value)o.setAttribute(at.name,at.value);});
+  if((o.tagName==='INPUT'||o.tagName==='SELECT'||o.tagName==='TEXTAREA')&&n.hasAttribute('value')&&o.value!==n.getAttribute('value'))o.value=n.getAttribute('value');
+  var oc=[].slice.call(o.childNodes),nc=[].slice.call(n.childNodes);
+  for(var i=0;i<nc.length;i++){if(i<oc.length)_morph(oc[i],nc[i]);else o.appendChild(nc[i]);}
+  for(var j=nc.length;j<oc.length;j++)oc[j].remove();}
+function _rcgWrite(html){var mr=document.getElementById('modal-root'),old=window._rcgRedraw&&mr.querySelector('#rcc-wrap');
+  if(!old){mr.innerHTML=html;return;}
+  var t=document.createElement('template');t.innerHTML=html;var nw=t.content.querySelector('#rcc-wrap');if(!nw){mr.innerHTML=html;return;}
+  ['rcc-0','rcc-1','rcc-2'].forEach(function(id){var a=old.querySelector('#'+id),b=nw.querySelector('#'+id);if(!a||!b)return;
+    var st=a.getAttribute('style');b.setAttribute('style',st||''); // visibilité de l'onglet : gérée par rcgTab, gardée telle quelle
+    if(a.innerHTML!==b.innerHTML)_morph(a,b);});}
 function openMergedRenduCgModal(limit,tab){
   limit=limit||6;
   const _modalWasOpen=document.body.classList.contains('modal-open');
@@ -4001,9 +4017,8 @@ function openMergedRenduCgModal(limit,tab){
   window._rcgRedraw=!!document.getElementById('rcc-wrap'); // même fenêtre redessinée (+/−, réglage) : pas de nouvelle animation
   // même fenêtre redessinée (Voir plus, +/−) : on garde la position de défilement
   var _rcgTop=window._rcgRedraw?((document.querySelector('#modal-root .sheet')||{}).scrollTop||0):0;
-  // PC : la page est dans le panneau (#pc-body) ; redessinée, elle ne rejoue pas son fondu et garde son défilement
-  var _pcb=window._rcgRedraw&&document.getElementById('pc-body'),_pcTop=_pcb?_pcb.scrollTop:0,_mr0=document.getElementById('modal-root');
-  if(_pcb&&_mr0){_mr0.classList.add('pc-noanim');clearTimeout(window._pcNaT);window._pcNaT=setTimeout(function(){_mr0.classList.remove('pc-noanim');},400);}
+  // PC : la page est dans le panneau (#pc-body) ; redessinée (les nœuds sont gardés, voir _rcgWrite), elle garde son défilement
+  var _pcb=window._rcgRedraw&&document.getElementById('pc-body'),_pcTop=_pcb?_pcb.scrollTop:0;
   // … sauf l'en-tête Congés, qui glisse de l'ancien état au nouveau (+/− CET, congés principaux)
   var _cgPrev=null;(function(){var rg=window._rcgRedraw&&window._rcgShown===1&&document.querySelector('#rcc-1 .cg-ring');if(!rg)return;
     var cu=_cgAnim.cur||{g:+rg.dataset.g,c:+rg.dataset.c,u:+rg.dataset.u};
@@ -4298,7 +4313,7 @@ function openMergedRenduCgModal(limit,tab){
   const tabBtnS='flex:1;padding:8px 4px;font-size:13px;border:none;cursor:pointer;border-radius:8px;text-align:center;';
   // titre suivant l'onglet affiché au moment où une autre page s'ouvre par-dessus
   const _rcgNb=_navPage('rcg',function(){return ['Rendus','Congés','Contrôle'][window._rcgShown||0];},function(){openMergedRenduCgModal(6,window._rcgShown||0);});
-  document.getElementById('modal-root').innerHTML=
+  _rcgWrite(
     '<div class="overlay"'+(_modalWasOpen?' style="animation:none"':'')+' onclick="if(event.target===this)closeModal()"><div class="sheet smod'+(_isPhone()?' tabmod sv-one" data-title="'+(tab===1?'Congés '+nowY:_SV_T[tab||0])+'"':'"')+(_modalWasOpen?' style="animation:none"':'')+'>'
     +'<div class="sh"></div>'+_rcgNb
     +'<div class="stabs-row">'
@@ -4329,7 +4344,7 @@ function openMergedRenduCgModal(limit,tab){
     +'</div>'
     +'</div>'
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button>'
-    +'</div></div>';
+    +'</div></div>');
   var _rd=window._rcgRedraw&&window._rcgShown===(tab||0);rcgTab(tab||0);if(_rd&&_rcgTop){var _rsh=document.querySelector('#modal-root .sheet');if(_rsh)_rsh.scrollTop=_rcgTop;}
   if(_pcb&&_rd)_pcb.scrollTop=_pcTop;
   // Voir plus : la fenêtre descend d'autant que les lignes ajoutées, le bouton reste sous le doigt
