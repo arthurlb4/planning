@@ -280,6 +280,11 @@ function openCongesModal(){
     +'</div></div>';
 }
 
+// Congés reportés de l'année d'avant : nombre (0 = aucun), type auquel ils s'ajoutent, date limite (fin d'année par défaut, accord IX.4.2)
+function adjCgRep(year,delta){if(!S.profile)return;var R=S.profile.cgRep=S.profile.cgRep||{},r=R[year]||{n:0};
+  r.n=Math.max(0,(r.n||0)+delta);if(r.n)R[year]=r;else delete R[year];saveState();updateCounters();openMergedRenduCgModal(6,1);}
+function setCgRepType(year,t){if(!S.profile||!CG_T[t])return;var r=(S.profile.cgRep||{})[year];if(!r)return;_haptic();r.t=t;saveState();updateCounters();openMergedRenduCgModal(6,1);}
+function setCgRepLim(year,v){if(!S.profile||!/^\d{4}-\d{2}-\d{2}$/.test(v||''))return;var r=(S.profile.cgRep||{})[year];if(!r)return;r.lim=v;r.limSet=1;saveState();updateCounters();openMergedRenduCgModal(6,1);}
 function adjSoldeAnnee(year,delta){
   const cur=getSoldeAnnee(year);
   const nv=Math.max(0,cur+delta);
@@ -2324,7 +2329,7 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
     if(cg.length){var n=0,g=0,rest=[];Object.keys(ys).forEach(function(y){var a=computeCongesRest(+y);n+=calcCongesUsedForYear(+y)-bu[y];g+=getCongesDroits(+y)-bd[y];rest.push(a+' j'+(Object.keys(ys).length>1?' en '+y:''));});
       var tc={};cg.forEach(function(k){var t=cgTypeOf(k);if(t)tc[t]=(tc[t]||0)+1;});var tl=Object.keys(CG_T).filter(function(t){return tc[t];}).map(function(t){return tc[t]+' '+CG_TS[t].toLowerCase();});
       // types choisis au-delà des droits de l'année (ex. une semaine en ancienneté pour 1 jour) : annoncé en rouge
-      var DR={cpp:getSoldeAnnee,anc:getCongesAnc,fra:function(y){return getFractionnes(y).total;},flo:getFlottants},warn=[];
+      var DR={},warn=[];Object.keys(CG_T).forEach(function(t){DR[t]=function(y){return cgRestByType(y).dr[t];};}); // reportés compris
       Object.keys(ys).forEach(function(y){var yk=_cgYearKeys(+y),T=S.cgT||{};Object.keys(DR).forEach(function(t){var sl=cg.filter(function(k){return k.slice(0,4)===y&&T[k]===t;}).length;if(!sl)return;
         var tot=yk.filter(function(k){return T[k]===t;}).length,d=DR[t](+y);if(tot>d)warn.push('Pas assez de '+(t==='anc'?'jours d’ancienneté':CG_TS[t].toLowerCase())+(Object.keys(ys).length>1?' en '+y:'')+' : '+sl+' choisi'+(sl>1?'s':'')+', '+Math.max(0,d-(tot-sl))+' disponible'+(d-(tot-sl)>1?'s':''));});});
       var _ex=cg.filter(function(k){return keep[k]==='cg'&&CK[k]!==OT[k];}).length,_eq=cg.filter(function(k){return keep[k]==='cg'&&CK[k]===OT[k];}).length,_cv=cg.filter(function(k){return keep[k]==='rend'||keep[k]==='rend-hist';}).length,_pl=function(n){return n>1?'s':'';};
@@ -2387,7 +2392,8 @@ function _cgLeftY(y,sel,cgk){sel=sel||{};cgk=cgk||{};if(!S.conges)S.conges={};va
 // ajoute des jours au type choisi ; en congé, seulement tant qu'il reste des jours de ce type (sinon refusés, avec un message)
 function _pmAdd(P,R,old){var t=P.type;P.warn=null;if(t!=='cg'){R.forEach(function(k){P.sel[k]=t;});return R;}
   var ct=P.cgT,base=Object.assign({},old||P.sel);R.forEach(function(k){delete base[k];});P.cgk=P.cgk||{};
-  var L={},ok=[],no={};R.slice().sort().forEach(function(k){var y=+k.slice(0,4);if((S.conges||{})[k]==='cg'&&cgTypeOf(k)===ct){P.sel[k]='cg';P.cgk[k]=ct;ok.push(k);return;}if(!L[y])L[y]=_cgLeftY(y,base,P.cgk);if(L[y][ct]>0){L[y][ct]--;ok.push(k);P.sel[k]='cg';P.cgk[k]=ct;}else{no[y]=(no[y]||0)+1;if(old&&old[k])P.sel[k]=old[k];else delete P.sel[k];}});
+  var L={},ok=[],no={};R.slice().sort().forEach(function(k){var y=+k.slice(0,4);if((S.conges||{})[k]==='cg'&&cgTypeOf(k)===ct){P.sel[k]='cg';P.cgk[k]=ct;ok.push(k);return;}
+    if(!L[y])L[y]=_cgLeftY(y,base,P.cgk);if(L[y][ct]>0){L[y][ct]--;ok.push(k);P.sel[k]='cg';P.cgk[k]=ct;}else{no[y]=(no[y]||0)+1;if(old&&old[k])P.sel[k]=old[k];else delete P.sel[k];}});
   var ys=Object.keys(no);if(ys.length)P.warn=ys.map(function(y){return 'Plus assez de '+_CGN[ct]+' en '+y+' : '+no[y]+' jour'+(no[y]>1?'s':'')+' non posé'+(no[y]>1?'s':'')+'. Choisir un autre type.';}).join('<br>');
   if(ys.length&&navigator.vibrate)try{navigator.vibrate([30,40,30]);}catch(e){}
   return ok;}
@@ -3987,6 +3993,22 @@ function _ephRowsHtml(yms,limit,sv){
       +'</div>';
   });
   return rendRows;}
+// Rendus / Congés / Contrôle redessinés (+/−, réglage) : seuls les nœuds qui changent sont remplacés, la fenêtre et ses cases restent
+// (rien ne réapparaît : pas de flash des cases, du flou de fond ni du défilement)
+function _morph(o,n){if(o.nodeType!==n.nodeType||o.nodeName!==n.nodeName){o.replaceWith(n);return;}
+  if(o.nodeType===3||o.nodeType===8){if(o.data!==n.data)o.data=n.data;return;}if(o.nodeType!==1)return;
+  [].slice.call(o.attributes).forEach(function(at){if(!n.hasAttribute(at.name))o.removeAttribute(at.name);});
+  [].slice.call(n.attributes).forEach(function(at){if(o.getAttribute(at.name)!==at.value)o.setAttribute(at.name,at.value);});
+  if((o.tagName==='INPUT'||o.tagName==='SELECT'||o.tagName==='TEXTAREA')&&n.hasAttribute('value')&&o.value!==n.getAttribute('value'))o.value=n.getAttribute('value');
+  var oc=[].slice.call(o.childNodes),nc=[].slice.call(n.childNodes);
+  for(var i=0;i<nc.length;i++){if(i<oc.length)_morph(oc[i],nc[i]);else o.appendChild(nc[i]);}
+  for(var j=nc.length;j<oc.length;j++)oc[j].remove();}
+function _rcgWrite(html){var mr=document.getElementById('modal-root'),old=window._rcgRedraw&&mr.querySelector('#rcc-wrap');
+  if(!old){mr.innerHTML=html;return;}
+  var t=document.createElement('template');t.innerHTML=html;var nw=t.content.querySelector('#rcc-wrap');if(!nw){mr.innerHTML=html;return;}
+  ['rcc-0','rcc-1','rcc-2'].forEach(function(id){var a=old.querySelector('#'+id),b=nw.querySelector('#'+id);if(!a||!b)return;
+    var st=a.getAttribute('style');b.setAttribute('style',st||''); // visibilité de l'onglet : gérée par rcgTab, gardée telle quelle
+    if(a.innerHTML!==b.innerHTML)_morph(a,b);});}
 function openMergedRenduCgModal(limit,tab){
   limit=limit||6;
   const _modalWasOpen=document.body.classList.contains('modal-open');
@@ -3995,6 +4017,8 @@ function openMergedRenduCgModal(limit,tab){
   window._rcgRedraw=!!document.getElementById('rcc-wrap'); // même fenêtre redessinée (+/−, réglage) : pas de nouvelle animation
   // même fenêtre redessinée (Voir plus, +/−) : on garde la position de défilement
   var _rcgTop=window._rcgRedraw?((document.querySelector('#modal-root .sheet')||{}).scrollTop||0):0;
+  // PC : la page est dans le panneau (#pc-body) ; redessinée (les nœuds sont gardés, voir _rcgWrite), elle garde son défilement
+  var _pcb=window._rcgRedraw&&document.getElementById('pc-body'),_pcTop=_pcb?_pcb.scrollTop:0;
   // … sauf l'en-tête Congés, qui glisse de l'ancien état au nouveau (+/− CET, congés principaux)
   var _cgPrev=null;(function(){var rg=window._rcgRedraw&&window._rcgShown===1&&document.querySelector('#rcc-1 .cg-ring');if(!rg)return;
     var cu=_cgAnim.cur||{g:+rg.dataset.g,c:+rg.dataset.c,u:+rg.dataset.u};
@@ -4030,7 +4054,8 @@ function openMergedRenduCgModal(limit,tab){
   const cgWinter=_fr.cgWinter,cgAutumn=_fr.cgAutumn,fractForfait=_fr.forfait,fractBase=_fr.base,fractHiver=_fr.hiver,fractAutomne=_fr.automne,fractTotal=_fr.total;
   const flottants=getFlottants(nowY);
   // Effective total
-  const soldeEffectif=soldeNow+ancNow+fractTotal+flottants;
+  const repNow=getCongesRep(nowY),repC=cgRepConf(nowY);
+  const soldeEffectif=repNow+soldeNow+ancNow+fractTotal+flottants;
   const restNow=Math.max(0,soldeEffectif-usedNow-cet);
   const _adjBtn=(fn,arg,lbl)=>`<button class="adj-pill" onclick="${fn}(${arg})">${lbl}</button>`; // pastille, comme les boutons de report
   const _rr=(label,val,color='var(--text2)',right='')=>`<div class="recap-row"><span style="color:var(--text3)">${label}</span><div style="display:flex;align-items:center;gap:6px">${right}<b style="color:${color};min-width:28px;text-align:right">${val}</b></div></div>`;
@@ -4042,7 +4067,8 @@ function openMergedRenduCgModal(limit,tab){
     (function(){
       // restants / droits pour chaque type (jours posés répartis par type : choisi, sinon principaux d'abord)
       var RB=cgRestByType(nowY);
-      var rd=function(t,dr){var r=RB.left[t];return `<span style="color:${r<0?'var(--red)':r>0?'var(--green)':'var(--text3)'}">${r}</span><span style="color:var(--text3);font-weight:400"> / ${dr} j</span>`;};
+      // droits du type, reportés compris (RB.dr)
+      var rd=function(t){var r=RB.left[t];return `<span style="color:${r<0?'var(--red)':r>0?'var(--green)':'var(--text3)'}">${r}</span><span style="color:var(--text3);font-weight:400"> / ${RB.dr[t]} j</span>`;};
       var row=function(l,t,dr){return `<div class="recap-row"><span style="color:var(--text3)">${l}</span><b>${rd(t,dr)}</b></div>`;};
       var hd=t=>`${t}<span style="float:right;text-transform:none;letter-spacing:0;font-weight:400">restants / droits</span>`;
       var cpp=`<div class="recap-row"><span style="color:var(--text3)">Congés principaux</span><div style="display:flex;align-items:center;gap:6px">${_adjBtn('adjSoldeAnnee',nowY+',-1','−')}${_adjBtn('adjSoldeAnnee',nowY+',1','+')}<b style="text-align:right">${rd('cpp',soldeNow)}</b></div></div>`;
@@ -4052,7 +4078,15 @@ function openMergedRenduCgModal(limit,tab){
           +`<div class="recap-row"><span style="color:var(--text3)">Forfait ancienneté</span><b style="color:${fractForfait?'var(--text2)':'var(--text3)'};font-weight:400">${fractBase} j</b></div>`
           +`<div class="recap-row"><span style="color:var(--text3)">Hiver ${_per('15/01–15/03')} ${per(0,0,cgWinter)}</span><b style="color:${fractHiver?'var(--text2)':'var(--text3)'};font-weight:400">${fractHiver} j</b></div>`
           +`<div class="recap-row"><span style="color:var(--text3)">Automne ${_per('15/09–30/11')} ${per(0,0,cgAutumn)}</span><b style="color:${fractAutomne?'var(--text2)':'var(--text3)'};font-weight:400">${fractAutomne} j</b></div>`)
-        +_card('Flottants',row('Fériés dimanche','flo',flottants));
+        +_card('Flottants',row('Fériés dimanche','flo',flottants))
+        +(function(){
+      // Reportés de l'année d'avant (accord IX.4.2) : des jours en plus sur un type existant (principaux par défaut), jusqu'à une date limite
+      var _lim=repC?new Date(repC.lim+'T12:00:00'):null,_past=repC&&dk(NOW)>repC.lim;
+      var rep=`<div class="recap-row"><span style="color:var(--text3)">Reportés de ${nowY-1}</span><div style="display:flex;align-items:center;gap:6px">${_adjBtn('adjCgRep',nowY+',-1','−')}${_adjBtn('adjCgRep',nowY+',1','+')}<b style="min-width:26px;text-align:right;color:${repC?'var(--green)':'var(--text3)'}">${repC?repC.n:0} j</b></div></div>`
+        +(repC?`<div style="font-size:11px;color:var(--text3);margin:4px 0 4px">Ajoutés aux</div><div class="cv-seg" style="margin-bottom:8px">${Object.keys(CG_T).map(function(t){return '<button type="button"'+(repC.t===t?' class="on"':'')+' onclick="setCgRepType('+nowY+',\''+t+'\')">'+CG_TS[t]+'</button>';}).join('')}</div>`
+          +`<div class="recap-row"><span style="color:var(--text3)">À prendre avant le</span><input type="date" value="${repC.lim}" min="${nowY}-01-01" max="${nowY}-12-31" onchange="setCgRepLim(${nowY},this.value)" style="font-size:13px;padding:3px 8px;border-radius:10px;border:0.5px solid var(--border);background:var(--btn);color:${_past?'var(--text3)':'var(--text)'};font-family:var(--font)"></div>`
+          +(_past&&repNow<repC.n?`<div style="font-size:11px;color:var(--text3);margin:2px 0 4px">${repC.n-repNow} j non pris avant le ${_lim.getDate()} ${MCs[_lim.getMonth()].toLowerCase()} : perdus.</div>`:''):'');
+      return _card('Reportés',rep);})();
     })()
     +_card('Total',`<div class="recap-row"><span style="color:var(--text3)">Droits de l’année</span><b style="color:var(--text)">${soldeEffectif} j</b></div>`
     +_rr('Mis en CET',cet+' j','var(--amber)',_adjBtn('adjCET','-1,'+nowY,'−')+_adjBtn('adjCET','1,'+nowY,'+'))
@@ -4281,7 +4315,7 @@ function openMergedRenduCgModal(limit,tab){
   const tabBtnS='flex:1;padding:8px 4px;font-size:13px;border:none;cursor:pointer;border-radius:8px;text-align:center;';
   // titre suivant l'onglet affiché au moment où une autre page s'ouvre par-dessus
   const _rcgNb=_navPage('rcg',function(){return ['Rendus','Congés','Contrôle'][window._rcgShown||0];},function(){openMergedRenduCgModal(6,window._rcgShown||0);});
-  document.getElementById('modal-root').innerHTML=
+  _rcgWrite(
     '<div class="overlay"'+(_modalWasOpen?' style="animation:none"':'')+' onclick="if(event.target===this)closeModal()"><div class="sheet smod'+(_isPhone()?' tabmod sv-one" data-title="'+(tab===1?'Congés '+nowY:_SV_T[tab||0])+'"':'"')+(_modalWasOpen?' style="animation:none"':'')+'>'
     +'<div class="sh"></div>'+_rcgNb
     +'<div class="stabs-row">'
@@ -4312,8 +4346,9 @@ function openMergedRenduCgModal(limit,tab){
     +'</div>'
     +'</div>'
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button>'
-    +'</div></div>';
+    +'</div></div>');
   var _rd=window._rcgRedraw&&window._rcgShown===(tab||0);rcgTab(tab||0);if(_rd&&_rcgTop){var _rsh=document.querySelector('#modal-root .sheet');if(_rsh)_rsh.scrollTop=_rcgTop;}
+  if(_pcb&&_rd)_pcb.scrollTop=_pcTop;
   // Voir plus : la fenêtre descend d'autant que les lignes ajoutées, le bouton reste sous le doigt
   if(window._rcgMoreTop!=null){var _mt=window._rcgMoreTop,_mb=document.getElementById('rcg-more'),_msh=document.querySelector('#modal-root .sheet');window._rcgMoreTop=null;
     if(_mb&&_msh)_msh.scrollTop+=_mb.getBoundingClientRect().top-_mt;}if(_rd&&_cgPrev&&(tab||0)===1)_cgAnim(_cgPrev);if((tab||0)===2&&!_rd)_cptAnim(document.getElementById('cpt-card'));

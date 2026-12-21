@@ -59,7 +59,7 @@ function pcSettings(){if(document.body.classList.contains('pc-set')){pcSetClose(
 // page mise de côté : remise dès que les réglages sont partis (fermés), abandonnée si une autre page les a remplacés
 function _pcUnstash(){var st=window._pcStash,mr=document.getElementById('modal-root');if(!st||!mr||mr.querySelector('#stc-0'))return;
   window._pcStash=null;var og=document.getElementById('pc-ghost');if(og)og.remove();
-  if(!mr.querySelector('.overlay')){mr.innerHTML='';mr.classList.add('pc-noanim');setTimeout(function(){mr.classList.remove('pc-noanim');},400);st.n.forEach(function(x){mr.appendChild(x);});_NAV=st.nav;if(!document.body.classList.contains('modal-open'))_lockBodyScroll();pcSync();}}
+  if(!mr.querySelector('.overlay')){mr.innerHTML='';st.n.forEach(function(x){mr.appendChild(x);[].forEach.call(x.querySelectorAll?x.querySelectorAll('.sheet'):[],function(e){e.style.setProperty('animation','none','important');});});_NAV=st.nav;if(!document.body.classList.contains('modal-open'))_lockBodyScroll();pcSync();}}
 (function(){var c0=window.closeModal;if(typeof c0!=='function')return;
   window.closeModal=function(){var r=c0.apply(this,arguments);_pcUnstash();return r;};})();
 document.addEventListener('mousedown',function(e){if(!document.body.classList.contains('pc-set'))return;var t=e.target;
