@@ -160,6 +160,8 @@ public class Mpv
     // plein écran : la vidéo occupe tout l'écran (le lecteur de la page aussi), placée par la coque sans attendre la page ;
     // sortie : positions encore « plein écran » envoyées par la page (pas encore remise en page) ignorées jusqu'à la vraie
     public bool Full, ExitPending;
+    // plein écran avec le panneau de la page ouvert (programme, match) : la vidéo suit le cadre de la page (réduite à gauche)
+    public bool FullSide => Full && ((bool?)rect?["side"] ?? false);
     public bool FullSized(JsonObject r)
     {
         if (r == null || ((bool?)r["hidden"] ?? false)) return false;
@@ -225,7 +227,7 @@ public class Mpv
         if (f.IsDisposed || Holding || f.Veiled) return;
         var r = rect; bool on = proc != null && r != null && !((bool?)r["hidden"] ?? false);
         if (!on) { if (f.Video.Visible) f.Video.Visible = false; return; }
-        if (Full) { var fb = new Rectangle(Point.Empty, f.ClientSize); if (f.Video.Bounds != fb) { f.Video.Bounds = fb; FitChild(); } if (!f.Video.Visible) f.Video.Visible = true; return; }
+        if (Full && !FullSide) { var fb = new Rectangle(Point.Empty, f.ClientSize); if (f.Video.Bounds != fb) { f.Video.Bounds = fb; FitChild(); } if (!f.Video.Visible) f.Video.Visible = true; return; }
         double k = f.Scale;
         int x = (int)Math.Floor((double)r["x"]! * k) - 2, y = (int)Math.Floor((double)r["y"]! * k) - 2;
         int x2 = (int)Math.Ceiling(((double)r["x"]! + (double)r["w"]!) * k) + 2, y2 = (int)Math.Ceiling(((double)r["y"]! + (double)r["h"]!) * k) + 2;

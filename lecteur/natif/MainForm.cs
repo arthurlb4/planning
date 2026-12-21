@@ -402,7 +402,7 @@ public class MainForm : Form
         base.OnResize(e);
         // plein écran : la vidéo occupe toujours toute la fenêtre, à chaque étape du changement de taille (sinon elle restait
         // décalée, à la place qu'elle avait à côté de la liste, le temps que la page se remette en page)
-        if (Video.Visible && mpv != null && mpv.Full) { var fb = new Rectangle(Point.Empty, ClientSize); if (Video.Bounds != fb) { Video.Bounds = fb; mpv.FitChild(); } }
+        if (Video.Visible && mpv != null && mpv.Full && !mpv.FullSide) { var fb = new Rectangle(Point.Empty, ClientSize); if (Video.Bounds != fb) { Video.Bounds = fb; mpv.FitChild(); } }
         // pendant qu'on tire un bord : le lecteur = la fenêtre moins les marges fixes de la page (liste, barres), calculé ici à
         // chaque mouvement sans attendre la page ; l'image reste aux proportions de la vidéo (cadre intérieur, voir VideoPanel)
         else if (Sizing)
