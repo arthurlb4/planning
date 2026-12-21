@@ -1069,7 +1069,7 @@ body.hassrc #vbar .vsrc{display:inline-flex}
 .dli.full{background:var(--ring);color:var(--bg2);cursor:default}.dli.full::before{display:none}.dli.full:hover{transform:none}
 /* trois états : vide (pas sur le PC, cliquable pour le télécharger), bleu (commencé, pas fini), plein (téléchargé) ; pas d'anneau */
 .dli::before{background:var(--track)!important}.dli.full{pointer-events:none}
-.mdli{font-size:12px;color:var(--text2);white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:-2px}.dli.busyq{cursor:default}
+.mdli{font-size:12px;color:var(--text2);white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:10px}.dli.busyq{cursor:default}
 /* commencé, pas fini : le contour du rond se remplit en bleu (même bleu que les barres de la fenêtre Téléchargements, fixe : le thème
    « verre » redéfinit --blue en blanc) */
 .dli.mid{color:#fff;background:rgba(255,255,255,.12)}.dli.mid::before{inset:-5px;background:conic-gradient(#3b82f6 calc(var(--p,0) * 1turn), rgba(255,255,255,.22) 0)!important}   /* rond de la taille du rond plein, contour autour, à l'extérieur */   /* contour qui se remplit */
@@ -3651,6 +3651,29 @@ async function ixMetaFill() {
   }
   if (n) vodCacheClear();
 }
+/* Films et séries à venir (TMDB) pour Prochainement : séries dont la première diffusion est dans les 6 prochains mois, films
+   à venir en France ; les plus attendus (popularité), relus une fois par jour */
+const UPC = { data: null, run: false, at: 0 };
+async function upFill() {
+  if (UPC.run || (UPC.data && Date.now() - UPC.at < 864e5) || !LS.get('pref.tmdb', '')) return; UPC.run = true;
+  try {
+    const c = await DB.cacheGet('upc1').catch(() => null);
+    if (c && Date.now() - c.at < 864e5) { UPC.data = c.data; UPC.at = c.at; vodCacheClear(); ixRefresh(); }
+    else {
+      const d0 = new Date().toISOString().slice(0, 10), d1 = new Date(Date.now() + 183 * 864e5).toISOString().slice(0, 10), ids = [], meta = {};
+      const get = (path, q) => tmdb(path, q).then(j => (j && j.results) || []).catch(() => []);
+      const [tv1, tv2, mv1, mv2] = await Promise.all([
+        get('/discover/tv', { 'first_air_date.gte': d0, 'first_air_date.lte': d1, sort_by: 'popularity.desc', page: 1 }), get('/discover/tv', { 'first_air_date.gte': d0, 'first_air_date.lte': d1, sort_by: 'popularity.desc', page: 2 }),
+        get('/movie/upcoming', { region: 'FR', page: 1 }), get('/movie/upcoming', { region: 'FR', page: 2 })]);
+      const add = (r, k) => { const dt = r.release_date || r.first_air_date || ''; if (!dt || dt < d0 || !r.poster_path) return; const id = k + r.id; if (meta[id]) return;
+        meta[id] = { k, t: r.title || r.name || '', o: r.original_title || r.original_name || '', y: +dt.slice(0, 4) || 0, p: r.poster_path, l: r.original_language || '', d: dt, pp: +r.popularity || 0 }; ids.push(id); };
+      tv1.concat(tv2).sort((a, b) => b.popularity - a.popularity).slice(0, 20).forEach(r => add(r, 's'));
+      mv1.concat(mv2).sort((a, b) => b.popularity - a.popularity).slice(0, 20).forEach(r => add(r, 'm'));
+      UPC.data = { ids, meta }; UPC.at = Date.now(); if (ids.length) DB.cachePut({ id: 'upc1', at: UPC.at, data: UPC.data }).catch(() => {});
+      if (ids.length) { vodCacheClear(); ixRefresh(); }
+    }
+  } finally { UPC.run = false; }
+}
 // titre hors abonnement (fiche TMDB) : « tor » marque qu'il ne vient pas du serveur IPTV
 function virtItem(id, m, tor) {
   let v = IX.virt.get(id);
@@ -3741,7 +3764,7 @@ document.addEventListener('scroll', e => { if (e.target.closest && e.target.clos
 // accueil redessiné avec les films trouvés, au même endroit (pas pendant un aperçu, une fiche ouverte ou un glissement)
 async function ixRefresh() {
   const b = document.body.classList;
-  if (!b.contains('vod') || V.q || !['home', 'movie'].includes(V.tab)) return;
+  if (!b.contains('vod') || V.q || !['home', 'movie', 'series'].includes(V.tab)) return;
   if (HOV.el || $('#vodModal').classList.contains('open') || document.querySelector('.vscroll.drag')) { setTimeout(ixRefresh, 5000); return; }
   const top = $('#vod').scrollTop, rows = [...document.querySelectorAll('#vod .vscroll')].map(x => x.scrollLeft);
   await renderVod();
@@ -5912,7 +5935,7 @@ function hovInline(poster, it) {
       // Historique (affiches à la suite) : même chose, sans pousser les suivantes (marge droite négative)
       if (poster.closest('.hgrid')) { const g = poster.closest('.hgrid').getBoundingClientRect(), over = a0.left + w - g.right, ml = over > 0 ? -Math.min(over, a0.left - g.left) : 0;
         poster.style.marginLeft = ml + 'px'; poster.style.marginRight = (a0.width - w - ml) + 'px'; }
-      poster.querySelector('.im').insertAdjacentHTML('beforeend', `<span class="xpb"><span class="bt"><span class="btn primary" data-hplay><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${it.kind === 'series' ? 'Épisodes' : 'Lecture'}</span><span class="btn" data-hinfo>Plus d'infos</span><span class="hfb">${fbButtons(it, 'fbi').replace(/<button /g, '<span ').replace(/<\/button>/g, '</span>')}</span></span>
+      poster.querySelector('.im').insertAdjacentHTML('beforeend', `<span class="xpb"><span class="bt"><span class="btn primary" data-hplay><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${it.kind === 'series' ? 'Épisodes' : 'Lecture'}</span><span class="btn" data-hinfo>Plus d'infos</span><span class="hfb">${fbButtons(it, 'fbi').replace(/<button /g, '<span ').replace(/<\/button>/g, '</span>')}${poster.closest('[data-mix]') ? '<span class="fbi" data-mixhide title="Retirer de Notre sélection"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></span>' : ''}</span></span>
         <span class="mt">${esc([noteTxt(it), (it.services || []).join(', ')].filter(Boolean).join(' · '))}</span></span>`);
       setTimeout(() => { const sc = poster.closest('.vscroll'); if (!sc || HOV.el !== poster || HOV.pinned) return; const a = poster.getBoundingClientRect(), bb = sc.getBoundingClientRect();
         if (a.right > bb.right - 8) { HOV.auto = Date.now(); sc.scrollBy({ left: a.right - bb.right + 16, behavior: 'smooth' }); } }, 320);
@@ -5936,6 +5959,10 @@ document.addEventListener('click', e => {
     return;
   }
   if (e.target.closest('[data-trash],[data-hplay]:not([data-hplay=""])') || p.dataset.jfv) { hovClose(true); return; }   // ✓ ✕ corbeille, Ma médiathèque : traités plus loin   // Reprendre : ✓ / ✕ traités plus loin
+  // Notre sélection : titre retiré (sans « ne pas recommander » : rien ne change pour les recommandations)
+  if (e.target.closest('[data-mixhide]')) { e.stopPropagation(); e.preventDefault();
+    const o = LS.get('vod.mixhide', {}) || {}; o[gKey(it)] = Date.now(); const ks = Object.keys(o); if (ks.length > 500) ks.sort((a, b) => o[a] - o[b]).slice(0, ks.length - 500).forEach(z => delete o[z]); LS.set('vod.mixhide', o);
+    hovClose(true); p.style.transition = 'opacity .3s'; p.style.opacity = '0'; setTimeout(() => p.remove(), 300); vodCacheClear(); toast('Retiré de Notre sélection'); return; }
   const fb = e.target.closest('.hfb [data-fb]');
   if (fb) {
     e.stopPropagation(); e.preventDefault();
@@ -6792,7 +6819,7 @@ async function recSeed(it) {
 }
 async function forYou(kinds) {
   if (!V.data) return null;
-  const now = Date.now(), seeds = new Map();
+  const now = Date.now(), seeds = new Map(), P0 = popIndex(V.data.items);
   histAll().forEach(e => {
     const it = itemByKey(e.k); if (!it) return;
     const part = e.k[0] === 's' ? 1 : Math.max(0.3, Math.min(1, e.dur ? e.pos / e.dur * 1.4 : 0.5));
@@ -6812,7 +6839,17 @@ async function forYou(kinds) {
   });
   // « ne pas recommander » : ses titres semblables pénalisés (5 derniers avis)
   const noIts = Object.entries(FB).filter(([, e]) => e.no).sort((a, b) => b[1].at - a[1].at).slice(0, 5).map(([g, e]) => fbIt(g, e)).filter(Boolean);
-  const top = [...seeds.values()].sort((a, b) => b.w - a.w).slice(0, 8);
+  /* tirage du jour (même résultat toute la journée, autre le lendemain) : l'accueil ne propose plus chaque jour la même chose */
+  const day = Math.floor(now / 864e5); let rs = (day % 2147483646) + 1; const rnd = () => (rs = rs * 16807 % 2147483647) / 2147483647;
+  /* mes notes SensCritique (fiches retrouvées par la synchronisation) : 8 et plus → point de départ, 4 tirés chaque jour
+     parmi eux ; 4 et moins → titres semblables pénalisés comme « ne pas recommander » */
+  const SR = await Promise.race([scRates().catch(() => null), new Promise(r => setTimeout(() => r(null), 1500))]), scd = (LS.get('dev.scc', {}) || {}).d || {};
+  if (SR) { const toIt = (id, e) => { const tm = scd['s' + id]; if (!tm) return null; const k0 = (e.u === 4 ? 's' : 'm') + tm; return popMatch(k0, P0, { [k0]: { k: k0[0], t: e.t, y: e.y } }) || virtItem(k0, { t: e.t, y: e.y }); };
+    const likes = Object.entries(SR).filter(([, e]) => e.me >= 8).map(([id, e]) => [id, e, rnd()]).sort((a, b) => a[2] - b[2]).slice(0, 4);
+    likes.forEach(([id, e]) => { const it = toIt(id, e); if (!it) return; const k = itemKey(it), o = seeds.get(k); if (!o || o.w < 0.9 + (e.me - 8) * 0.1) seeds.set(k, { it, w: 0.9 + (e.me - 8) * 0.1, vu: true, sc: e.me }); });
+    Object.entries(SR).filter(([, e]) => e.me && e.me <= 4).slice(0, 5).forEach(([id, e]) => { const it = toIt(id, e); if (it) noIts.push(it); }); }
+  // 8 points de départ : les 4 qui comptent le plus, et 4 tirés au sort parmi les 16 suivants (poids gardés)
+  const srt = [...seeds.values()].sort((a, b) => b.w - a.w), top = srt.slice(0, 4).concat(srt.slice(4, 20).map(x => [x, rnd()]).sort((a, b) => a[1] - b[1]).slice(0, 4).map(x => x[0]));
   if (!top.length) return null;
   const datas = await Promise.all(top.map(x => recSeed(x.it).catch(() => null)));
   const P = popIndex(V.data.items), meta = {}, gw = {}, cand = new Map();
@@ -6835,7 +6872,7 @@ async function forYou(kinds) {
     const f = fbOf(it); if (f && (f.no || f.seen) || c.s <= 0) continue;
     const genre = c.g.length ? c.g.reduce((a, g) => a + (gw[g] || 0), 0) / gmax / c.g.length : 0;
     const qual = Math.max(0, Math.min(1, (c.v - 5) / 3.5)) * (c.n >= 30 ? 1 : 0.5);
-    pool.push({ it, sc: 0.65 * c.s / smax + 0.25 * genre + 0.1 * qual, from: c.by.indexOf(Math.max(...c.by)) });
+    pool.push({ it, sc: (0.65 * c.s / smax + 0.25 * genre + 0.1 * qual) * (0.8 + 0.4 * rnd()), from: c.by.indexOf(Math.max(...c.by)) });   // un peu de hasard du jour
   }
   // sélection variée : chaque titre déjà pris pour un même film de départ réduit un peu les suivants venant de lui
   const all = [], cnt = {};
@@ -6844,17 +6881,18 @@ async function forYou(kinds) {
     pool.forEach((p, i) => { const v = p.sc * Math.pow(0.8, cnt[p.from] || 0); if (v > bv) { bv = v; bi = i; } });
     const p = pool.splice(bi, 1)[0]; all.push(p.it); cnt[p.from] = (cnt[p.from] || 0) + 1;
   }
-  // « Parce que vous avez regardé … » : les deux titres vus qui comptent le plus
+  // « Parce que vous avez regardé / aimé … » : 2 titres vus parmi les points de départ, autres chaque jour
   const because = [];
-  top.forEach((x, i) => {
+  top.map((x, i) => [x, i, rnd()]).sort((a, b) => a[2] - b[2]).forEach(([x, i]) => {
     if (!x.vu || because.length >= 2 || !datas[i]) return;
     const l = popList(datas[i].recs.map(r => r.k), P, meta, kinds).filter(o => !seeds.has(itemKey(o)));
-    if (l.length >= 4) because.push({ seed: x.it, items: l.slice(0, 20) });
+    if (l.length >= 4) because.push({ seed: x.it, sc: x.sc, items: l.slice(0, 20) });
   });
   return { all, because };
 }
 // catalogue venu de TMDB seulement (mode torrent, ou pas d'abonnement) : tous les titres TMDB sont montrés, pas seulement ceux du serveur
 const vodNoSub = () => !S.pl || !epgCtx() || (vodSrc() === 'tor' && !!LS.get('pref.tmdb', ''));
+const mixHid = it => { const o = LS.get('vod.mixhide', {}) || {}, t = o[gKey(it)]; return !!t && Date.now() - t < 365 * 864e5; };
 function popList(idsArr, P, meta, kinds) { const seen = new Set(), out = []; for (const id of idsArr) { if (!kinds.includes(id[0])) continue; const it = popMatch(id, P, meta) || (((V.data && V.data.noSub) || vodNoSub()) && meta[id] && meta[id].t ? virtItem(id, meta[id]) : ixVirtual(id, meta[id])); if (it && !seen.has(it)) { seen.add(it); out.push(it); } } return out; }
 async function renderVod() {
   const box = $('#vodInner'), tab0 = V.tab;
@@ -6979,7 +7017,7 @@ async function renderVod() {
       h += '<!--MIX-->';                                   // « Notre sélection », composée plus bas une fois toutes les sources lues
       V.fy = FY;
       if (FY && FY.all.length >= 4) h += vodRow('Pour vous', 'd\'après ce que vous regardez', FY.all);
-      if (FY) FY.because.forEach(b => { bc += vodRow('Parce que vous avez regardé ' + b.seed.name, '', b.items); });
+      if (FY) FY.because.forEach(b => { bc += vodRow((b.sc ? 'Parce que vous avez aimé ' : 'Parce que vous avez regardé ') + b.seed.name, b.sc ? 'noté ' + b.sc + '/10 sur SensCritique' : '', b.items); });
     }
     if (POP) {
       const P = popIndex(all);
@@ -7053,12 +7091,12 @@ async function renderVod() {
         const SHORT = { "Palmes d'or": "Palme d'or", 'César du meilleur film': 'César', 'Oscars du meilleur film': 'Oscar', "Lions d'or de Venise": "Lion d'or", "Ours d'or de Berlin": "Ours d'or", 'Oscars du meilleur film international': 'Oscar international' };
         const pr = []; prix.forEach(p => p.l.slice(0, 12).forEach(it => { const y = p.y.get('m' + (it.tmdb || '')) || it.year || ''; pr.push([it, (SHORT[p.n] || p.n) + (y ? ' ' + y : '')]); }));
         const SRC = [[V.fy ? V.fy.all : [], 'Pour vous'], [nfx, 'Top 10 Netflix'], [wTop, 'On en parle'], [vNew, 'Nouveau en VOD'], [rot(pr, day * 7), null], [bsl, 'Suivi sur BetaSeries'], [tkT, 'Tendance Trakt'], [cin, 'Au cinéma']]
-          .map(([l, w]) => ({ l: l.map(x => Array.isArray(x) ? x : [x, w]).filter(([it]) => !seen.has(itemKey(it))), i: 0 })).filter(x => x.l.length);
+          .map(([l, w], si) => ({ l: (w === null ? l : rot(l.slice(0, 40), day * 3 + si)).map(x => Array.isArray(x) ? x : [x, w]).filter(([it]) => !seen.has(itemKey(it)) && !mixHid(it)), i: 0 })).filter(x => x.l.length);
         const out = [], used = new Set(); let k = day % Math.max(1, SRC.length), guard = 0;
         while (out.length < 30 && SRC.some(x => x.i < x.l.length) && guard++ < 1000) {
           const S0 = SRC[k++ % SRC.length]; while (S0.i < S0.l.length) { const [it, w] = S0.l[S0.i++]; if (used.has(it)) continue; used.add(it); out.push([it, w]); break; }
         }
-        const mix = out.length >= 6 ? `<div class="vrow"><h3>Notre sélection<small>un peu de tout : nouveautés, primés, populaires, tendances, pour vous</small></h3><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${out.map(([it, w]) => posterHtml(it, V.shown.push(it) - 1).replace('<div class="im">', `<div class="im"><span class="why">${esc(w)}</span>`)).join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>` : '';
+        const mix = out.length >= 6 ? `<div class="vrow" data-mix="1"><h3>Notre sélection<small>un peu de tout : nouveautés, primés, populaires, tendances, pour vous</small></h3><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${out.map(([it, w]) => posterHtml(it, V.shown.push(it) - 1).replace('<div class="im">', `<div class="im"><span class="why">${esc(w)}</span>`)).join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>` : '';
         h = h.replace('<!--MIX-->', mix);
       }
       // Rangées par genre : en alternance les sorties récentes du genre (TMDB), les derniers ajouts du catalogue dans ce
@@ -7113,6 +7151,7 @@ async function renderVod() {
   /* Prochainement (sous Ma liste) : titres récents (sortis depuis un an ou à venir) cherchés mais pas encore trouvés dans les
      indexeurs ; ils rejoignent les autres rangées dès qu'une recherche en coulisse les trouve */
   if (h.includes('<!--SOON-->')) {
+    upFill();
     const ix = ixGet(), kd = V.tab === 'movie' ? 'm' : V.tab === 'series' ? 's' : 'ms', meta = (TM.data && TM.data.meta) || {};
     const y0 = new Date().getFullYear() - 1, since = Date.now() - 365 * 864e5, mlk = new Set(myListRaw().flatMap(x => [x.k, x.g]).filter(Boolean));
     const soon = Object.keys(ix).filter(id => kd.includes(id[0]) && ix[id] && !ix[id].ok).map(id => {
@@ -7120,9 +7159,18 @@ async function renderVod() {
       if (v && !v.cover && e.c) v.cover = e.c;
       /* seulement ce qui t'intéresse : fiche ouverte, Ma liste, SensCritique, ou grand succès TMDB (très populaire ou très voté) */
       const want = e.f || e.sc || (meta[id] && meta[id].sc) || (e.pp || 0) >= 40 || (e.vn || 0) >= 1000 || (v && (mlk.has(itemKey(v)) || mlk.has(gKey(v))));
-      const ok = v && want && (e.d ? Date.parse(e.d) >= since : (v.year || 0) >= y0);
-      return ok ? { v, k: e.d ? Date.parse(e.d) : (v.year || 0) * 1e10 } : null; }).filter(Boolean).sort((a, b) => b.k - a.k).map(x => x.v);
-    h = h.replace('<!--SOON-->', () => soon.length ? vodRow('Prochainement', 'récents, pas encore dans vos indexeurs · ils rejoindront les autres rangées dès qu’ils y seront', soon.slice(0, 40), false, true).replace('class="vrow"', 'class="vrow" data-soon="1"') : '');
+      // pas de date ni d'année une fois la fiche relue (pa) : pas encore sorti, date inconnue → gardé
+      const ok = v && want && (e.d ? Date.parse(e.d) >= since : (v.year || 0) >= y0 || (!v.year && e.pa));
+      return ok ? { v, k: e.d ? Date.parse(e.d) : v.year ? Date.UTC(v.year, 0, 1) : 4e12 } : null; }).filter(Boolean);
+    /* pas encore sortis, d'après TMDB (séries et films à venir, les plus attendus) : jamais dans les indexeurs, donc jamais
+       « cherchés et pas trouvés » ; ajoutés directement */
+    const have = new Set(soon.map(x => x.v));
+    ((UPC.data && UPC.data.ids) || []).forEach(id => { if (!kd.includes(id[0])) return; const m = UPC.data.meta[id], v = IX.virt.get(id) || virtItem(id, m);
+      const f = fbOf(v); if (have.has(v) || (f && (f.seen || f.no)) || mixHid(v)) return; have.add(v); soon.push({ v, k: Date.parse(m.d) || 4e12 }); });
+    // à venir d'abord (le plus proche en tête), puis sortis récemment (le plus récent en tête)
+    const now0 = Date.now(); soon.sort((a, b) => (b.k > now0) - (a.k > now0) || (a.k > now0 ? a.k - b.k : b.k - a.k));
+    soon.splice(0, soon.length, ...soon.map(x => x.v));
+    h = h.replace('<!--SOON-->', () => soon.length ? vodRow('Prochainement', 'à venir et récents, pas encore dans vos indexeurs · ils rejoindront les autres rangées dès qu’ils y seront', soon.slice(0, 40), false, true).replace('class="vrow"', 'class="vrow" data-soon="1"') : '');
     if (vodVirt()) ixMetaFill();
   }
   // Accueil, Films, Séries : page gardée (affichée tout de suite au prochain clic sur l'onglet, voir vodQuick) ; recalculée
@@ -11245,22 +11293,22 @@ const SCR = { k: '', p: null, force: false };
 async function scRatesOf(u) {
   const out = [];
   for (let off = 0; off < 10000; off += 100) {
-    const d = await scGql('query C($u:String!,$o:Int){user(username:$u){collection(action:RATING,limit:100,offset:$o){products{id universe otherUserInfos{rating}}}}}', { u, o: off });
+    const d = await scGql('query C($u:String!,$o:Int){user(username:$u){collection(action:RATING,limit:100,offset:$o){products{id universe title yearOfProduction otherUserInfos{rating}}}}}', { u, o: off });
     const l = (d && d.user && d.user.collection && d.user.collection.products) || [];
-    l.forEach(p => { const r = p && p.otherUserInfos && +p.otherUserInfos.rating; if (r && (p.universe === 1 || p.universe === 4)) out.push([+p.id, r]); });
+    l.forEach(p => { const r = p && p.otherUserInfos && +p.otherUserInfos.rating; if (r && (p.universe === 1 || p.universe === 4)) out.push([+p.id, r, p.universe, p.title || '', +p.yearOfProduction || 0]); });
     if (l.length < 100) break;
   }
   return out;
 }
 function scRates() {
   const me = String(LS.get('pref.scuser', '') || '').trim(), on = me ? scoutsOn() : []; if (!me) return Promise.resolve(null);
-  const k = 'scr1:' + me + '|' + on.map(x => x.u).sort().join(',');
+  const k = 'scr2:' + me + '|' + on.map(x => x.u).sort().join(',');
   if (SCR.k === k && SCR.p && !SCR.force) return SCR.p;
   const force = SCR.force; SCR.force = false; SCR.k = k;
   SCR.p = (async () => {
     const c = force ? null : await DB.cacheGet(k).catch(() => null); if (c && Date.now() - c.at < 864e5) return c.data;
     const m = {}, put = (id, who, r) => { const e = m[id] || (m[id] = {}); if (!who) e.me = r; else (e.s || (e.s = [])).push([who, r]); };
-    for (const [id, r] of await scRatesOf(me).catch(() => [])) put(id, '', r);
+    for (const [id, r, u, t, y] of await scRatesOf(me).catch(() => [])) { put(id, '', r); Object.assign(m[id], { u, t, y }); }
     for (const sc of on) for (const [id, r] of await scRatesOf(sc.u).catch(() => [])) put(id, sc.n, r);
     if (Object.keys(m).length) DB.cachePut({ id: k, at: Date.now(), data: m }).catch(() => {});
     return m;
