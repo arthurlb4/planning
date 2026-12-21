@@ -742,21 +742,20 @@ function getFlottants(year){
 }
 // Fractionnés : forfait ancienneté (3 j) + 1 j si ≥5 CG du 15/01 au 15/03 + 1 j si ≥5 CG du 15/09 au 30/11
 // Types de congés : chaque jour posé en congé est d'un type ; choisi (S.cgT) ou, sinon, réparti automatiquement
-var CG_T={rep:'Reporté',cpp:'Principal',anc:'Ancienneté',fra:'Fractionné',flo:'Flottant'},CG_TS={rep:'Reportés',cpp:'Principaux',anc:'Ancienneté',fra:'Fractionnés',flo:'Flottants'};
-// Congés reportés de l'année précédente (accord IX.4.2 : refus pour nécessités de service, motif personnel) : S.profile.cgRep[année] = {n, lim, limSet}
-// Ils passent en premier jusqu'à leur date limite (fin d'année par défaut, à changer selon l'accord de la DRH), puis ceux qui n'ont pas été pris sont perdus
-function cgRepConf(y){var r=((S.profile||{}).cgRep||{})[y];return r&&r.n>0?{n:r.n,lim:r.limSet&&r.lim?r.lim:y+'-12-31'}:null;}
-// types proposés pour l'année : « Reportés » seulement s'il y en a
-function cgTypesY(y){return Object.keys(CG_T).filter(function(t){return t!=='rep'||!!cgRepConf(y);});}
-// jours pris sur les reportés : choisis comme tels, puis les jours sans type jusqu'à la date limite, dans la limite du report
-function _cgRep(year){var r=cgRepConf(year);if(!r)return [];var T=S.cgT||{},ks=_cgYearKeys(year),out=[],cap=r.n-ks.filter(function(k){return T[k]==='rep';}).length;
-  ks.forEach(function(k){if(T[k]==='rep')out.push(k);else if(!CG_T[T[k]]&&k<=r.lim&&cap>0){out.push(k);cap--;}});return out;}
-// droits reportés : le report entier jusqu'à la date limite ; après, seulement les jours pris (le reste est perdu)
-function getCongesRep(year){var r=cgRepConf(year);if(!r)return 0;return dk(NOW)>r.lim?Math.min(r.n,_cgRep(year).length):r.n;}
+var CG_T={cpp:'Principal',anc:'Ancienneté',fra:'Fractionné',flo:'Flottant'},CG_TS={cpp:'Principaux',anc:'Ancienneté',fra:'Fractionnés',flo:'Flottants'};
 function _cgYearKeys(year){return Object.keys(S.conges||{}).filter(function(k){return S.conges[k]==='cg'&&k.startsWith(year+'-');}).sort();}
+// Congés reportés de l'année précédente (accord IX.4.2) : S.profile.cgRep[année] = {n, t, lim, limSet}
+// Ils s'ajoutent aux droits d'un type (principaux par défaut) ; les congés déjà posés ne changent pas de type.
+// Après la date limite (fin d'année par défaut), seuls restent les reportés pris avant elle (les jours de ce type posés jusque-là les utilisent en premier)
+function cgRepConf(y){var r=((S.profile||{}).cgRep||{})[y];return r&&r.n>0?{n:r.n,t:CG_T[r.t]?r.t:'cpp',lim:r.limSet&&r.lim?r.lim:y+'-12-31'}:null;}
+// part reportée des droits d'un type, pour répartir les jours posés (le report entier)
+function _cgRepCap(y,t){var r=cgRepConf(y);return r&&r.t===t?r.n:0;}
+// reportés comptés dans les droits : le report entier jusqu'à la date limite, puis les seuls jours de ce type posés avant elle
+function getCongesRep(year){var r=cgRepConf(year);if(!r)return 0;if(dk(NOW)<=r.lim)return r.n;var A=_cgAlloc(year);return Math.min(r.n,Object.keys(A).filter(function(k){return A[k]===r.t&&k<=r.lim;}).length);}
+function getCongesRepT(year,t){var r=cgRepConf(year);return r&&r.t===t?getCongesRep(year):0;}
 // Principaux (CPP) : les jours choisis comme tels, puis les jours sans type, dans l'ordre des dates, jusqu'aux droits de l'année
-function _cgCpp(year){var T=S.cgT||{},ks=_cgYearKeys(year),out=[],rs=new Set(_cgRep(year)),cap=getSoldeAnnee(year)-ks.filter(function(k){return T[k]==='cpp';}).length;
-  ks.forEach(function(k){if(T[k]==='cpp')out.push(k);else if(!CG_T[T[k]]&&!rs.has(k)&&cap>0){out.push(k);cap--;}});return out;}
+function _cgCpp(year){var T=S.cgT||{},ks=_cgYearKeys(year),out=[],cap=getSoldeAnnee(year)+_cgRepCap(year,'cpp')-ks.filter(function(k){return T[k]==='cpp';}).length;
+  ks.forEach(function(k){if(T[k]==='cpp')out.push(k);else if(!CG_T[T[k]]&&cap>0){out.push(k);cap--;}});return out;}
 // Accord (IX.2.2) : 3 jours forfaitaires, + 1 jour pour 5 CPP ou plus pris du 15/01 au 15/03, + 1 jour pour 5 CPP du 15/09 au 30/11
 function getFractionnes(year){
   const d1s=new Date(year,0,15),d1e=new Date(year,2,15),d2s=new Date(year,8,15),d2e=new Date(year,10,30);
@@ -767,14 +766,14 @@ function getFractionnes(year){
 }
 // Type de chaque jour de congé de l'année : choisi, sinon principaux, puis ancienneté, fractionnés, flottants (dans la limite des droits)
 function _cgAlloc(year){
-  var T=S.cgT||{},ks=_cgYearKeys(year),out={},rs=new Set(_cgRep(year)),cpp=new Set(_cgCpp(year));ks.forEach(function(k){if(CG_T[T[k]])out[k]=T[k];else if(rs.has(k))out[k]='rep';else if(cpp.has(k))out[k]='cpp';});
-  var cnt=function(t){return ks.filter(function(k){return out[k]===t;}).length;},cap={anc:getCongesAnc(year)-cnt('anc'),fra:getFractionnes(year).total-cnt('fra'),flo:getFlottants(year)-cnt('flo')};
+  var T=S.cgT||{},ks=_cgYearKeys(year),out={},cpp=new Set(_cgCpp(year));ks.forEach(function(k){if(CG_T[T[k]])out[k]=T[k];else if(cpp.has(k))out[k]='cpp';});
+  var cnt=function(t){return ks.filter(function(k){return out[k]===t;}).length;},cap={anc:getCongesAnc(year)+_cgRepCap(year,'anc')-cnt('anc'),fra:getFractionnes(year).total+_cgRepCap(year,'fra')-cnt('fra'),flo:getFlottants(year)+_cgRepCap(year,'flo')-cnt('flo')};
   ks.forEach(function(k){if(out[k])return;var t=['anc','fra','flo'].filter(function(x){return cap[x]>0;})[0]||'cpp';out[k]=t;if(cap[t]!=null)cap[t]--;});
   return out;
 }
 // Jours restants par type (page Congés, mode pose) : jours posés répartis par type (choisi, sinon principaux d'abord),
 // puis jours mis au CET et jours décomptés en plus des jours posés (semaine complète…) pris sur les principaux, l'ancienneté, les fractionnés, les flottants
-function cgRestByType(year){var A=_cgAlloc(year),n={},dr={rep:getCongesRep(year),cpp:getSoldeAnnee(year),anc:getCongesAnc(year),fra:getFractionnes(year).total,flo:getFlottants(year)};
+function cgRestByType(year){var A=_cgAlloc(year),n={},dr={cpp:getSoldeAnnee(year),anc:getCongesAnc(year),fra:getFractionnes(year).total,flo:getFlottants(year)},rc=cgRepConf(year);if(rc)dr[rc.t]+=getCongesRep(year);
   Object.keys(A).forEach(function(k){n[A[k]]=(n[A[k]]||0)+1;});var ex=Math.max(0,calcCongesUsedForYear(year)-Object.keys(A).length)+getCETForYear(year);
   ['cpp','anc','fra','flo'].forEach(function(t){var tk=Math.min(ex,Math.max(0,dr[t]-(n[t]||0)));n[t]=(n[t]||0)+tk;ex-=tk;});if(ex>0)n.cpp=(n.cpp||0)+ex;
   var left={};Object.keys(dr).forEach(function(t){left[t]=dr[t]-(n[t]||0);});return{left:left,dr:dr};}
