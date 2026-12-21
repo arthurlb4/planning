@@ -6937,6 +6937,7 @@ async function renderVod() {
     const lim = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
     const PRE = { tw: toWatchRow(kinds).catch(() => '') };
     if (POP) Object.assign(PRE, { fy: lim(forYou(kinds), 6000), nf: nfxResolve().catch(() => null), bsp: lim(bsPopular(), 5000),
+      scout: lim(scoutTop(), 15000),
       sc: Promise.all([kinds.includes('m') ? scTop('movie').catch(() => null) : null, kinds.includes('s') ? scTop('tvshow').catch(() => null) : null, frRecent().catch(() => null)].map(x => lim(x, 6000))),
       np: kinds.includes('m') ? lim(nowPlaying(), 5000) : null, g: loadGuide().catch(() => null), tk: lim(traktLists(), 5000) });
     JF.shown = []; { const tw = await PRE.tw;
@@ -6962,6 +6963,8 @@ async function renderVod() {
         const l = popList(T.ids, P, POP.meta, [kd]);
         if (l.length >= 3) h += vodRow('Top SensCritique ' + new Date().getFullYear() + ' · ' + lab, 'le classement de l\'année des membres de SensCritique', l.slice(0, 100), true);
       }
+      { const SO = await PRE.scout; if (SO) { Object.entries(SO.meta).forEach(([k, m]) => { POP.meta[k] = POP.meta[k] || m; });
+          const l = popList(SO.ids, P, POP.meta, kinds); if (l.length >= 3) h += vodRow('Coups de cœur de mes éclaireurs', 'notés 7 et plus par les membres que vous suivez sur SensCritique', l); } }
       h += scIndHtml(kinds);
       { h += scMoreHtml(kinds[0], kinds.length > 1) + '<!--SOON-->'; setTimeout(function w(n) { if ($('#scMore')) scMoreFill(); else if (n < 50) setTimeout(() => w(n + 1), 200); }, 0, 0); }   // autres tops (accueil : films ou séries au choix)
       // Les plus vus en France (classement officiel publié par Netflix) : sous les tops SensCritique
@@ -11148,6 +11151,84 @@ function renderNormBox() {
 }
 /* Sources › Films et séries : TMDB (popularité, affiches, bandes-annonces), BetaSeries, Trakt et OpenSubtitles (clés de
    « Mon abonnement »), Ma médiathèque (Jellyfin) */
+/* SensCritique : envies → Ma liste, vus et notés → Déjà vu. Profil public (pseudo dans Paramètres) lu une fois par jour et à la
+   demande, dans un seul sens (rien n'est changé sur SensCritique) ; chaque titre n'est appliqué qu'une fois (retiré à la main
+   de Ma liste, il n'y revient pas). Titres retrouvés sur TMDB (titre et année). */
+const SCC = { run: false };
+async function scCollAll(user, action) {
+  const out = [];
+  for (let off = 0; off < 5000; off += 100) {
+    const j = await fetch('https://apollo.senscritique.com/', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({ query: 'query C($u:String!,$o:Int){user(username:$u){collection(action:' + action + ',limit:100,offset:$o){total products{id title originalTitle yearOfProduction universe}}}}', variables: { u: user, o: off } }) }).then(r => r.json());
+    if (!j || !j.data || !j.data.user) throw new Error('profil introuvable ou privé');
+    const l = (j.data.user.collection && j.data.user.collection.products) || []; out.push(...l); if (l.length < 100) break;
+  }
+  return out.filter(x => x && (x.universe === 1 || x.universe === 4));
+}
+async function scTmdb(p) {
+  const tv = p.universe === 4, y = +p.yearOfProduction || 0, yr = x => +String(x.release_date || x.first_air_date || '').slice(0, 4) || 0;
+  for (const t of [p.title, p.originalTitle].filter(Boolean)) {
+    const l = ((await tmdb(tv ? '/search/tv' : '/search/movie', { query: t }).catch(() => null)) || {}).results || [];
+    const same = x => [x.title, x.name, x.original_title, x.original_name].some(n => n && tnorm(n) === tnorm(t)), near = x => y && Math.abs(yr(x) - y) <= 1;
+    const h = l.find(x => same(x) && near(x)) || l.find(near) || ((!y || l.filter(same).length === 1) && l.find(same)) || null;
+    if (h) return { kind: tv ? 'series' : 'movie', id: 't' + h.id, tmdb: h.id, name: p.title, year: yr(h) || y, cover: h.poster_path ? 'https://image.tmdb.org/t/p/w342' + h.poster_path : '' };
+  }
+  return null;
+}
+/* Éclaireurs SensCritique (les membres suivis) : leurs films et séries notés 7 et plus, réunis (plus d'éclaireurs d'accord =
+   plus haut) dans la rangée « Coups de cœur de mes éclaireurs ». Chaque éclaireur se coche ou se décoche dans Paramètres. */
+async function scGql(query, variables) {
+  const j = await fetch('https://apollo.senscritique.com/', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20000), body: JSON.stringify({ query, variables }) }).then(r => r.json());
+  return j && j.data;
+}
+async function scScouts(user) { const d = await scGql('query S($u:String!){user(username:$u){scouts{username name}}}', { u: user }); return ((d && d.user && d.user.scouts) || []).map(x => ({ u: x.username, n: x.name || x.username })); }
+const scoutsOn = () => { const st = LS.get('dev.scc', {}) || {}, off = new Set(LS.get('pref.scoff', []) || []); return (st.sc || []).filter(x => !off.has(x.u)); };
+async function scoutTop() {
+  const on = scoutsOn(); if (!on.length || !LS.get('pref.tmdb', '')) return null;
+  const ck = 'scout1:' + on.map(x => x.u).sort().join(','), c = await DB.cacheGet(ck).catch(() => null);
+  if (c && Date.now() - c.at < 864e5) return c.data;
+  const agg = new Map();
+  for (const sc of on) {
+    const d = await scGql('query C($u:String!){user(username:$u){collection(action:RATING,limit:100,offset:0){products{id title originalTitle yearOfProduction universe otherUserInfos{rating}}}}}', { u: sc.u }).catch(() => null);
+    for (const p of ((d && d.user && d.user.collection && d.user.collection.products) || [])) {
+      const r = p.otherUserInfos && +p.otherUserInfos.rating || 0; if (r < 7 || !(p.universe === 1 || p.universe === 4)) continue;
+      const a = agg.get(p.id) || { p, n: 0, sum: 0, by: [] }; a.n++; a.sum += r; a.by.push(sc.n); agg.set(p.id, a);
+    }
+  }
+  const L = [...agg.values()].sort((a, b) => b.n - a.n || b.sum / b.n - a.sum / a.n).slice(0, 60), ids = [], meta = {};
+  for (let i = 0; i < L.length; i += 6) await Promise.all(L.slice(i, i + 6).map(async a => { a.it = await scTmdb(a.p).catch(() => null); }));
+  L.forEach(a => { const it = a.it; if (!it) return; const k0 = it.kind === 'series' ? 's' : 'm', id = k0 + it.tmdb; if (meta[id]) return;
+    meta[id] = { k: k0, t: it.name, o: a.p.originalTitle || '', y: it.year, p: (it.cover || '').replace(/^.*\/w342/, ''), sc: 0, by: a.by }; ids.push(id); });
+  const data = { ids, meta }; if (ids.length) DB.cachePut({ id: ck, at: Date.now(), data });
+  return ids.length ? data : null;
+}
+async function scCollSync(force) {
+  const user = String(LS.get('pref.scuser', '') || '').trim(); if (!user || SCC.run || !LS.get('pref.tmdb', '')) return null;
+  const st = LS.get('dev.scc', {}) || {}; if (!force && st.u === user && Date.now() - (st.at || 0) < 864e5) return null;
+  SCC.run = true; let nl = 0, ns = 0, miss = 0;
+  try {
+    const done = st.u === user ? Object.assign({}, st.d) : {};
+    const W = await scCollAll(user, 'WISH'), D = await scCollAll(user, 'DONE'), R = await scCollAll(user, 'RATING');
+    st.sc = await scScouts(user).catch(() => st.sc || []);
+    for (const [act, l] of [['s', D.concat(R)], ['w', W]]) for (const p of l) {
+      const k = act + p.id; if (done[k] != null) continue;
+      const it = await scTmdb(p); done[k] = it ? it.tmdb : 0;
+      if (!it) { miss++; continue; }
+      if (act === 's') { const o = fbAll(), g = gKey(it); if (!(o[g] && o[g].seen)) { o[g] = Object.assign({}, o[g], { seen: true, at: Date.now(), n: it.name, kind: it.kind, tmdb: it.tmdb, y: it.year }); LS.set('vod.fb', o); ns++; }
+        if (inMyList(it)) toggleMyList(it); }
+      else if (!inMyList(it) && !(fbOf(it) || {}).seen) { LS.set('vod.mylist2', [{ k: itemKey(it), g: gKey(it), n: it.name, kind: it.kind, tmdb: it.tmdb, y: it.year, p: it.cover, at: Date.now() }].concat(myListRaw())); nl++; }
+      if (Object.keys(done).length % 20 === 0) LS.set('dev.scc', Object.assign({}, st, { u: user, d: done }));   // gardé en route (appli fermée pendant la première fois)
+      await new Promise(r => setTimeout(r, 150));
+    }
+    LS.set('dev.scc', { u: user, at: Date.now(), d: done, n: { l: nl, s: ns, m: miss }, sc: st.sc || [], err: '' });
+  } catch (e) { LS.set('dev.scc', Object.assign({}, st, { u: user, at: Date.now(), err: e.message || String(e) })); }
+  SCC.run = false;
+  if (nl && typeof mlPre === 'function') setTimeout(() => mlPre().catch(() => {}), 0);
+  if (nl || ns) { V.force2 = true; if (document.body.classList.contains('vod')) renderVod(); }
+  try { renderSrcBox(); } catch (e) {}
+  return { nl, ns, miss };
+}
+setTimeout(() => scCollSync().catch(() => {}), 30e3); setInterval(() => scCollSync().catch(() => {}), 3600e3);
 function renderSrcBox() {
   const b = $('#srcBox'); if (!b) return;
   const key = LS.get('pref.tmdb', ''), on = (k, t) => `<span class="hint">· ${LS.get(k, '') ? 'activé' : t || 'non activé'}</span>`, jf = jfConf();
@@ -11155,6 +11236,12 @@ function renderSrcBox() {
   b.innerHTML = '<h3>Informations et classements</h3><div class="dlbox">'
     + srow('TMDB', sstate(!!key && !TM.err, key ? (TM.err ? esc(TM.err) : 'Activé') : 'Non activé') + ' · Affiches, résumés, bandes-annonces, tendances et classements' + (key ? '' : '<br>Clé gratuite : themoviedb.org › compte › Paramètres › API'), '',
       `<div class="row" style="gap:8px;margin-top:8px"><input class="field" id="tmdbKey" type="password" placeholder="Clé d'API TMDB" value="${esc(key)}" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;margin:0"><button class="btn" data-src="tmdb">Enregistrer</button>${key ? '<button class="btn" data-src="tmdbre" title="Recharger les classements">Recharger</button>' : '<button class="btn" data-src="tmdbin">Clé intégrée</button>'}</div>`)
+    + (() => { const u = LS.get('pref.scuser', ''), st = LS.get('dev.scc', {}) || {}, n = st.n || {};
+        const stt = SCC.run ? 'Synchronisation…' : st.err && st.u === u ? 'Erreur : ' + esc(st.err) : st.at && st.u === u ? 'Relié · ' + new Date(st.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + (n.l || n.s ? ' · ' + (n.l || 0) + ' ajouté(s) à Ma liste, ' + (n.s || 0) + ' marqué(s) vus' : '') + (n.m ? ' · ' + n.m + ' non reconnu(s)' : '') : u ? 'Pas encore synchronisé' : 'Non relié';
+        return srow('SensCritique', sstate(!!(u && st.at && !st.err), stt) + ' · Vos envies dans Ma liste, vos films et séries vus ou notés marqués « Vu » (une fois par jour, profil public)',
+          `<div class="row" style="gap:8px;margin-top:8px"><input class="field" id="scUser" placeholder="Pseudo SensCritique" value="${esc(u)}" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;margin:0"><button class="btn" data-src="scc">${u ? 'Synchroniser' : 'Relier'}</button></div>`)
+          + (u && (st.sc || []).length ? srow('Mes éclaireurs', 'Cochés : leurs coups de cœur (notés 7 et plus) dans la rangée « Coups de cœur de mes éclaireurs »', '',
+            `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${st.sc.map(x => { const off = (LS.get('pref.scoff', []) || []).includes(x.u); return `<button class="chip${off ? '' : ' on'}" data-src="scout" data-u="${esc(x.u)}">${off ? '' : '✓ '}${esc(x.n)}</button>`; }).join('')}</div>`) : ''); })()
     + srow('BetaSeries, Trakt, OpenSubtitles', sstate(!need, need ? 'À activer' : 'Activés') + ' · Les plus suivis en France, tendances mondiales, sous-titres français', need ? '<button class="btn primary" data-src="keys">Activer</button>' : '')
     + '</div><h3>Ma médiathèque</h3><div class="dlbox">'
     + srow('Jellyfin', sstate(!!jf, jf ? 'Relié · ' + esc(jf.user) : 'Non relié') + ' · Vos propres films et séries, à côté de l\'abonnement', jf ? '<button class="btn" data-src="jfout">Se déconnecter</button>' : '<button class="btn primary" data-src="jfgo">Relier</button>')
@@ -11169,10 +11256,14 @@ $('#srcBox').addEventListener('click', e => {
   else if (k === 'tmdbin') askText('Mot de passe de « Mon abonnement »', { password: true }).then(p => { const pw = (p || '').toLowerCase(); if (!pw) return; useBuiltinTmdb(pw).then(() => done('Clé TMDB activée'), () => toast('Mot de passe incorrect')); });
   else if (k === 'keys') askText('Mot de passe de « Mon abonnement »', { password: true }).then(async p => { const pw = (p || '').toLowerCase(); if (!pw) return;
     try { if (!LS.get('pref.bs', '')) await useBuiltinBs(pw); if (!LS.get('pref.ost', '')) await useBuiltinOst(pw); if (!LS.get('pref.trakt', '')) await useBuiltinTrakt(pw); done('BetaSeries, Trakt et sous-titres activés'); } catch (er) { toast('Mot de passe incorrect'); } });
+  else if (k === 'scout') { const u = b.dataset.u, l = new Set(LS.get('pref.scoff', []) || []); if (l.has(u)) l.delete(u); else l.add(u); LS.set('pref.scoff', [...l]); V.force2 = true; done(); }
+  else if (k === 'scc') { const u = ($('#scUser').value || '').trim().replace(/^.*senscritique\.com\//i, '').replace(/[/?#].*$/, ''); LS.set('pref.scuser', u); if (!u) { done('SensCritique délié'); return; }
+    if (!LS.get('pref.tmdb', '')) { toast('Activez d\'abord TMDB (juste au-dessus)'); return; }
+    toast('Synchronisation SensCritique…'); const p = scCollSync(true); renderSrcBox(); p.then(r => { const st = LS.get('dev.scc', {}) || {}; toast(st.err ? 'SensCritique : ' + st.err : r ? r.nl + ' ajouté(s) à Ma liste, ' + r.ns + ' marqué(s) vus' + (r.miss ? ', ' + r.miss + ' non reconnu(s)' : '') : 'Déjà en cours'); }); }
   else if (k === 'jfout') { LS.set('dev.jf', null); done('Ma médiathèque déliée'); }
   else if (k === 'jfgo') { closeModals(); V.tab = 'jf'; V.q = ''; setHomeView(true, true, 'vod'); }
 });
-$('#srcBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'tmdbKey') $('[data-src="tmdb"]').click(); });
+$('#srcBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'tmdbKey') $('[data-src="tmdb"]').click(); if (e.key === 'Enter' && e.target.id === 'scUser') $('[data-src="scc"]').click(); });
 function renderSync() {
   const box = $('#syncBox'); if (!box) return;
   const code = LS.get('sync.code');
