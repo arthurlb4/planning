@@ -743,9 +743,9 @@ function getFlottants(year){
 // Fractionnés : forfait ancienneté (3 j) + 1 j si ≥5 CG du 15/01 au 15/03 + 1 j si ≥5 CG du 15/09 au 30/11
 // Types de congés : chaque jour posé en congé est d'un type ; choisi (S.cgT) ou, sinon, réparti automatiquement
 var CG_T={rep:'Reporté',cpp:'Principal',anc:'Ancienneté',fra:'Fractionné',flo:'Flottant'},CG_TS={rep:'Reportés',cpp:'Principaux',anc:'Ancienneté',fra:'Fractionnés',flo:'Flottants'};
-// Congés reportés de l'année précédente (accord IX.4.2 : refus pour nécessités de service, motif personnel) : S.profile.cgRep[année] = {n, lim}
-// Ils passent en premier jusqu'à leur date limite (31 mai par défaut), puis ceux qui n'ont pas été pris sont perdus
-function cgRepConf(y){var r=((S.profile||{}).cgRep||{})[y];return r&&r.n>0?{n:r.n,lim:r.lim||(y+'-05-31')}:null;}
+// Congés reportés de l'année précédente (accord IX.4.2 : refus pour nécessités de service, motif personnel) : S.profile.cgRep[année] = {n, lim, limSet}
+// Ils passent en premier jusqu'à leur date limite (fin d'année par défaut, à changer selon l'accord de la DRH), puis ceux qui n'ont pas été pris sont perdus
+function cgRepConf(y){var r=((S.profile||{}).cgRep||{})[y];return r&&r.n>0?{n:r.n,lim:r.limSet&&r.lim?r.lim:y+'-12-31'}:null;}
 // types proposés pour l'année : « Reportés » seulement s'il y en a
 function cgTypesY(y){return Object.keys(CG_T).filter(function(t){return t!=='rep'||!!cgRepConf(y);});}
 // jours pris sur les reportés : choisis comme tels, puis les jours sans type jusqu'à la date limite, dans la limite du report

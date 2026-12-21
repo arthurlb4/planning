@@ -280,9 +280,10 @@ function openCongesModal(){
     +'</div></div>';
 }
 
-// Congés reportés de l'année d'avant : nombre (0 = aucun) et date limite (31 mai par défaut, accord IX.4.2)
-function adjCgRep(year,delta){if(!S.profile)return;var R=S.profile.cgRep=S.profile.cgRep||{},r=R[year]||{n:0,lim:year+'-05-31'};r.n=Math.max(0,(r.n||0)+delta);if(r.n)R[year]=r;else delete R[year];saveState();updateCounters();openMergedRenduCgModal(6,1);}
-function setCgRepLim(year,v){if(!S.profile||!/^\d{4}-\d{2}-\d{2}$/.test(v||''))return;var r=(S.profile.cgRep||{})[year];if(!r)return;r.lim=v;saveState();updateCounters();openMergedRenduCgModal(6,1);}
+// Congés reportés de l'année d'avant : nombre (0 = aucun) et date limite (fin d'année par défaut, accord IX.4.2)
+function adjCgRep(year,delta){if(!S.profile)return;var R=S.profile.cgRep=S.profile.cgRep||{},r=R[year]||{n:0},T=S.cgT||{},mn=_cgYearKeys(year).filter(function(k){return T[k]==='rep';}).length; // pas moins que les jours posés comme reportés
+  r.n=Math.max(mn,(r.n||0)+delta);if(r.n)R[year]=r;else delete R[year];saveState();updateCounters();openMergedRenduCgModal(6,1);}
+function setCgRepLim(year,v){if(!S.profile||!/^\d{4}-\d{2}-\d{2}$/.test(v||''))return;var r=(S.profile.cgRep||{})[year];if(!r)return;r.lim=v;r.limSet=1;saveState();updateCounters();openMergedRenduCgModal(6,1);}
 function adjSoldeAnnee(year,delta){
   const cur=getSoldeAnnee(year);
   const nv=Math.max(0,cur+delta);
@@ -4000,6 +4001,9 @@ function openMergedRenduCgModal(limit,tab){
   window._rcgRedraw=!!document.getElementById('rcc-wrap'); // même fenêtre redessinée (+/−, réglage) : pas de nouvelle animation
   // même fenêtre redessinée (Voir plus, +/−) : on garde la position de défilement
   var _rcgTop=window._rcgRedraw?((document.querySelector('#modal-root .sheet')||{}).scrollTop||0):0;
+  // PC : la page est dans le panneau (#pc-body) ; redessinée, elle ne rejoue pas son fondu et garde son défilement
+  var _pcb=window._rcgRedraw&&document.getElementById('pc-body'),_pcTop=_pcb?_pcb.scrollTop:0,_mr0=document.getElementById('modal-root');
+  if(_pcb&&_mr0){_mr0.classList.add('pc-noanim');clearTimeout(window._pcNaT);window._pcNaT=setTimeout(function(){_mr0.classList.remove('pc-noanim');},400);}
   // … sauf l'en-tête Congés, qui glisse de l'ancien état au nouveau (+/− CET, congés principaux)
   var _cgPrev=null;(function(){var rg=window._rcgRedraw&&window._rcgShown===1&&document.querySelector('#rcc-1 .cg-ring');if(!rg)return;
     var cu=_cgAnim.cur||{g:+rg.dataset.g,c:+rg.dataset.c,u:+rg.dataset.u};
@@ -4053,17 +4057,19 @@ function openMergedRenduCgModal(limit,tab){
       var hd=t=>`${t}<span style="float:right;text-transform:none;letter-spacing:0;font-weight:400">restants / droits</span>`;
       var cpp=`<div class="recap-row"><span style="color:var(--text3)">Congés principaux</span><div style="display:flex;align-items:center;gap:6px">${_adjBtn('adjSoldeAnnee',nowY+',-1','−')}${_adjBtn('adjSoldeAnnee',nowY+',1','+')}<b style="text-align:right">${rd('cpp',soldeNow)}</b></div></div>`;
       var per=(lbl,p,c)=>`<span style="color:${c>=5?'var(--rend-text)':'var(--red)'};font-size:10px">${c}/5 CPP</span>`;
+      return _card(hd('Principaux'),cpp+row('Jours d’ancienneté','anc',ancNow))
+        +_card('Fractionnés',row('Fractionnés','fra',fractTotal)
+          +`<div class="recap-row"><span style="color:var(--text3)">Forfait ancienneté</span><b style="color:${fractForfait?'var(--text2)':'var(--text3)'};font-weight:400">${fractBase} j</b></div>`
+          +`<div class="recap-row"><span style="color:var(--text3)">Hiver ${_per('15/01–15/03')} ${per(0,0,cgWinter)}</span><b style="color:${fractHiver?'var(--text2)':'var(--text3)'};font-weight:400">${fractHiver} j</b></div>`
+          +`<div class="recap-row"><span style="color:var(--text3)">Automne ${_per('15/09–30/11')} ${per(0,0,cgAutumn)}</span><b style="color:${fractAutomne?'var(--text2)':'var(--text3)'};font-weight:400">${fractAutomne} j</b></div>`)
+        +_card('Flottants',row('Fériés dimanche','flo',flottants))
+        +(function(){
       // Reportés de l'année d'avant (accord IX.4.2) : nombre et date limite, à saisir d'après l'accord de la DRH
       var _lim=repC?new Date(repC.lim+'T12:00:00'):null,_past=repC&&dk(NOW)>repC.lim;
       var rep=`<div class="recap-row"><span style="color:var(--text3)">Reportés de ${nowY-1}</span><div style="display:flex;align-items:center;gap:6px">${_adjBtn('adjCgRep',nowY+',-1','−')}${_adjBtn('adjCgRep',nowY+',1','+')}<b style="text-align:right">${repC?rd('rep',repNow):'<span style="color:var(--text3)">0 j</span>'}</b></div></div>`
         +(repC?`<div class="recap-row"><span style="color:var(--text3)">À prendre avant le</span><input type="date" value="${repC.lim}" min="${nowY}-01-01" max="${nowY}-12-31" onchange="setCgRepLim(${nowY},this.value)" style="font-size:13px;padding:3px 8px;border-radius:10px;border:0.5px solid var(--border);background:var(--btn);color:${_past?'var(--text3)':'var(--text)'};font-family:var(--font)"></div>`
           +(_past?`<div style="font-size:11px;color:var(--text3);margin:2px 0 4px">Date passée : les jours non pris le ${_lim.getDate()} ${MCs[_lim.getMonth()].toLowerCase()} sont perdus.</div>`:''):'');
-      return _card(hd('Reportés'),rep)+_card('Principaux',cpp+row('Jours d’ancienneté','anc',ancNow))
-        +_card('Fractionnés',row('Fractionnés','fra',fractTotal)
-          +`<div class="recap-row"><span style="color:var(--text3)">Forfait ancienneté</span><b style="color:${fractForfait?'var(--text2)':'var(--text3)'};font-weight:400">${fractBase} j</b></div>`
-          +`<div class="recap-row"><span style="color:var(--text3)">Hiver ${_per('15/01–15/03')} ${per(0,0,cgWinter)}</span><b style="color:${fractHiver?'var(--text2)':'var(--text3)'};font-weight:400">${fractHiver} j</b></div>`
-          +`<div class="recap-row"><span style="color:var(--text3)">Automne ${_per('15/09–30/11')} ${per(0,0,cgAutumn)}</span><b style="color:${fractAutomne?'var(--text2)':'var(--text3)'};font-weight:400">${fractAutomne} j</b></div>`)
-        +_card('Flottants',row('Fériés dimanche','flo',flottants));
+      return _card('Reportés',rep);})();
     })()
     +_card('Total',`<div class="recap-row"><span style="color:var(--text3)">Droits de l’année</span><b style="color:var(--text)">${soldeEffectif} j</b></div>`
     +_rr('Mis en CET',cet+' j','var(--amber)',_adjBtn('adjCET','-1,'+nowY,'−')+_adjBtn('adjCET','1,'+nowY,'+'))
@@ -4325,6 +4331,7 @@ function openMergedRenduCgModal(limit,tab){
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button>'
     +'</div></div>';
   var _rd=window._rcgRedraw&&window._rcgShown===(tab||0);rcgTab(tab||0);if(_rd&&_rcgTop){var _rsh=document.querySelector('#modal-root .sheet');if(_rsh)_rsh.scrollTop=_rcgTop;}
+  if(_pcb&&_rd)_pcb.scrollTop=_pcTop;
   // Voir plus : la fenêtre descend d'autant que les lignes ajoutées, le bouton reste sous le doigt
   if(window._rcgMoreTop!=null){var _mt=window._rcgMoreTop,_mb=document.getElementById('rcg-more'),_msh=document.querySelector('#modal-root .sheet');window._rcgMoreTop=null;
     if(_mb&&_msh)_msh.scrollTop+=_mb.getBoundingClientRect().top-_mt;}if(_rd&&_cgPrev&&(tab||0)===1)_cgAnim(_cgPrev);if((tab||0)===2&&!_rd)_cptAnim(document.getElementById('cpt-card'));
