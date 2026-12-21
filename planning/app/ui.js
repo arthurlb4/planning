@@ -280,6 +280,9 @@ function openCongesModal(){
     +'</div></div>';
 }
 
+// Congés reportés de l'année d'avant : nombre (0 = aucun) et date limite (31 mai par défaut, accord IX.4.2)
+function adjCgRep(year,delta){if(!S.profile)return;var R=S.profile.cgRep=S.profile.cgRep||{},r=R[year]||{n:0,lim:year+'-05-31'};r.n=Math.max(0,(r.n||0)+delta);if(r.n)R[year]=r;else delete R[year];saveState();updateCounters();openMergedRenduCgModal(6,1);}
+function setCgRepLim(year,v){if(!S.profile||!/^\d{4}-\d{2}-\d{2}$/.test(v||''))return;var r=(S.profile.cgRep||{})[year];if(!r)return;r.lim=v;saveState();updateCounters();openMergedRenduCgModal(6,1);}
 function adjSoldeAnnee(year,delta){
   const cur=getSoldeAnnee(year);
   const nv=Math.max(0,cur+delta);
@@ -1827,7 +1830,7 @@ function _askRemoveScope(key,type,set){
 // Type d'un jour de congé : choisi, ou automatique (indiqué)
 function _cgTypeRow(k){var T=(S.cgT||{})[k],cur=cgTypeOf(k);
   return '<div style="font-size:11px;color:var(--text3);margin:2px 0 4px">Type de congé'+(T?'':' · automatique')+'</div><div class="cv-seg" style="margin-bottom:10px">'
-    +Object.keys(CG_T).map(function(t){return '<button type="button"'+(cur===t?' class="on"':'')+' onclick="setCgType(\''+k+'\',\''+t+'\')">'+CG_TS[t]+'</button>';}).join('')+'</div>';}
+    +cgTypesY(+k.slice(0,4)).map(function(t){return '<button type="button"'+(cur===t?' class="on"':'')+' onclick="setCgType(\''+k+'\',\''+t+'\')">'+CG_TS[t]+'</button>';}).join('')+'</div>';}
 function setCgType(k,t){_haptic();S.cgT=S.cgT||{};if(S.cgT[k]===t)delete S.cgT[k];else S.cgT[k]=t;saveState();render();openDay(k);}
 function removeCongé(mode){
   const key=pendingKey;
@@ -2324,7 +2327,7 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
     if(cg.length){var n=0,g=0,rest=[];Object.keys(ys).forEach(function(y){var a=computeCongesRest(+y);n+=calcCongesUsedForYear(+y)-bu[y];g+=getCongesDroits(+y)-bd[y];rest.push(a+' j'+(Object.keys(ys).length>1?' en '+y:''));});
       var tc={};cg.forEach(function(k){var t=cgTypeOf(k);if(t)tc[t]=(tc[t]||0)+1;});var tl=Object.keys(CG_T).filter(function(t){return tc[t];}).map(function(t){return tc[t]+' '+CG_TS[t].toLowerCase();});
       // types choisis au-delà des droits de l'année (ex. une semaine en ancienneté pour 1 jour) : annoncé en rouge
-      var DR={cpp:getSoldeAnnee,anc:getCongesAnc,fra:function(y){return getFractionnes(y).total;},flo:getFlottants},warn=[];
+      var DR={rep:getCongesRep,cpp:getSoldeAnnee,anc:getCongesAnc,fra:function(y){return getFractionnes(y).total;},flo:getFlottants},warn=[];
       Object.keys(ys).forEach(function(y){var yk=_cgYearKeys(+y),T=S.cgT||{};Object.keys(DR).forEach(function(t){var sl=cg.filter(function(k){return k.slice(0,4)===y&&T[k]===t;}).length;if(!sl)return;
         var tot=yk.filter(function(k){return T[k]===t;}).length,d=DR[t](+y);if(tot>d)warn.push('Pas assez de '+(t==='anc'?'jours d’ancienneté':CG_TS[t].toLowerCase())+(Object.keys(ys).length>1?' en '+y:'')+' : '+sl+' choisi'+(sl>1?'s':'')+', '+Math.max(0,d-(tot-sl))+' disponible'+(d-(tot-sl)>1?'s':''));});});
       var _ex=cg.filter(function(k){return keep[k]==='cg'&&CK[k]!==OT[k];}).length,_eq=cg.filter(function(k){return keep[k]==='cg'&&CK[k]===OT[k];}).length,_cv=cg.filter(function(k){return keep[k]==='rend'||keep[k]==='rend-hist';}).length,_pl=function(n){return n>1?'s':'';};
@@ -2341,7 +2344,7 @@ function _psSum(sel){var K=Object.keys(sel).sort(),cg=K.filter(function(k){retur
 // Toucher des jours (ou glisser pour une période), au type choisi dans la barre du bas ; « Retirer » enlève des jours déjà posés.
 // Entrée : bouton Poser de la barre d'onglets, appui long sur un jour, ou Congé · Rendu / Absence dans la page du jour.
 function _pmStart(k,type,stay){if(document.querySelector('#modal-root .overlay'))closeModal();if(annualOpen&&typeof toggleAnnual==='function')toggleAnnual();
-  var P=window._PM={type:type||(window._PM0||'cg'),sel:{},last:null};var _y=k?+k.slice(0,4):curY,_L=_cgLeftY(_y);P.cgT=Object.keys(CG_T).filter(function(t){return _L[t]>0;})[0]||'cpp'; // aucun jour choisi d'avance : le jour ne sert qu'à montrer son mois
+  var P=window._PM={type:type||(window._PM0||'cg'),sel:{},last:null};var _y=k?+k.slice(0,4):curY,_L=_cgLeftY(_y);P.cgT=cgTypesY(_y).filter(function(t){return _L[t]>0&&(t!=='rep'||!k||k<=cgRepConf(_y).lim);})[0]||'cpp'; // aucun jour choisi d'avance : le jour ne sert qu'à montrer son mois
   if(k&&!stay){var d=new Date(k+'T12:00:00');if(d.getMonth()!==curM||d.getFullYear()!==curY){curY=d.getFullYear();curM=d.getMonth();render();}}
   ['pm-bar','pm-cap'].forEach(function(id){var e=document.getElementById(id);if(e&&e.classList.contains('out'))e.remove();}); // sortie encore en cours : repart de zéro
   document.body.classList.remove('pm-leave','pm-back');document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();if(window.pcSync)pcSync();}
@@ -2364,7 +2367,7 @@ function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('p
   if(!document.getElementById('pm-cap')){var c=document.createElement('div');c.id='pm-cap';c.innerHTML='<span class="pm-dot"></span>Mode pose<button type="button" onclick="_pmEnd()">Quitter</button>';document.body.appendChild(c);}
   b.innerHTML='<div class="pm-mo"><button type="button" onclick="_pmMonth(-1)" aria-label="Mois précédent">‹</button><b id="pm-mt">'+MC[curM]+' '+curY+'</b><button type="button" onclick="_pmMonth(1)" aria-label="Mois suivant">›</button></div>'
     +'<div class="cv-seg" id="pm-type">'+[['cg','Congé'],['rend','Rendu'],['absent','Absence'],['del','Retirer']].map(function(x){return '<button type="button" data-v="'+x[0]+'"'+(P.type===x[0]?' class="on"':'')+' onclick="_pmType(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'
-    +(P.type==='cg'?'<div class="cv-seg" id="pm-cgt" style="margin-top:6px">'+Object.keys(CG_T).map(function(t){return [t,CG_TS[t]];}).map(function(x){return '<button type="button" style="font-size:12px;padding-left:2px;padding-right:2px;line-height:1.25" data-v="'+x[0]+'"'+(P.cgT===x[0]?' class="on"':'')+' onclick="_pmCgT(\''+x[0]+'\')">'+x[1]+'<span class="pm-n" data-t="'+x[0]+'" style="display:block;font-size:11px;font-family:var(--font-num)"></span></button>';}).join('')+'</div>':'')
+    +(P.type==='cg'?'<div class="cv-seg" id="pm-cgt" style="margin-top:6px">'+cgTypesY(curY).map(function(t){return [t,CG_TS[t]];}).map(function(x){return '<button type="button" style="font-size:12px;padding-left:2px;padding-right:2px;line-height:1.25" data-v="'+x[0]+'"'+(P.cgT===x[0]?' class="on"':'')+' onclick="_pmCgT(\''+x[0]+'\')">'+x[1]+'<span class="pm-n" data-t="'+x[0]+'" style="display:block;font-size:11px;font-family:var(--font-num)"></span></button>';}).join('')+'</div>':'')
     +(P.type==='absent'?'<div id="pm-exc" style="margin-top:8px">'+_poseExcHtml(new Date((P.last||dk(NOW))+'T12:00:00'))+'</div>':'')
     +'<div id="pm-sum"></div>'
     +'<div class="pm-btns"><button type="button" class="mb" id="pm-week" onclick="_pmWeek()"'+(P.last?'':' disabled')+'>Semaine</button><button type="button" class="mb" onclick="_pmEnd()">Annuler</button><button type="button" class="mb pri" onclick="_pmGo()">Valider</button></div>';
@@ -2376,7 +2379,7 @@ function _pmMonth(n){_haptic();navDir(n);setTimeout(function(){var t=document.ge
 function _pmType(v){var P=window._PM;_haptic();var was=P.type;P.type=v;window._PM0=v==='del'?window._PM0:v;if((v==='absent')!==(was==='absent')||(v==='cg')!==(was==='cg'))_pmBar();else[].forEach.call(document.querySelectorAll('#pm-type [data-v]'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===v);});_pmPaint();}
 function _pmSum(){var P=window._PM,e=document.getElementById('pm-sum');if(!P||!e)return;var t=_psSum(P.tmp||P.sel);e.innerHTML=(P.warn?'<b style="color:var(--red)">'+P.warn+'</b>'+(t?'<br>':''):'')+(t||(P.warn?'':'<span style="color:var(--text3)">Toucher des jours, ou glisser pour une période</span>'));
   var ns=document.querySelectorAll('#pm-cgt .pm-n');if(ns.length){var L=_cgLeftY(curY,P.tmp||P.sel,P.cgk);[].forEach.call(ns,function(n){var v=L[n.getAttribute('data-t')];n.textContent=(v<0?'−'+(-v):v)+' j';n.style.color=v<0?'var(--red)':v===0?'var(--text3)':'';});}}
-var _CGN={cpp:'congés principaux',anc:'jours d’ancienneté',fra:'jours fractionnés',flo:'jours flottants'};
+var _CGN={rep:'congés reportés',cpp:'congés principaux',anc:'jours d’ancienneté',fra:'jours fractionnés',flo:'jours flottants'};
 // jours restants par type pour l'année y, congés choisis en mode pose (sel, types cgk) compris
 // (jours à retirer et congés changés en rendus compris : ils rendent leurs jours)
 function _cgLeftY(y,sel,cgk){sel=sel||{};cgk=cgk||{};if(!S.conges)S.conges={};var K=Object.keys(sel).filter(function(k){return +k.slice(0,4)===y&&/^(cg|rend|del)$/.test(sel[k]);}),keep={},keepT=Object.assign({},S.cgT||{}),out={};
@@ -2387,14 +2390,16 @@ function _cgLeftY(y,sel,cgk){sel=sel||{};cgk=cgk||{};if(!S.conges)S.conges={};va
 // ajoute des jours au type choisi ; en congé, seulement tant qu'il reste des jours de ce type (sinon refusés, avec un message)
 function _pmAdd(P,R,old){var t=P.type;P.warn=null;if(t!=='cg'){R.forEach(function(k){P.sel[k]=t;});return R;}
   var ct=P.cgT,base=Object.assign({},old||P.sel);R.forEach(function(k){delete base[k];});P.cgk=P.cgk||{};
-  var L={},ok=[],no={};R.slice().sort().forEach(function(k){var y=+k.slice(0,4);if((S.conges||{})[k]==='cg'&&cgTypeOf(k)===ct){P.sel[k]='cg';P.cgk[k]=ct;ok.push(k);return;}if(!L[y])L[y]=_cgLeftY(y,base,P.cgk);if(L[y][ct]>0){L[y][ct]--;ok.push(k);P.sel[k]='cg';P.cgk[k]=ct;}else{no[y]=(no[y]||0)+1;if(old&&old[k])P.sel[k]=old[k];else delete P.sel[k];}});
+  var L={},ok=[],no={};var late=0;R.slice().sort().forEach(function(k){var y=+k.slice(0,4);if((S.conges||{})[k]==='cg'&&cgTypeOf(k)===ct){P.sel[k]='cg';P.cgk[k]=ct;ok.push(k);return;}
+    if(ct==='rep'){var rc=cgRepConf(y);if(!rc||k>rc.lim){late++;if(old&&old[k])P.sel[k]=old[k];else delete P.sel[k];return;}}if(!L[y])L[y]=_cgLeftY(y,base,P.cgk);if(L[y][ct]>0){L[y][ct]--;ok.push(k);P.sel[k]='cg';P.cgk[k]=ct;}else{no[y]=(no[y]||0)+1;if(old&&old[k])P.sel[k]=old[k];else delete P.sel[k];}});
   var ys=Object.keys(no);if(ys.length)P.warn=ys.map(function(y){return 'Plus assez de '+_CGN[ct]+' en '+y+' : '+no[y]+' jour'+(no[y]>1?'s':'')+' non posé'+(no[y]>1?'s':'')+'. Choisir un autre type.';}).join('<br>');
-  if(ys.length&&navigator.vibrate)try{navigator.vibrate([30,40,30]);}catch(e){}
+  if(late){var _rl=cgRepConf(+(R[0]||'').slice(0,4));P.warn=(P.warn?P.warn+'<br>':'')+late+' jour'+(late>1?'s':'')+' après la date limite des reportés'+(_rl?' ('+fmtDate(new Date(_rl.lim+'T12:00:00'))+')':'')+'. Choisir un autre type.';}
+  if((ys.length||late)&&navigator.vibrate)try{navigator.vibrate([30,40,30]);}catch(e){}
   return ok;}
 // cases du calendrier : marquées selon la sélection (redessinées après chaque rendu du mois)
 // type de congé de chaque jour choisi : celui sélectionné au moment où le jour est touché
 function _pmCgSync(){var P=window._PM;if(!P)return;P.cgk=P.cgk||{};var S2=P.tmp||P.sel;Object.keys(S2).forEach(function(k){if(S2[k]==='cg'&&!P.cgk[k])P.cgk[k]=P.cgT;});Object.keys(P.cgk).forEach(function(k){if(S2[k]!=='cg'&&P.sel[k]!=='cg')delete P.cgk[k];});}
-var _CGS={cpp:'P',anc:'Anc',fra:'Fr',flo:'Fl'};
+var _CGS={rep:'R',cpp:'P',anc:'Anc',fra:'Fr',flo:'Fl'};
 // pastille : type des congés, heures des rendus (choisis ou déjà posés)
 function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{},C=S.conges||{};if(!off)_pmCgSync();[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var k=e.getAttribute('data-key'),t=off?null:S2[k];
   var c=off||t==='del'||t==='absent'?null:t||C[k],ct=null,bd=null;if(c==='cg'){ct=t==='cg'?P.cgk&&P.cgk[k]:cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
@@ -4030,7 +4035,8 @@ function openMergedRenduCgModal(limit,tab){
   const cgWinter=_fr.cgWinter,cgAutumn=_fr.cgAutumn,fractForfait=_fr.forfait,fractBase=_fr.base,fractHiver=_fr.hiver,fractAutomne=_fr.automne,fractTotal=_fr.total;
   const flottants=getFlottants(nowY);
   // Effective total
-  const soldeEffectif=soldeNow+ancNow+fractTotal+flottants;
+  const repNow=getCongesRep(nowY),repC=cgRepConf(nowY);
+  const soldeEffectif=repNow+soldeNow+ancNow+fractTotal+flottants;
   const restNow=Math.max(0,soldeEffectif-usedNow-cet);
   const _adjBtn=(fn,arg,lbl)=>`<button class="adj-pill" onclick="${fn}(${arg})">${lbl}</button>`; // pastille, comme les boutons de report
   const _rr=(label,val,color='var(--text2)',right='')=>`<div class="recap-row"><span style="color:var(--text3)">${label}</span><div style="display:flex;align-items:center;gap:6px">${right}<b style="color:${color};min-width:28px;text-align:right">${val}</b></div></div>`;
@@ -4047,7 +4053,12 @@ function openMergedRenduCgModal(limit,tab){
       var hd=t=>`${t}<span style="float:right;text-transform:none;letter-spacing:0;font-weight:400">restants / droits</span>`;
       var cpp=`<div class="recap-row"><span style="color:var(--text3)">Congés principaux</span><div style="display:flex;align-items:center;gap:6px">${_adjBtn('adjSoldeAnnee',nowY+',-1','−')}${_adjBtn('adjSoldeAnnee',nowY+',1','+')}<b style="text-align:right">${rd('cpp',soldeNow)}</b></div></div>`;
       var per=(lbl,p,c)=>`<span style="color:${c>=5?'var(--rend-text)':'var(--red)'};font-size:10px">${c}/5 CPP</span>`;
-      return _card(hd('Principaux'),cpp+row('Jours d’ancienneté','anc',ancNow))
+      // Reportés de l'année d'avant (accord IX.4.2) : nombre et date limite, à saisir d'après l'accord de la DRH
+      var _lim=repC?new Date(repC.lim+'T12:00:00'):null,_past=repC&&dk(NOW)>repC.lim;
+      var rep=`<div class="recap-row"><span style="color:var(--text3)">Reportés de ${nowY-1}</span><div style="display:flex;align-items:center;gap:6px">${_adjBtn('adjCgRep',nowY+',-1','−')}${_adjBtn('adjCgRep',nowY+',1','+')}<b style="text-align:right">${repC?rd('rep',repNow):'<span style="color:var(--text3)">0 j</span>'}</b></div></div>`
+        +(repC?`<div class="recap-row"><span style="color:var(--text3)">À prendre avant le</span><input type="date" value="${repC.lim}" min="${nowY}-01-01" max="${nowY}-12-31" onchange="setCgRepLim(${nowY},this.value)" style="font-size:13px;padding:3px 8px;border-radius:10px;border:0.5px solid var(--border);background:var(--btn);color:${_past?'var(--text3)':'var(--text)'};font-family:var(--font)"></div>`
+          +(_past?`<div style="font-size:11px;color:var(--text3);margin:2px 0 4px">Date passée : les jours non pris le ${_lim.getDate()} ${MCs[_lim.getMonth()].toLowerCase()} sont perdus.</div>`:''):'');
+      return _card(hd('Reportés'),rep)+_card('Principaux',cpp+row('Jours d’ancienneté','anc',ancNow))
         +_card('Fractionnés',row('Fractionnés','fra',fractTotal)
           +`<div class="recap-row"><span style="color:var(--text3)">Forfait ancienneté</span><b style="color:${fractForfait?'var(--text2)':'var(--text3)'};font-weight:400">${fractBase} j</b></div>`
           +`<div class="recap-row"><span style="color:var(--text3)">Hiver ${_per('15/01–15/03')} ${per(0,0,cgWinter)}</span><b style="color:${fractHiver?'var(--text2)':'var(--text3)'};font-weight:400">${fractHiver} j</b></div>`
