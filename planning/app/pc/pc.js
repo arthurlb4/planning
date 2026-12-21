@@ -70,12 +70,16 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.bo
 
 // colonne toujours à droite ; le calendrier (ou la grille de l'année) prend la plus grande taille qui tient en hauteur
 function _checkSideBelow(){var l=document.querySelector('.layout');if(l)l.classList.remove('side-below');}
-function _fitCalendar(){var col=document.querySelector('.cal-col'),mv=document.getElementById('month-view'),mb=document.querySelector('.mbar'),aw=document.getElementById('ann-wrap');if(!col||!mv)return;
+// hauteur de la fenêtre en px de mise en page : avec le zoom des grands écrans (> 1920 px), 100vh dépasse l'écran
+// (rapport mesuré entre taille affichée et taille de mise en page : il ne dépend pas de la façon dont le navigateur applique le zoom)
+function _pcVh(){var b=document.body,r=b&&b.offsetWidth?b.getBoundingClientRect().width/b.offsetWidth:1;if(!(r>0.2&&r<5))r=1;document.documentElement.style.setProperty('--app-h',(innerHeight/r)+'px');}
+function _fitCalendar(){_pcVh();var col=document.querySelector('.cal-col'),mv=document.getElementById('month-view'),mb=document.querySelector('.mbar'),aw=document.getElementById('ann-wrap');if(!col||!mv)return;
   var W=col.clientWidth,avail=col.clientHeight-(mb?mb.offsetHeight:0)-8,cw=mv.querySelector('.cal-wrap');
   [mv,mb,aw].forEach(function(e){if(e)e.style.width='';});
   if(!cw||!cw.offsetHeight||annualOpen){[mv,mb,aw].forEach(function(e){if(e)e.style.width=W+'px';});return;}
   // deux passes : la hauteur ne suit pas tout à fait la largeur (en-tête des jours, marges)
-  var w=W;for(var k=0;k<2;k++){mv.style.width=w+'px';var h=cw.offsetHeight;if(!h)break;w=Math.max(420,Math.min(W,Math.floor(w*avail/h)));}
+  var w=W;for(var k=0;k<3;k++){mv.style.width=w+'px';var h=cw.offsetHeight;if(!h)break;w=Math.max(420,Math.min(W,Math.floor(w*avail/h)));}
+  mv.style.width=w+'px';for(var n=0;n<40&&w>420&&cw.offsetHeight>avail;n++){w-=4;mv.style.width=w+'px';} // jamais plus haut que la place
   [mv,mb,aw].forEach(function(e){if(e)e.style.width=w+'px';});}
 window.addEventListener('resize',function(){_fitCalendar();});
 document.addEventListener('DOMContentLoaded',function(){_checkSideBelow();setTimeout(_fitCalendar,50);});
