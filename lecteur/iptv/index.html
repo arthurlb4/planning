@@ -4664,8 +4664,12 @@ async function play(c, alts) {
       S.tries.push({ eng, u, why: why.slice(0, 160) });
       next();
     };
-    attempt = { ok, ko };
-    timer = setTimeout(() => ko('rien reçu en 12 s'), 12000);   // on essaie autrement
+    attempt = { ok, ko, got: false };
+    /* rien en 12 s : on essaie autrement. Données reçues (le serveur répond, le navigateur lit l'en-tête) : 15 s de plus pour
+       un film ; sinon le message dit si le serveur n'a rien envoyé (réseau qui bloque, abonnement occupé) ou si c'est illisible */
+    const A = attempt, late = () => { if (A.got && c.vod && !A.more) { A.more = true; timer = setTimeout(late, 15000); return; }
+      ko(A.got ? 'données reçues mais rien de lisible' : 'aucune réponse du serveur en 12 s'); };
+    timer = setTimeout(late, 12000);
     try {
       if (eng === 'native') {
         video.src = url;
@@ -4689,6 +4693,7 @@ async function play(c, alts) {
           else ko((d.details || d.type || 'erreur') + (d.response && d.response.code ? ' (HTTP ' + d.response.code + ')' : '') + (d.error && d.error.message ? ' · ' + d.error.message : ''));
         });
         // codecs trouvés dans le flux lui-même (quand la liste HLS ne les annonce pas)
+        hls.on(Hls.Events.MANIFEST_LOADED, () => { A.got = true; });
         hls.on(Hls.Events.MANIFEST_PARSED, (ev, d) => { const hm = Math.max(0, ...(d.levels || []).map(l => l.height || 0)); if (hm) vresNote(c, hm); });
         hls.on(Hls.Events.BUFFER_CODECS, (ev, d) => { S.found = { v: d.video && d.video.codec, a: d.audio && d.audio.codec, ch: d.audio && d.audio.metadata && d.audio.metadata.channelCount }; });
         /* Raccords du flux (entrée/sortie de pub) : repère de raccord (cc) et format du son ou de l'image qui change, notés au
@@ -4729,6 +4734,7 @@ async function play(c, alts) {
   next();
 }
 video.addEventListener('playing', () => attempt && attempt.ok());
+video.addEventListener('progress', () => { if (attempt) attempt.got = true; });   // le serveur envoie des données
 // Mesure de la vraie résolution : la plus haute vue sur la chaîne (et, en HLS, la meilleure version proposée par le flux)
 video.addEventListener('playing', () => { if (S.current) koClear(S.current); });
 ['resize', 'playing'].forEach(ev => video.addEventListener(ev, () => { const c = S.current; if (c && !c.vod && video.videoHeight) setTimeout(() => { if (S.current === c && video.videoHeight) vresNote(c, video.videoHeight, { l: video.videoHeight }); }, 4000); }));
@@ -4830,7 +4836,9 @@ function fail(c) {
     const n = S.alts[0]; toast('Ne passe pas : essai en ' + (QLBL[chInfo(n).q] || 'autre qualité'));
     S.retry = true; return play(n, S.alts.slice(1));
   }
-  if (c.vod && /\.mkv$/i.test(c.url) && !window.PREFER_NATIVE) {
+  // aucun essai n'a reçu quoi que ce soit : pas une question de format (message plus bas)
+  const silent = (S.tries || []).length && S.tries.every(x => /aucune réponse|rien reçu/.test(x.why || ''));
+  if (c.vod && /\.mkv$/i.test(c.url) && !window.PREFER_NATIVE && !silent) {
     S.errText = noCreds('MKV · ' + (S.tries || []).map(x => x.eng + ' · ' + x.u + ' → ' + x.why).join(' | ') + ' · ' + navigator.userAgent.slice(0, 120));
     const app = !!window.desktop;
     return setStatus('msg', '<b style="color:var(--text)">Ce film MKV ne se lit pas ' + (app ? 'ici' : 'dans le navigateur') + '</b><br><span class="hint">'
@@ -4872,6 +4880,8 @@ function fail(c) {
     ? 'Ce flux est en <b>http</b>, bloqué sur cette page sécurisée (https). Ouvrez le lecteur à son adresse en http (bouton ci-dessous) : la chaîne y passe ; il faudra y redéverrouiller « Mon abonnement ».'
     : mixed
     ? 'Ce flux est en <b>http</b>, bloqué sur une page sécurisée (https), et sa version https ne s\'ouvre pas dans ce navigateur (serveur qui refuse les navigateurs, ou pas de https). Sur iPhone et Mac, Safari passe souvent là où Chrome, Edge ou Firefox échouent.'
+    : silent && !window.desktop
+    ? 'Le serveur IPTV <b>n\'envoie rien</b> sur cette connexion (aucune erreur, aucune donnée). Le plus souvent : le réseau bloque son port (' + esc((() => { try { return new URL(c.url).port || 'http'; } catch (e) { return ''; } })()) + ') — wifi d\'hôtel, de travail, public —, ou l\'abonnement est déjà utilisé ailleurs (appli Windows restée ouverte à la maison, télé…). Essayez en partage de connexion 4G/5G : si ça passe, c\'est le réseau ; sinon fermez l\'appli à la maison.'
     : window.desktop
     ? 'La chaîne ne répond pas : le serveur de cette chaîne n\'envoie rien ou une réponse illisible (chaîne hors service, serveur surchargé, ou injoignable depuis cette connexion). Essayez une autre version de la chaîne, ou une autre chaîne pour voir si c\'est général.'
     : 'Le flux ne répond pas au navigateur : serveur hors ligne, accès refusé aux navigateurs (CORS) ou format non pris en charge.';
