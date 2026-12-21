@@ -78,8 +78,11 @@ function _fitCalendar(){_pcVh();var col=document.querySelector('.cal-col'),mv=do
   [mv,mb,aw].forEach(function(e){if(e)e.style.width='';});
   if(!cw||!cw.offsetHeight||annualOpen){[mv,mb,aw].forEach(function(e){if(e)e.style.width=W+'px';});return;}
   // deux passes : la hauteur ne suit pas tout à fait la largeur (en-tête des jours, marges)
-  var w=W;for(var k=0;k<3;k++){mv.style.width=w+'px';var h=cw.offsetHeight;if(!h)break;w=Math.max(420,Math.min(W,Math.floor(w*avail/h)));}
-  mv.style.width=w+'px';for(var n=0;n<40&&w>420&&cw.offsetHeight>avail;n++){w-=4;mv.style.width=w+'px';} // jamais plus haut que la place
+  // hauteur mesurée à deux largeurs : elle suit la largeur en ligne droite (cases carrées + en-tête fixe) → largeur exacte qui remplit la hauteur
+  var hAt=function(x){mv.style.width=x+'px';return cw.offsetHeight;},w1=W,h1=hAt(w1),w2=Math.max(300,Math.round(W*0.6)),h2=hAt(w2),w=W;
+  if(h1&&h2&&h1!==h2){var sl=(h1-h2)/(w1-w2);w=Math.floor(w2+(avail-h2)/sl);}else if(h1)w=Math.floor(W*avail/h1);
+  w=Math.max(420,Math.min(W,w));mv.style.width=w+'px';
+  for(var n=0;n<30&&w>420&&cw.offsetHeight>avail;n++){w-=2;mv.style.width=w+'px';} // arrondis : jamais plus haut que la place
   [mv,mb,aw].forEach(function(e){if(e)e.style.width=w+'px';});}
 window.addEventListener('resize',function(){_fitCalendar();});
 document.addEventListener('DOMContentLoaded',function(){_checkSideBelow();setTimeout(_fitCalendar,50);});
