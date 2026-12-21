@@ -2837,7 +2837,7 @@ function askForm(title, fields, ok) {
   return new Promise(res => {
     const m = document.createElement('div'); m.className = 'modal open'; m.style.zIndex = 90;
     m.innerHTML = `<div class="sheet" style="max-width:460px"><h2 style="font-size:16px">${esc(title)}</h2>`
-      + fields.map(f => `<label style="display:block;margin-top:12px;font-size:13px;color:var(--text2)">${esc(f.label)}<input class="field" data-k="${f.k}" type="${f.password ? 'password' : 'text'}" placeholder="${esc(f.ph || '')}" autocomplete="off" spellcheck="false" style="width:100%;margin-top:5px"></label>`
+      + fields.map(f => `<label style="display:block;margin-top:12px;font-size:13px;color:var(--text2)">${esc(f.label)}<input class="field" data-k="${f.k}" type="${f.password ? 'password' : 'text'}" placeholder="${esc(f.ph || '')}" value="${esc(f.value || '')}" autocomplete="off" spellcheck="false" style="width:100%;margin-top:5px"></label>`
         + (f.hint ? `<div class="hint" style="margin-top:4px">${f.hint}</div>` : '')).join('')
       + `<div class="row" style="gap:8px;margin-top:18px;justify-content:flex-end"><button class="btn" data-x>Annuler</button><button class="btn primary">${esc(ok || 'Valider')}</button></div></div>`;
     document.body.appendChild(m);
@@ -4008,7 +4008,10 @@ const JF = { shown: [], cur: null, t: 0 };
 // replay : position gardée sur l'appareil seulement (adresse propre à chaque lancement), effacée au démarrage suivant
 const posK = u => (/\/timeshift\//.test(u || '') ? 'dev.rpos.' : 'pos.') + urlH(String(u || '').replace(/[?&]api_?key=[^&]*/i, ''));
 try { Object.keys(localStorage).forEach(f => { if (/^iptv\.dev\.rpos\./.test(f)) localStorage.removeItem(f); }); } catch (e) {}
-const jfConf = () => { const c = LS.get('dev.jf', null); return c && c.url && c.token ? c : null; };
+/* Deux adresses : celle de la maison (url) et, facultative, celle « à distance » (rurl : Tailscale, tunnel…). La maison est
+   essayée d'abord ; sans réponse, l'adresse à distance prend le relais jusqu'à la fin de la session (JF.alt) */
+const jfConf = () => { const c = LS.get('dev.jf', null); if (!(c && c.url && c.token)) return null; return JF.alt && c.rurl ? Object.assign({}, c, { url: c.rurl, home: c.url }) : c; };
+const jfFix = u => String(u || '').trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)(?=.)/i, 'http://');
 const jfDev = () => { let d = LS.get('dev.jfdev', ''); if (!d) { d = 'iptv-' + Math.random().toString(36).slice(2, 12); LS.set('dev.jfdev', d); } return d; };
 // En-tête « Authorization » (Jellyfin 10.11 refuse par défaut les anciens en-têtes X-Emby-… : erreur 400), jeton compris une fois connecté
 const jfAuth = tok => 'MediaBrowser Client="Lecteur IPTV", Device="' + (window.desktop ? 'Appli Windows' : 'Navigateur') + '", DeviceId="' + jfDev() + '", Version="1.0"' + (tok ? ', Token="' + tok + '"' : '');
@@ -4017,13 +4020,16 @@ async function jfLogin(url, user, pw) {
   const r = await fetch(url + '/Users/AuthenticateByName', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': jfAuth() }, body: JSON.stringify({ Username: user, Pw: pw }) });
   if (r.status === 401) throw new Error('identifiant ou mot de passe refusé');
   if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error('Jellyfin répond ' + r.status + (t ? ' : ' + t.slice(0, 160) : '')); }
-  const j = await r.json(); LS.set('dev.jf', { url, token: j.AccessToken, uid: j.User.Id, user });
+  const j = await r.json(), o = LS.get('dev.jf', null) || {}; JF.alt = false;
+  LS.set('dev.jf', { url, token: j.AccessToken, uid: j.User.Id, user, rurl: jfFix(LS.get('dev.jfrurl', '')) || o.rurl || '' });
 }
 async function jfGet(path) {
   // 8 s au plus : sans réponse (Jellyfin arrêté, adresse du réseau local coupée par le VPN…), l'onglet le dit au lieu de rester vide
-  const c = jfConf(); let r;
-  try { r = await fetch(c.url + path, { headers: { 'Authorization': jfAuth(c.token) }, signal: AbortSignal.timeout(8000) }); }
-  catch (e) { throw new Error(e && e.name === 'TimeoutError' ? 'pas de réponse de ' + c.url + ' en 8 s' : 'connexion impossible à ' + c.url); }
+  const c = jfConf(); let r; const alt = !JF.alt && !!c.rurl;   // adresse à distance en réserve : la maison a 4 s
+  try { r = await fetch(c.url + path, { headers: { 'Authorization': jfAuth(c.token) }, signal: AbortSignal.timeout(alt ? 4000 : 8000) }); }
+  catch (e) {
+    if (alt) { JF.alt = true; toast('Ma médiathèque : adresse à distance'); return jfGet(path); }
+    throw new Error(e && e.name === 'TimeoutError' ? 'pas de réponse de ' + c.url + ' en 8 s' : 'connexion impossible à ' + c.url); }
   if (r.status === 401) { LS.set('dev.jf', null); throw new Error('session Jellyfin expirée : reconnectez-vous'); }
   if (!r.ok) throw new Error('Jellyfin répond ' + r.status);
   return r.json();
@@ -4074,8 +4080,9 @@ async function jfRender() {
   JF.shown = [];
   const c = jfConf(), https = location.protocol === 'https:' && !window.desktop;
   if (!c) return `<div class="tmdbbox" style="max-width:560px"><b>Ma médiathèque (Jellyfin)</b>
-    <p class="hint" style="margin:6px 0 10px">Vos films et séries de Jellyfin, ici à côté de l'abonnement.${https ? ' Depuis cette page web, seul le PC où tourne Jellyfin peut s\'y connecter (adresse « localhost ») ; ailleurs, utilisez l\'appli Windows.' : ''}</p>
+    <p class="hint" style="margin:6px 0 10px">Vos films et séries de Jellyfin, ici à côté de l'abonnement.${https ? ' Depuis cette page web, il faut une adresse en https (Tailscale, voir l\'aide) ou « localhost » sur le PC où tourne Jellyfin.' : ''}</p>
     <input class="field" id="jfUrl" placeholder="Adresse du serveur" value="${esc(LS.get('dev.jfurl', 'http://localhost:8096'))}" autocomplete="off" spellcheck="false">
+    <input class="field" id="jfRurl" placeholder="Adresse à distance (facultatif, ex. https://mon-pc.xxx.ts.net)" value="${esc(LS.get('dev.jfrurl', ''))}" autocomplete="off" spellcheck="false">
     <div class="row" style="gap:8px"><input class="field" id="jfUser" placeholder="Identifiant Jellyfin" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:0"><input class="field" id="jfPw" type="password" placeholder="Mot de passe" autocomplete="off" style="flex:1;min-width:0"></div>
     <button class="btn primary" data-jflogin>Se connecter</button><p class="err" id="jfErr"></p></div>`;
   try {
@@ -4088,7 +4095,7 @@ async function jfRender() {
     if (!h) h = '<div class="empty">Votre médiathèque est vide pour l\'instant : les films et séries rangés dans les dossiers de Jellyfin apparaîtront ici.</div>';
     return h;                                           // compte Jellyfin : dans Paramètres › Services
   } catch (e) {
-    return `<div class="empty">Jellyfin injoignable (${esc(e.message || String(e))}).${https ? '<br>Depuis cette page web, seul « localhost » est joignable : utilisez l\'appli Windows.' : '<br>Jellyfin est-il démarré sur le PC ?'}<br><br><button class="btn" data-jfout>Changer de serveur</button></div>`;
+    return `<div class="empty">Jellyfin injoignable (${esc(e.message || String(e))}).${https && !c.rurl ? '<br>Hors de chez vous : ajoutez une adresse à distance en https (Paramètres › Services › Jellyfin).' : '<br>Jellyfin est-il démarré sur le PC (et Tailscale allumé hors de chez vous) ?'}<br><br><button class="btn" data-jfout>Changer de serveur</button></div>`;
   }
 }
 // Lecture : fichier tel quel dans l'appli Windows (convertisseur habituel), flux HLS de Jellyfin ailleurs ; reprise de Jellyfin
@@ -4237,9 +4244,10 @@ document.addEventListener('click', e => {
 }, true);
 function jfClick(e) {
   if (e.target.closest('[data-jflogin]')) {
-    const url = $('#jfUrl').value, user = $('#jfUser').value.trim(), pw = $('#jfPw').value; LS.set('dev.jfurl', url);
+    const url = $('#jfUrl').value, user = $('#jfUser').value.trim(), pw = $('#jfPw').value; LS.set('dev.jfurl', url); LS.set('dev.jfrurl', ($('#jfRurl') || {}).value || '');
     $('#jfErr').textContent = 'Connexion…';
-    jfLogin(url, user, pw).then(() => renderVod(), er => { $('#jfErr').textContent = 'Connexion impossible : ' + (er.message === 'Failed to fetch' ? 'serveur injoignable (adresse ? Jellyfin démarré ?)' : er.message); });
+    jfLogin(url, user, pw).catch(er => { const ru = jfFix(LS.get('dev.jfrurl', '')); if (!ru || er.message !== 'Failed to fetch') throw er;
+      return jfLogin(ru, user, pw).then(() => { const o = LS.get('dev.jf', null); if (o) { o.url = jfFix(url); o.rurl = ru; LS.set('dev.jf', o); JF.alt = true; } }); }).then(() => renderVod(), er => { $('#jfErr').textContent = 'Connexion impossible : ' + (er.message === 'Failed to fetch' ? 'serveur injoignable (adresse ? Jellyfin démarré ?)' : er.message); });
     return true;
   }
   if (e.target.closest('[data-jfout]')) { LS.set('dev.jf', null); renderVod(); return true; }
@@ -11376,7 +11384,7 @@ function renderSrcBox() {
             `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${st.sc.map(x => { const off = (LS.get('pref.scoff', []) || []).includes(x.u); return `<button class="chip${off ? '' : ' on'}" data-src="scout" data-u="${esc(x.u)}">${off ? '' : '✓ '}${esc(x.n)}</button>`; }).join('')}</div>`) : ''); })()
     + srow('BetaSeries, Trakt, OpenSubtitles', sstate(!need, need ? 'À activer' : 'Activés') + ' · Les plus suivis en France, tendances mondiales, sous-titres français', need ? '<button class="btn primary" data-src="keys">Activer</button>' : '')
     + '</div><h3>Ma médiathèque</h3><div class="dlbox">'
-    + srow('Jellyfin', sstate(!!jf, jf ? 'Relié · ' + esc(jf.user) : 'Non relié') + ' · Vos propres films et séries, à côté de l\'abonnement', jf ? '<button class="btn" data-src="jfout">Se déconnecter</button>' : '<button class="btn primary" data-src="jfgo">Relier</button>')
+    + srow('Jellyfin', sstate(!!jf, jf ? 'Relié · ' + esc(jf.user) + (JF.alt ? ' · par l\'adresse à distance' : '') : 'Non relié') + ' · Vos propres films et séries, à côté de l\'abonnement' + (jf ? '<br>À distance : ' + (jf.rurl ? esc(jf.rurl) : 'aucune adresse') : ''), jf ? '<button class="btn" data-src="jfr">Adresse à distance</button><button class="btn" data-src="jfout">Se déconnecter</button>' : '<button class="btn primary" data-src="jfgo">Relier</button>')
     + '</div>';
 }
 $('#srcBox').addEventListener('click', e => {
@@ -11393,6 +11401,8 @@ $('#srcBox').addEventListener('click', e => {
     if (!LS.get('pref.tmdb', '')) { toast('Activez d\'abord TMDB (juste au-dessus)'); return; }
     toast('Synchronisation SensCritique…'); SCR.force = true; const p = scCollSync(true); renderSrcBox(); p.then(r => { const st = LS.get('dev.scc', {}) || {}; toast(st.err ? 'SensCritique : ' + st.err : r ? r.nl + ' ajouté(s) à Ma liste, ' + r.ns + ' marqué(s) vus' + (r.miss ? ', ' + r.miss + ' non reconnu(s)' : '') : 'Déjà en cours'); }); }
   else if (k === 'jfout') { LS.set('dev.jf', null); done('Ma médiathèque déliée'); }
+  else if (k === 'jfr') askForm('Jellyfin à distance', [{ k: 'u', label: 'Adresse en https, utilisée quand celle de la maison ne répond pas (vide : retirée)', ph: 'https://mon-pc.xxx.ts.net', value: (LS.get('dev.jf', null) || {}).rurl || '' }], 'Enregistrer').then(r => { if (!r) return; const o = LS.get('dev.jf', null); if (!o) return;
+    o.rurl = jfFix(r.u); LS.set('dev.jf', o); LS.set('dev.jfrurl', o.rurl); if (!o.rurl) JF.alt = false; done(o.rurl ? 'Adresse à distance enregistrée' : 'Adresse à distance retirée'); });
   else if (k === 'jfgo') { closeModals(); V.tab = 'jf'; V.q = ''; setHomeView(true, true, 'vod'); }
 });
 $('#srcBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'tmdbKey') $('[data-src="tmdb"]').click(); if (e.key === 'Enter' && e.target.id === 'scUser') $('[data-src="scc"]').click(); });
