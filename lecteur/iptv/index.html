@@ -9553,13 +9553,25 @@ function nextEpBox(auto) {
   const t0 = Date.now(), arm = t0 + 600;                  // le geste qui a pu faire apparaître la boîte ne compte pas
   NXT.stop = e => { if (Date.now() < arm || (e.type === 'mousemove' && !e.movementX && !e.movementY)) return; nextEpHalt(); go.classList.remove('cd'); };
   ['mousemove', 'keydown', 'pointerdown', 'wheel'].forEach(k => addEventListener(k, NXT.stop, true));
-  NXT.t = setInterval(() => { if (Date.now() - t0 >= D * 1000) { nextEpHalt(); nextEpGo(); } }, 250);
+  NXT.t = setInterval(() => { if (Date.now() - t0 >= D * 1000) { nextEpHalt(); nextEpGo(true); } }, 250);
 }
 function nextEpHalt() {
   clearInterval(NXT.t);
   if (NXT.stop) { ['mousemove', 'keydown', 'pointerdown', 'wheel'].forEach(k => removeEventListener(k, NXT.stop, true)); NXT.stop = null; }
 }
-function nextEpGo() {
+/* Générique de fin appris par série : quand on passe soi-même à l'épisode suivant avant la fin (bouton, touche, menu), le temps
+   qui restait est retenu (6 derniers, médiane) ; le bouton « Épisode suivant » apparaît ensuite à ce moment-là sur les autres
+   épisodes de la série (sans chapitre « générique » dans le fichier, il n'apparaissait que 40 s avant la fin) */
+function credLearn(c) {
+  if (!c || !c.it || !c.ep) return;
+  const dur = S.engine === 'mpv' ? S.mpvSt.dur || 0 : (S.engine === 'remux' && S.remux && S.remux.info && S.remux.info.duration) || (isFinite(video.duration) ? video.duration : 0), left = dur - curPos();
+  if (dur < 600 || left < 15 || left > 420) return;
+  const o = LS.get('vod.cred', {}) || {}, k = gKey(c.it), l = (o[k] || []).concat(Math.round(left)).slice(-6); o[k] = l;
+  const ks = Object.keys(o); if (ks.length > 300) delete o[ks[0]]; LS.set('vod.cred', o);
+}
+function credOff(c) { const l = c && c.it ? ((LS.get('vod.cred', {}) || {})[gKey(c.it)] || []).slice().sort((a, b) => a - b) : []; return l.length ? l[Math.floor(l.length / 2)] : 0; }
+function nextEpGo(auto) {
+  if (!auto) credLearn(S.current);
   nextEpHalt(); const c = S.current, b = $('#nextBox'); if (b) b.remove(); if (!c || !c.next || !c.it) return;
   if (c.next.season || c.next.torEp) return torSeasonPlay(c, c.next.s, c.next.n || 1);   // autre torrent (saison suivante, épisode seul)
   if (c.next.jf) return jfPlay(c.next.jf, c.it);   // Ma médiathèque : épisode suivant dans Jellyfin   // torrent : premier épisode de la saison suivante (recherchée si besoin)
@@ -9588,7 +9600,7 @@ function epGo(N, k) {
 }
 function epStep(d) {
   const N = epNav(); if (!N) return false;
-  const k = epIdx(N, S.current) + d;
+  const k = epIdx(N, S.current) + d; if (d > 0) credLearn(S.current);
   if (k >= N.l.length && d > 0) { epNextSeason(); return true; }   // fin de la liste : saison suivante, si elle existe
   if (k < 0) { toast('C\'est le premier épisode'); return true; }
   epGo(N, k); return true;
@@ -9737,7 +9749,11 @@ function chapMarks() {
   if (mp) ch.forEach((c, k) => { if (c.end == null) c.end = (ch[k + 1] && ch[k + 1].start) || dur; });
   if (!ch.length || !dur) return {};
   const end = ch.find(x => x.start > dur * 0.6 && CH_END.test(x.title || '')), intro = ch.find(x => x.start < dur * 0.3 && x.end - x.start < 240 && CH_INTRO.test(x.title || '') && !CH_END.test(x.title || '') || x.start < dur * 0.3 && x.end - x.start < 240 && /^(intro|opening|générique|generique)$/i.test(x.title || ''));
-  return { end: end ? end.start : 0, intro: intro ? [intro.start, intro.end] : null };
+  /* pas de chapitre nommé « générique » : dernier chapitre court (20 s à 4 min) dans les 12 % de la fin, aux titres
+     génériques (Chapitre 7, 07…) → générique probable (bouton montré, sans lancement automatique) */
+  const lc = ch[ch.length - 1], gen = x => !x.title || /^(chap(ter|itre)?\s*)?\d+$/i.test(String(x.title).trim());
+  const guess = !end && ch.length >= 3 && lc && lc.start > dur * 0.88 && dur - lc.start >= 20 && dur - lc.start <= 240 && ch.every(gen) ? lc.start : 0;
+  return { end: end ? end.start : 0, guess, intro: intro ? [intro.start, intro.end] : null };
 }
 video.addEventListener('timeupdate', () => vodTick());
 function vodTick() {
@@ -9759,7 +9775,10 @@ function vodTick() {
     const s2 = c.ep.s + 1; c.next = { s: s2, n: 1, name: c.it.name + ' · S' + s2 + 'E1', url: 'torseason:' + s2, season: true };
   }).catch(() => {}); }
   if (!c.next || $('#nextBox') || NXT.url === c.url) return;
-  if (M.end ? pos >= M.end && dur - pos > 1 : dur > 300 && dur - pos < 40 && dur - pos > 1) nextEpBox(true);
+  // générique : chapitre nommé, sinon moment appris sur la série, sinon dernier chapitre probable (bouton seul), sinon 40 s avant la fin
+  const lo = credOff(c);
+  if (M.end ? pos >= M.end && dur - pos > 1 : dur > 300 && dur - pos < Math.max(40, lo) && dur - pos > 1) nextEpBox(true);
+  else if (!M.end && M.guess && pos >= M.guess && dur - pos > 1) nextEpBox(false);
 }
 // Bandes-annonces en boucle sans l'écran de fin de YouTube : on écoute leur état et on repart du début à la fin
 window.addEventListener('message', e => {
