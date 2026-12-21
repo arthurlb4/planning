@@ -7468,23 +7468,10 @@ async function signOut(){
   window.location.href=BASE;
 }
 
-// Très grands écrans (largeur logique > 1920 px, ex. 4K réglé à 100–150 %) : agrandir toute l'interface
-// pour qu'elle garde les proportions d'un écran 1920. Sans effet à 200 % ou plus (largeur ≤ 1920).
-// window._uiZoom : zoom appliqué (absent = 1). Pas d'initialisation ici : init() s'exécute avant cette ligne.
-// Facteur à appliquer à innerWidth/innerHeight pour obtenir des px de mise en page : selon le navigateur,
-// innerWidth tient compte ou non du zoom CSS (Chromium : non). On compare au clientWidth de <html>.
-function _zoomFix(){
-  var z=window._uiZoom||1;
-  if(z===1)return 1;
-  return window.innerWidth/document.documentElement.clientWidth>1.05?z:1;
-}
-function _applyBigScreenZoom(){
-  var w=window.innerWidth*(window._uiZoom||1)/_zoomFix(); // largeur réelle de la fenêtre
-  var z=w>1920?Math.min(2,Math.round(w/1920*100)/100):1;
-  if(z===(window._uiZoom||1))return;
-  window._uiZoom=z;
-  document.documentElement.style.zoom=z===1?'':String(z);
-}
+// Plus de zoom CSS automatique sur les très grands écrans : il faussait la hauteur de page (100vh) et la position
+// des menus (Sirhius, menu du jour…), et s'emballait à chaque redimensionnement. Le zoom du navigateur (Ctrl +) le remplace.
+function _zoomFix(){return 1;}
+function _applyBigScreenZoom(){if(window._uiZoom){window._uiZoom=null;document.documentElement.style.zoom='';}}
 
 function _fitCalendar(){
   const mv=document.getElementById('month-view');
