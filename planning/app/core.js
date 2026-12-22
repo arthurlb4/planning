@@ -1966,6 +1966,15 @@ function _gmItem(i){
   if(i.hs)return i.hs.map(function(h){return 'tu as noté '+fmtMin(h.bq)+' '+_GM_H[h.k][0]+' : toute demi-heure commencée est due (article VIII.5 de l’accord), soit '+fmtMin(Math.ceil(h.bq/30)*30);}).join(' ; ')||'heures sup : toute demi-heure commencée est due (article VIII.5 de l’accord)';
   if(i.id==='reste')return 'le brut diffère encore de '+eu(i.d)+' sans ligne en cause'+(i.d<0?' (en ma défaveur)':'');
   return i.lbl;}
+// Détail des heures sup d'un mois de travail (semaines finissant dans le mois, comme la paie) : jours au-delà de la vacation prévue, semaines ramenées
+function _gmHsDays(wym){var y=Math.floor(wym/12),m=wym%12,last=new Date(y,m+1,0).getDate(),seen={},L=[],VAC=getVAC(),J=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'],dm=function(d){return (d.getDate()===1?'1er':d.getDate())+' '+ML[d.getMonth()].toLowerCase();};
+  for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==wym)continue;
+    var w;try{w=calcHSWeek(mon);}catch(e){continue;}
+    (w.days||[]).slice().sort(function(a,b){return a.key<b.key?-1:1;}).forEach(function(x){if(x.worked<=x.base)return;var d=new Date(x.key+'T12:00:00'),q=Math.ceil((x.worked-x.base)/30)*30;
+      L.push('      – '+J[d.getDay()]+' '+dm(d)+(x.vac?' ('+vLbl(x.vac,getVAC(d))+')':'')+' : '+fmtMin(q)+(x.base?' ('+fmtMin(x.worked)+' faites pour '+fmtMin(x.base)+' prévues)':' (jour de repos)'));});
+    if(w.isRam){var f=null;for(var i=0;i<7;i++){var d2=new Date(mon);d2.setDate(mon.getDate()+i);if(FERIES.has(dk(d2))){f=d2;break;}}
+      L.push('      – semaine du '+dm(mon)+' au '+dm(sun)+', ramenée'+(f?' (férié du '+dm(f)+')':'')+' : 7h00');}}
+  return L;}
 function _gmPaie(){
   var KL={ferRendu:'d’heures de férié',dimRendu:'d’heures de dimanche',rhRendu:'d’heures de repos hebdo',hsRendu:'d’HS'},RK={fer:'ferRendu',dim:'dimRendu',rh:'rhRendu',hsLow:'hsRendu',hsHigh:'hsRendu'};
   // génération de rendus : choix gardés contre le bulletin (kept) et réglages qui diffèrent encore du bulletin (paid) ; v : ce que dit le bulletin (vrai = rendus)
@@ -1978,8 +1987,9 @@ function _gmPaie(){
     var c=null;try{c=S.bulletins[ym]?_bulCompare(S.bulletins[ym]):null;}catch(e){}
     var ignAll=!!(c&&c.status==='ecart'&&_bulIgn(ym,c)),ignK=function(sk){return (c&&c.items||[]).some(function(i){return i.ign&&RK[String(i.id||'').slice(2)]===sk;});};
     kp=kp.filter(function(x){return !ignAll&&!ignK(x.k);}); // écarts ignorés : pas dans le mail
-    var it=kp.map(function(x){return '   • génération de rendus : '+x.t;});
-    if(c&&c.status==='ecart'&&!ignAll)(c.items||[]).forEach(function(i){if(i.ign)return;var sk=RK[String(i.id||'').slice(2)];if(sk&&kp.some(function(x){return x.k===sk;}))return;it.push('   • '+_gmItem(i));});
+    var hsD=0,hsDet=function(){if(hsD)return [];hsD=1;var dl=_gmHsDays(ym-1);return dl.length?['     jours d’heures sup '+_deMois(ym-1)+' :\n'+dl.join('\n')]:[];};
+    var it=[];kp.forEach(function(x){it.push('   • génération de rendus : '+x.t);if(x.k==='hsRendu')it=it.concat(hsDet());});
+    if(c&&c.status==='ecart'&&!ignAll)(c.items||[]).forEach(function(i){if(i.ign)return;var sk=RK[String(i.id||'').slice(2)];if(sk&&kp.some(function(x){return x.k===sk;}))return;it.push('   • '+_gmItem(i));if(i.id==='r:hsLow'||i.id==='r:hsHigh')it=it.concat(hsDet());});
     if(it.length)L.push('- bulletin '+_deMois(ym)+' '+Math.floor(ym/12)+' (variables '+_deMois(ym-1)+') :\n'+it.join('\n'));});
   return L;}
 // Objet et texte du mail (tutoiement, sans signature)
