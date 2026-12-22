@@ -6388,12 +6388,17 @@ const pendPosters = l => l.map(x => { const i = V.shown.push(x.it) - 1; return p
   .replace('<div class="im">', `<div class="im"><span class="hxb"><span data-trash="v:${i}" title="Supprimer (de l'appli et du disque)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></span></span>`); }).join('');
 /* Accueil : titres de Jellyfin jamais regardés (ni dans Jellyfin, ni dans l'appli) — arrivés par Radarr, Sonarr ou
    qBittorrent sans passer par une lecture. Rien d'affiché s'il n'y en a pas. */
-async function toWatchRow(kinds) {
+async function toWatchRow(kinds, ml) {
   const jc = jfConf(); if (!jc) return '';
   const types = kinds.map(k => k === 'm' ? 'Movie' : 'Series').join(',');
   const j = await Promise.race([jfGet('/Users/' + jc.uid + '/Items?Recursive=true&Filters=IsUnplayed&Fields=' + JF_FIELDS + '&IncludeItemTypes=' + types + '&SortBy=DateCreated&SortOrder=Descending&Limit=40'), new Promise(r => setTimeout(() => r(null), 2500))]);
   const seen = new Set(seenAll().map(e => e.k)), hist = new Set(histAll().map(e => e.k));
+  // déjà dans Ma liste (même film : titre de l'abonnement ou fiche TMDB) : pas une seconde fois au bout de la rangée
+  const mlK = new Set((ml || []).map(itemKey)), mlT = new Set((ml || []).map(it => String(it.tmdb || (/^[ms](\d+)$/.exec(String(it.id)) || [])[1] || '')).filter(Boolean)),
+    mlN = new Set((ml || []).map(it => tnorm(it.name) + ':' + (it.kind === 'series' ? 's' : 'm')));
   const l = ((j && j.Items) || []).filter(x => {
+    const tm0 = String((x.ProviderIds || {}).Tmdb || ''), kd = x.Type === 'Series' ? 's' : 'm';
+    if ((tm0 && mlT.has(tm0)) || mlN.has(tnorm(x.Name) + ':' + kd) || (tm0 && mlK.has(itemKey(virtItem(kd + tm0, { t: x.Name, y: x.ProductionYear || 0 }))))) return false;
     const ud = x.UserData || {}; if (ud.Played || ud.PlaybackPositionTicks > 0 || (x.Type === 'Series' && ud.PlayedPercentage > 0)) return false;
     const tm = (x.ProviderIds || {}).Tmdb; if (!tm) return true;
     const k = itemKey(virtItem((x.Type === 'Series' ? 's' : 'm') + tm, { t: x.Name, y: x.ProductionYear || 0 }));
@@ -7173,7 +7178,7 @@ async function renderVod() {
     /* toutes les sources en ligne demandées EN MÊME TEMPS (avant : l'une après l'autre, jusqu'à une trentaine de secondes
        d'attente quand plusieurs étaient lentes ; maintenant, au plus le délai de la plus lente) */
     const lim = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
-    const PRE = { tw: toWatchRow(kinds).catch(() => '') };
+    const PRE = { tw: toWatchRow(kinds, ml).catch(() => '') };
     if (POP) Object.assign(PRE, { fy: lim(forYou(kinds), 6000), nf: nfxResolve().catch(() => null), bsp: lim(bsPopular(), 5000),
       scout: lim(scoutTop(), 15000),
       sc: Promise.all([kinds.includes('m') ? scTop('movie').catch(() => null) : null, kinds.includes('s') ? scTop('tvshow').catch(() => null) : null, frRecent().catch(() => null)].map(x => lim(x, 6000))),
