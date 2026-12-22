@@ -154,13 +154,26 @@ async function rangeOne(t) {
 async function rangeAll(hash) {
   const q = hash ? '?hashes=' + hash.toLowerCase() : '';
   const l = await qbt('/api/v2/torrents/info' + q);
-  const out = [];
+  const out = []; let got = 0;
   for (const t of Array.isArray(l) ? l : []) {
     if (!/^(films|series)$/i.test(t.category || '')) continue;
-    try { const r = await rangeOne(t); out.push(t.name + ' : ' + r); if (!/ignorée|pas fini|déjà/.test(r)) log(t.name + ' : ' + r); }
+    try { const r = await rangeOne(t); out.push(t.name + ' : ' + r); if (!/ignorée|pas fini|déjà/.test(r)) log(t.name + ' : ' + r); if (/envoyé/.test(r)) got++; }
     catch (e) { out.push(t.name + ' : ' + e.message); log(t.name + ' : erreur ' + e.message); }
   }
+  if (got) await jfRefresh();
   return out;
+}
+/* Fichier rangé → Jellyfin prévenu tout de suite (sinon il ne le voit qu'à sa prochaine analyse, parfois 12 h plus tard).
+   Adresse et jeton de la connexion du lecteur à Ma médiathèque sur ce PC (distance.json, envoyés par la page) ; 25 s
+   d'attente : l'import de Radarr / Sonarr (lien ou copie) se fait juste après la demande */
+async function jfRefresh() {
+  const o = readJ(path.join(HOME, 'distance.json')).jf; if (!o || !o.url || !o.token) return;
+  await new Promise(r => setTimeout(r, 25000));
+  try {
+    const r = await fetch(o.url + '/Library/Refresh', { method: 'POST', signal: AbortSignal.timeout(15000),
+      headers: { Authorization: 'MediaBrowser Client="Lecteur IPTV", Device="Appli Windows", DeviceId="lecteur-rangement", Version="1.0", Token="' + o.token + '"' } });
+    log('Jellyfin prévenu (bibliothèque analysée) : réponse ' + r.status);
+  } catch (e) { log('Jellyfin injoignable pour l\'analyse : ' + e.message); }
 }
 /* qBittorrent lance ce script à la fin de chaque téléchargement (appli fermée) : réglage pris seulement s'il est libre
    (ou déjà le nôtre, chemin mis à jour) ; sinon on le signale et seul le rangement par l'appli fonctionne */

@@ -2859,7 +2859,14 @@ const TOR = { q: '', kind: 'all', qual: 'all', sort: 'best', res: null, err: '',
 // Prowlarr installé sur ce PC et pas encore réglé dans l'appli : adresse et clé trouvées toutes seules (son config.xml)
 setTimeout(() => { if (typeof torAllowed !== 'function' || !torAllowed() || LS.get('dev.prowlarr', null)) return;
   fetch(window.desktop.remux + '/arr/conf').then(r => r.ok ? r.json() : null).then(j => { if (j && j.prowlarr && !LS.get('dev.prowlarr', null)) { LS.set('dev.prowlarr', j.prowlarr); toast('Prowlarr trouvé sur ce PC et relié au lecteur'); } }).catch(() => {}); }, 4000);
-const prwConf = () => { if (!torOk()) return null; const c = LS.get('dev.prowlarr', null); return c && c.url && c.key ? c : null; };
+const prwConf = () => { if (!torOk()) return rpcPrw(); const c = LS.get('dev.prowlarr', null); return c && c.url && c.key ? c : null; };
+/* PC à distance (navigateur hors de chez soi) : recherche dans le Prowlarr du PC par l'accès à distance de l'appli (Tailscale),
+   envoi des torrents à son qBittorrent. Adresse et clé dans Paramètres › Services › PC à distance */
+const rpcConf = () => { const c = LS.get('dev.rpc', null); return !window.desktop && c && c.url && c.key ? c : null; };
+const rpcPrw = () => { const c = rpcConf(); return c ? { url: c.url + '/prw', key: '', remote: c.key } : null; };
+const prwH = c => c.remote ? { 'X-Lecteur-Cle': c.remote } : { 'X-Api-Key': c.key };
+const rpcFetch = (p, o) => { const c = rpcConf(); if (!c) return Promise.reject(new Error('PC à distance non relié'));
+  return fetch(c.url + p, Object.assign({}, o, { headers: Object.assign({ 'X-Lecteur-Cle': c.key }, (o && o.headers) || {}), signal: AbortSignal.timeout((o && o.ms) || 60000) })); };
 /* Torrents : appli installée seulement, et sur cet appareil seulement s'ils y sont permis (Paramètres › Lecture, « Torrents sur
    cet appareil ») et que Prowlarr y est relié. Appli installée ailleurs (sans Prowlarr) : coupés d'office, le module torrent
    ne démarre même pas (rien ne le sollicite). */
@@ -2903,7 +2910,7 @@ setInterval(() => {
 // indexeurs actifs dans Prowlarr (diagnostic d'une recherche sans résultat)
 async function prwIndexers() {
   const c = prwConf(); if (!c || !vpnOk()) return null;
-  const l = await fetch(c.url + '/api/v1/indexer', { headers: { 'X-Api-Key': c.key } }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const l = await fetch(c.url + '/api/v1/indexer', { headers: prwH(c) }).then(r => r.ok ? r.json() : null).catch(() => null);
   return Array.isArray(l) ? l.filter(x => x.enable).map(x => x.name + (x.protocol && x.protocol !== 'torrent' ? ' (' + x.protocol + ')' : '')) : null;
 }
 /* recherche d'un film ou d'une saison : résultats déjà connus rendus tout de suite (gardés dans la base de l'appli, jusqu'à
@@ -2947,7 +2954,7 @@ async function prwSearch0(q, kind) {
   /* titre sans lettre latine (japonais, coréen… : tout retiré ci-dessus) : il restait « S01 » seul, ou rien — une recherche
      vide fait renvoyer à chaque indexeur toutes ses dernières sorties. Rien de cherché */
   if (kind && !/[a-z0-9]/i.test(q.replace(/\bS\d{1,2}(E\d{1,3})?\b/gi, ''))) return [];
-  const r = await fetch(c.url + '/api/v1/search?type=search&limit=100' + cats + '&query=' + encodeURIComponent(q), { headers: { 'X-Api-Key': c.key } }).catch(() => null);
+  const r = await fetch(c.url + '/api/v1/search?type=search&limit=100' + cats + '&query=' + encodeURIComponent(q), { headers: prwH(c) }).catch(() => null);
   if (!r) throw new Error('Prowlarr injoignable (démarré ? adresse ?)');
   if (r.status === 429 && typeof ixHalt === 'function') ixHalt('Prowlarr refuse les recherches (trop de requêtes)');
   if (!r.ok) throw new Error(r.status === 401 ? 'clé d\'API refusée' : 'Prowlarr répond ' + r.status);
@@ -3609,7 +3616,7 @@ function ixHalt(why) { LS.set('dev.ixstop', Date.now() + 3600e3); IX.q.length = 
 // état des indexeurs dans Prowlarr : ceux en pause, et les avertissements de limite
 async function ixState() {
   const c = prwConf(); if (!c || !vpnOk()) return null;
-  const get = path => fetch(c.url + path, { headers: { 'X-Api-Key': c.key } }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const get = path => fetch(c.url + path, { headers: prwH(c) }).then(r => r.ok ? r.json() : null).catch(() => null);
   const [st, he] = await Promise.all([get('/api/v1/indexerstatus'), get('/api/v1/health')]);
   if (!st && !he) return null;
   const off = new Set((st || []).filter(x => x.disabledTill && Date.parse(x.disabledTill) > Date.now()).map(x => x.indexerId));
@@ -4021,7 +4028,7 @@ async function jfLogin(url, user, pw) {
   if (r.status === 401) throw new Error('identifiant ou mot de passe refusé');
   if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error('Jellyfin répond ' + r.status + (t ? ' : ' + t.slice(0, 160) : '')); }
   const j = await r.json(), o = LS.get('dev.jf', null) || {}; JF.alt = false;
-  LS.set('dev.jf', { url, token: j.AccessToken, uid: j.User.Id, user, rurl: jfFix(LS.get('dev.jfrurl', '')) || o.rurl || '' });
+  LS.set('dev.jf', { url, token: j.AccessToken, uid: j.User.Id, user, rurl: jfFix(LS.get('dev.jfrurl', '')) || o.rurl || '' }); jfToApp();
 }
 async function jfGet(path) {
   // 8 s au plus : sans réponse (Jellyfin arrêté, adresse du réseau local coupée par le VPN…), l'onglet le dit au lieu de rester vide
@@ -4337,6 +4344,49 @@ async function jfLink(it) {
 }
 // qualité de la conversion Jellyfin dans le navigateur (Paramètres › Services › Jellyfin)
 const JFQ = { 2160: { l: '4K · 40 Mbit/s', b: 40e6, w: 3840, h: 2160 }, 1080: { l: '1080p · 12 Mbit/s', b: 12e6, w: 1920, h: 1080 }, 720: { l: '720p · 5 Mbit/s', b: 5e6, w: 1280, h: 720 }, 480: { l: '480p · 2 Mbit/s', b: 2e6, w: 854, h: 480 } };
+// fiche (navigateur, PC à distance relié) : « Télécharger sur le PC » ; film entier, ou saison (complète, sinon épisode par épisode)
+async function rpcKeep(o) {
+  const r = await rpcFetch('/torrent/keep', { method: 'POST', body: JSON.stringify(o), headers: { 'Content-Type': 'application/json' }, ms: 120000 }).catch(e => ({ e }));
+  if (r.e) return { error: r.e.name === 'TimeoutError' ? 'le PC ne répond pas' : 'PC injoignable (allumé ? appli ouverte ? Tailscale ?)' };
+  if (r.status === 401) return { error: 'clé refusée (Paramètres › Services › PC à distance)' };
+  return r.json().catch(() => ({ error: 'réponse illisible' }));
+}
+function rpcFiche(it) {
+  const box = $('#rpcRow'); if (!box || !rpcConf() || !it || !(it.kind === 'movie' || it.kind === 'series')) return;
+  const lab = '<svg viewBox="0 0 24 24" style="width:16px;height:16px;vertical-align:-3px;margin-right:6px;fill:none;stroke:currentColor;stroke-width:2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  if (it.kind === 'movie') { box.innerHTML = `<div class="row" style="margin-top:10px"><button class="btn" data-rpcm>${lab}Télécharger sur le PC</button><span class="hint" id="rpcMsg" style="align-self:center"></span></div>`; return; }
+  tvSeasons(it).then(T => { if (!T || !T.ns || !box.isConnected) return;
+    box.innerHTML = `<div style="margin-top:10px"><span class="hint">${lab}Télécharger sur le PC :</span> ${Array.from({ length: T.ns }, (_, k) => `<button class="chip" data-rpcs="${k + 1}">Saison ${k + 1}</button>`).join(' ')}<p class="hint" id="rpcMsg" style="margin:6px 0 0"></p></div>`; }).catch(() => {});
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-rpcm],[data-rpcs]'); if (!b) return;
+  e.stopPropagation(); const it = V.open && V.open.it, msg = t => { const m = $('#rpcMsg'); if (m) m.textContent = t; }; if (!it || b.disabled) return;
+  b.disabled = true; msg('Recherche dans vos indexeurs (par le PC)…');
+  try {
+    const ti = await tmdbInfo(it).catch(() => null), d = (ti && ti.d) || {};
+    if (b.dataset.rpcm != null) {
+      const name = d.title || it.name, orig = d.original_title || '', year = it.year || +String(d.release_date || '').slice(0, 4) || 0;
+      const rel = await torFindMovie([name, orig, it.name], year), g = { kind: 'movie', title: name, year, rel, tm: { id: ti && ti.id, name, orig, year, lang: d.original_language || it.ol || '' } };
+      const x = torBest(rel.filter(y => (y.seeders || 0) >= 1 && !(y._t || torTags(y.title)).cam), g);
+      if (!x) { msg('Introuvable dans vos indexeurs pour l\'instant'); b.disabled = false; return; }
+      msg('Envoi au PC…');
+      const j = await rpcKeep({ src: x.magnetUrl || x.downloadUrl, h: x.infoHash || '', ep: null, cat: 'films', tmdb: (ti && ti.id) || it.tmdb || 0, title: name, orig, year });
+      if (j.error) { msg('Erreur : ' + j.error); b.disabled = false; return; }
+      b.textContent = '✓ Envoyé au PC'; msg(torQ(x) + ' · ' + torMo(x.size) + ' · rangé dans Ma médiathèque à la fin du téléchargement');
+    } else {
+      const sn = +b.dataset.rpcs, g = { kind: 'series', tm: { id: ti && ti.id, name: d.name || it.name, orig: d.original_name || '', poster: d.poster_path || '', lang: d.original_language || it.ol || '' } };
+      const R0 = torSeasonR(it, g.tm, sn, g); await R0.p;
+      const base = { cat: 'series', tmdb: (ti && ti.id) || it.tmdb || 0, title: g.tm.name, orig: g.tm.orig, year: +String(d.first_air_date || '').slice(0, 4) || it.year || 0 };
+      const jobs = R0.bp ? [[R0.bp, null]] : Object.keys(R0.epRel).sort((a, c) => a - c).map(n => [R0.epRel[n], { s: sn, n: +n }]);
+      if (!jobs.length) { msg('Saison ' + sn + ' introuvable dans vos indexeurs'); b.disabled = false; return; }
+      let ok = 0, err = '';
+      for (const [x, ep] of jobs) { msg('Envoi au PC… ' + (ok + 1) + '/' + jobs.length); const j = await rpcKeep(Object.assign({ src: x.magnetUrl || x.downloadUrl, h: x.infoHash || '', ep }, base)); if (j.error) err = j.error; else ok++; }
+      b.textContent = (ok ? '✓ ' : '') + 'Saison ' + sn;
+      msg(ok ? (R0.bp ? 'Saison complète envoyée au PC' : ok + ' épisode(s) envoyé(s) au PC') + (err ? ' · erreur : ' + err : '') + ' · rangés dans Ma médiathèque à la fin' : 'Erreur : ' + err);
+      if (!ok) b.disabled = false;
+    }
+  } catch (er) { msg('Erreur : ' + (er.message || er)); b.disabled = false; }
+}, true);
 // série hors abonnement (navigateur : pas de torrent) : ses épisodes de Ma médiathèque, s'il y est (identifiant TMDB, sinon titre)
 async function jfSerLink(it) {
   const c = jfConf(); if (!c || it.kind !== 'series') return;
@@ -8003,7 +8053,7 @@ async function openVod(it) {
   }
   // série : fiche habituelle même venue de Ma médiathèque (ses épisodes y sont reconnus, voir jfEps)
   if (it.kind === 'series' && vodSrc() === 'tor' && (!it.jfx || it.tmdb)) { if (!fbDone) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; } h += '<div id="vodTorS"></div>'; setTimeout(() => vodTorSeries(it).catch(() => {}), 0); }
-  h += `${fbDone ? '' : `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`}<div class="cr" id="vodLangs">${esc(langLine(it))}</div><div id="vodCast"></div><div id="vodSimilar"></div>`;
+  h += `${fbDone ? '' : `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`}<div id="rpcRow"></div><div class="cr" id="vodLangs">${esc(langLine(it))}</div><div id="vodCast"></div><div id="vodSimilar"></div>`;
   $('#vodDetail').innerHTML = h + '</div></div>';
   showTrailer(it);
   // sous le titre : la phrase d'accroche de TMDB (très courte, rien du film dévoilé) ; à défaut, le résumé (serveur de
@@ -8018,7 +8068,7 @@ async function openVod(it) {
   ficheLook(it);
   setTimeout(epImgCheck, 0);
   if (it.kind === 'movie') setTimeout(() => hdrProbe(it).catch(() => {}), 800);
-  vodEnrich(it);
+  vodEnrich(it); rpcFiche(it);
   vodTorLoad(it).catch(() => {});
   movDli();
   // film au cinéma (pas encore en numérique) : date de sortie en VOD et « Me prévenir » à la place de Lecture
@@ -11393,6 +11443,25 @@ async function scCollSync(force) {
   return { nl, ns, miss };
 }
 setTimeout(() => scCollSync().catch(() => {}), 30e3); setInterval(() => scCollSync().catch(() => {}), 3600e3);
+/* Paramètres › Services : sur le PC (appli), « Accès à distance » (activé ici, clé à recopier) ; dans un navigateur ailleurs,
+   « PC à distance » (adresse et clé) */
+const DST = { st: null, at: 0 };
+function rpcRows() {
+  if (window.desktop && window.desktop.remux) {
+    if (!DST.st || Date.now() - DST.at > 10e3) { DST.at = Date.now(); fetch(window.desktop.remux + '/distance').then(r => r.ok ? r.json() : null).then(j => { if (j) { DST.st = j; renderSrcBox(); } }).catch(() => {}); }
+    const st = DST.st; if (!st) return '';
+    return srow('Accès à distance', sstate(st.on && st.up, st.on ? (st.up ? 'Activé' : 'Activé, port occupé') : 'Désactivé') + ' · Depuis un navigateur hors de chez vous (Tailscale) : rechercher et télécharger sur ce PC'
+      + (st.on ? `<br>Commande à lancer une fois sur ce PC (PowerShell) : <code style="user-select:all">&amp; "C:\\Program Files\\Tailscale\\tailscale.exe" serve --bg --https=8443 http://127.0.0.1:${st.port}</code><br>Clé à recopier sur l'autre appareil : <code style="user-select:all">${esc(st.key)}</code> <span class="hint">· adresse : la vôtre en .ts.net, suivie de :8443</span>` : ''),
+      st.on ? '<button class="btn" data-src="dstcopy">Copier la clé</button><button class="btn" data-src="dstnew">Nouvelle clé</button><button class="btn" data-src="dstoff">Désactiver</button>' : '<button class="btn primary" data-src="dston">Activer</button>');
+  }
+  const c = LS.get('dev.rpc', null) || {};
+  return srow('PC à distance', sstate(!!(c.url && c.key && c.ok), c.url && c.key ? (c.ok ? 'Relié' : 'Pas encore vérifié') : 'Non relié') + ' · Rechercher et télécharger sur votre PC depuis ce navigateur (appli Windows ouverte sur le PC, Tailscale ici)',
+    `<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><input class="field" id="rpcUrl" placeholder="https://mon-pc.xxx.ts.net:8443" value="${esc(c.url || '')}" autocomplete="off" spellcheck="false" style="flex:2;min-width:180px;margin:0"><input class="field" id="rpcKey" type="password" placeholder="Clé (Paramètres du PC)" value="${esc(c.key || '')}" autocomplete="off" spellcheck="false" style="flex:1;min-width:120px;margin:0"><button class="btn" data-src="rpc">Relier</button></div>`);
+}
+// Jellyfin sur ce PC : adresse et jeton donnés à l'appli, qui le prévient après chaque rangement (nouveau film visible tout de suite)
+function jfToApp() { const c = LS.get('dev.jf', null); if (!window.desktop || !window.desktop.remux || !c || !c.token) return;
+  fetch(window.desktop.remux + '/jf/conf', { method: 'POST', body: JSON.stringify({ url: c.url, token: c.token }) }).catch(() => {}); }
+setTimeout(jfToApp, 15e3);
 function renderSrcBox() {
   const b = $('#srcBox'); if (!b) return;
   const key = LS.get('pref.tmdb', ''), on = (k, t) => `<span class="hint">· ${LS.get(k, '') ? 'activé' : t || 'non activé'}</span>`, jf = jfConf();
@@ -11407,6 +11476,7 @@ function renderSrcBox() {
           + (u && (st.sc || []).length ? srow('Mes éclaireurs', 'Cochés : leurs coups de cœur (notés 7 et plus) dans la rangée « Coups de cœur de mes éclaireurs »', '',
             `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${st.sc.map(x => { const off = (LS.get('pref.scoff', []) || []).includes(x.u); return `<button class="chip${off ? '' : ' on'}" data-src="scout" data-u="${esc(x.u)}">${off ? '' : '✓ '}${esc(x.n)}</button>`; }).join('')}</div>`) : ''); })()
     + srow('BetaSeries, Trakt, OpenSubtitles', sstate(!need, need ? 'À activer' : 'Activés') + ' · Les plus suivis en France, tendances mondiales, sous-titres français', need ? '<button class="btn primary" data-src="keys">Activer</button>' : '')
+    + rpcRows()
     + '</div><h3>Ma médiathèque</h3><div class="dlbox">'
     + srow('Jellyfin', sstate(!!jf, jf ? 'Relié · ' + esc(jf.user) + (JF.alt ? ' · par l\'adresse à distance' : '') : 'Non relié') + ' · Vos propres films et séries, à côté de l\'abonnement' + (jf ? '<br>À distance : ' + (jf.rurl ? esc(jf.rurl) : 'aucune adresse') : ''), jf ? `<select class="field" id="jfQ" title="Qualité dans le navigateur (Jellyfin convertit la vidéo) ; l'appli Windows lit le fichier tel quel" style="width:auto;margin:0">${Object.entries(JFQ).map(([k, q]) => `<option value="${k}"${k === String(LS.get('pref.jfq', '1080')) ? ' selected' : ''}>${q.l}</option>`).join('')}</select>` + '<button class="btn" data-src="jfr">Adresse à distance</button><button class="btn" data-src="jfout">Se déconnecter</button>' : '<button class="btn primary" data-src="jfgo">Relier</button>')
     + '</div>';
@@ -11425,6 +11495,12 @@ $('#srcBox').addEventListener('click', e => {
     if (!LS.get('pref.tmdb', '')) { toast('Activez d\'abord TMDB (juste au-dessus)'); return; }
     toast('Synchronisation SensCritique…'); SCR.force = true; const p = scCollSync(true); renderSrcBox(); p.then(r => { const st = LS.get('dev.scc', {}) || {}; toast(st.err ? 'SensCritique : ' + st.err : r ? r.nl + ' ajouté(s) à Ma liste, ' + r.ns + ' marqué(s) vus' + (r.miss ? ', ' + r.miss + ' non reconnu(s)' : '') : 'Déjà en cours'); }); }
   else if (k === 'jfout') { LS.set('dev.jf', null); done('Ma médiathèque déliée'); }
+  else if (/^dst(on|off|new)$/.test(k)) { fetch(window.desktop.remux + '/distance', { method: 'POST', body: JSON.stringify({ on: k !== 'dstoff', regen: k === 'dstnew' }) }).then(r => r.json()).then(j => { DST.st = j; DST.at = Date.now(); done(k === 'dstoff' ? 'Accès à distance désactivé' : k === 'dstnew' ? 'Nouvelle clé : recopiez-la sur vos appareils' : j.up ? 'Accès à distance activé' : 'Activé, mais le port ' + j.port + ' est occupé'); }).catch(() => toast('Appli injoignable : mettez-la à jour')); }
+  else if (k === 'dstcopy') { const t = DST.st && DST.st.key; if (t) (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Clé copiée'), () => prompt('Copiez la clé :', t)); }
+  else if (k === 'rpc') { const url = jfFix($('#rpcUrl').value).replace(/^http:/i, 'https:'), key = ($('#rpcKey').value || '').trim(); if (!url || !key) { LS.set('dev.rpc', null); done('PC à distance délié'); return; }
+    LS.set('dev.rpc', { url, key, ok: false }); toast('Vérification…');
+    rpcFetch('/ping', { ms: 10000 }).then(r => r.status === 401 ? 'clé refusée' : r.ok ? r.json().then(() => '') : 'réponse ' + r.status, () => 'PC injoignable (allumé ? appli ouverte ? Tailscale allumé ici ?)').then(err => {
+      LS.set('dev.rpc', { url, key, ok: !err }); done(err ? 'PC à distance : ' + err : 'PC relié : « Télécharger sur le PC » sur les fiches'); }); }
   else if (k === 'jfr') askForm('Jellyfin à distance', [{ k: 'u', label: 'Adresse en https, utilisée quand celle de la maison ne répond pas (vide : retirée)', ph: 'https://mon-pc.xxx.ts.net', value: (LS.get('dev.jf', null) || {}).rurl || '' }], 'Enregistrer').then(r => { if (!r) return; const o = LS.get('dev.jf', null); if (!o) return;
     o.rurl = jfFix(r.u); LS.set('dev.jf', o); LS.set('dev.jfrurl', o.rurl); if (!o.rurl) JF.alt = false; done(o.rurl ? 'Adresse à distance enregistrée' : 'Adresse à distance retirée'); });
   else if (k === 'jfgo') { closeModals(); V.tab = 'jf'; V.q = ''; setHomeView(true, true, 'vod'); }

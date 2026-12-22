@@ -311,18 +311,19 @@ module.exports = function startRemux(ffmpeg, findVlc) {
       }
       if (u.pathname.startsWith('/px/')) { pxServe(req, res, u); return; }
       // Prowlarr installé sur ce PC : adresse et clé lues dans son config.xml (l'appli le règle toute seule)
-      if (u.pathname === '/arr/conf') {
+      if (u.pathname === '/arr/conf') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify(arrConf())); }
+      /* Accès à distance (voir distServe) : réglé depuis la page du lecteur sur ce PC seulement. GET → état et clé ;
+         POST { on, regen } → activé / coupé, nouvelle clé. POST /jf/conf { url, token } : Jellyfin rafraîchi après un rangement */
+      if (u.pathname === '/distance' || u.pathname === '/jf/conf') {
+        const o0 = String(req.headers.origin || '');
+        if (o0 && !/^https?:\/\/((www|tv\.lecteur)\.)?franceinfoplanning\.com(:\d+)?$/.test(o0)) { res.statusCode = 403; return res.end('refusé'); }
         res.setHeader('Content-Type', 'application/json');
-        const fs = require('fs'), path = require('path'), env = process.env, out = {};
-        for (const [n, port] of [['Prowlarr', 9696], ['Radarr', 7878], ['Sonarr', 8989]]) {
-          for (const d of [env.ProgramData || 'C:\\ProgramData', env.LOCALAPPDATA, env.APPDATA].filter(Boolean)) {
-            let x; try { x = fs.readFileSync(path.join(d, n, 'config.xml'), 'utf8'); } catch (e) { continue; }
-            const tag = t => { const m = new RegExp('<' + t + '>([^<]*)</' + t + '>', 'i').exec(x); return m ? m[1].trim() : ''; };
-            const key = tag('ApiKey'), base = tag('UrlBase').replace(/^\/+|\/+$/g, '');
-            if (key) { out[n.toLowerCase()] = { url: 'http://127.0.0.1:' + (+tag('Port') || port) + (base ? '/' + base : ''), key }; break; }
-          }
-        }
-        return res.end(JSON.stringify(out));
+        const body = () => new Promise(r => { const b = []; req.on('data', d => b.push(d)); req.on('end', () => { try { r(JSON.parse(Buffer.concat(b).toString() || '{}')); } catch (e) { r({}); } }); });
+        if (u.pathname === '/jf/conf') { if (req.method !== 'POST') { res.statusCode = 405; return res.end('{}'); }
+          body().then(b => { const o = distRead(); o.jf = /^https?:\/\//.test(b.url || '') && b.token ? { url: String(b.url).replace(/\/+$/, ''), token: String(b.token) } : null; distWrite(o); res.end('{"ok":true}'); }); return; }
+        if (req.method === 'POST') { body().then(b => { const o = distRead(); o.on = !!b.on; if (!o.key || b.regen) o.key = require('crypto').randomBytes(18).toString('base64url');
+          distWrite(o); distApply(srv); setTimeout(() => res.end(JSON.stringify({ on: o.on, key: o.key, port: D_PORT, up: !!DSRV })), 300); }); return; }
+        const o = distRead(); return res.end(JSON.stringify({ on: !!o.on, key: o.key || '', port: D_PORT, up: !!DSRV, jf: !!o.jf }));
       }
       // installation ou mise à jour de la médiathèque (script PowerShell livré avec l'appli, fenêtre visible, droits demandés
       // par Windows) ; seulement depuis la page du lecteur
@@ -457,9 +458,59 @@ module.exports = function startRemux(ffmpeg, findVlc) {
       ff.on('exit', () => { if (!res.headersSent) { res.statusCode = 502; res.end(); } else try { res.end(); } catch (e) {} });
       ff.on('error', () => { if (!res.headersSent) { res.statusCode = 500; res.end(); } });
     }
-    srv.listen(0, '127.0.0.1', () => resolve(srv.address().port));
+    srv.listen(0, '127.0.0.1', () => { resolve(srv.address().port); distApply(srv); });
   });
 };
+
+/* ---------- Accès à distance (réseau privé Tailscale) ----------
+   Désactivé par défaut. Activé (Paramètres du lecteur sur ce PC) : un second port FIXE, sur ce PC seulement (127.0.0.1), que
+   Tailscale relaie à vos appareils (« tailscale serve --bg --https=8443 http://127.0.0.1:47390 »). Chaque demande doit porter
+   la clé (en-tête X-Lecteur-Cle) ; seules quelques actions passent : recherche dans Prowlarr, envoi d'un torrent à qBittorrent
+   (mêmes règles que sur le PC : refusé VPN coupé), liste et pause des téléchargements. Rien d'autre (ni lecture, ni réglages). */
+function arrConf() {
+  const env = process.env, out = {};
+  for (const [n, port] of [['Prowlarr', 9696], ['Radarr', 7878], ['Sonarr', 8989]]) {
+    for (const d of [env.ProgramData || 'C:\\ProgramData', env.LOCALAPPDATA, env.APPDATA].filter(Boolean)) {
+      let x; try { x = fs.readFileSync(path.join(d, n, 'config.xml'), 'utf8'); } catch (e) { continue; }
+      const tag = t => { const m = new RegExp('<' + t + '>([^<]*)</' + t + '>', 'i').exec(x); return m ? m[1].trim() : ''; };
+      const key = tag('ApiKey'), base = tag('UrlBase').replace(/^\/+|\/+$/g, '');
+      if (key) { out[n.toLowerCase()] = { url: 'http://127.0.0.1:' + (+tag('Port') || port) + (base ? '/' + base : ''), key }; break; }
+    }
+  }
+  return out;
+}
+const D_PORT = 47390, DIST = path.join(process.env.LOCALAPPDATA || os.homedir(), 'LecteurIPTVNatif', 'distance.json');
+function distRead() { try { return JSON.parse(fs.readFileSync(DIST, 'utf8')) || {}; } catch (e) { return {}; } }
+function distWrite(o) { try { fs.mkdirSync(path.dirname(DIST), { recursive: true }); fs.writeFileSync(DIST, JSON.stringify(o)); } catch (e) {} }
+let DSRV = null;
+function distApply(local) {
+  const o = distRead();
+  if (o.on && o.key && !DSRV) {
+    const s0 = http.createServer((req, res) => distServe(req, res, local));
+    s0.on('error', () => { if (DSRV === s0) DSRV = null; });
+    s0.listen(D_PORT, '127.0.0.1'); DSRV = s0;
+  } else if (!(o.on && o.key) && DSRV) { try { DSRV.close(); } catch (e) {} DSRV = null; }
+}
+const D_OK = /^\/(ping|torrent\/(keep|list|pause)|prw\/api\/v1\/(search|indexer))$/;
+function distServe(req, res, local) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'X-Lecteur-Cle, Content-Type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
+  const u = new URL(req.url, 'http://127.0.0.1'), o = distRead(), a = Buffer.from(String(req.headers['x-lecteur-cle'] || '')), b = Buffer.from(String(o.key || ''));
+  if (!o.on || !b.length || a.length !== b.length || !require('crypto').timingSafeEqual(a, b)) { res.writeHead(401, { 'Content-Type': 'application/json' }); return res.end('{"error":"clé refusée"}'); }
+  if (!D_OK.test(u.pathname)) { res.statusCode = 404; return res.end(); }
+  if (u.pathname === '/ping') { res.setHeader('Content-Type', 'application/json'); let v = ''; try { v = require('./package.json').version; } catch (e) {} return res.end(JSON.stringify({ ok: true, v })); }
+  if (u.pathname.startsWith('/prw/')) {
+    const p = arrConf().prowlarr; if (!p) { res.writeHead(502, { 'Content-Type': 'application/json' }); return res.end('{"error":"Prowlarr introuvable sur le PC"}'); }
+    const t = new URL(p.url + u.pathname.slice(4) + u.search);
+    const up = http.request({ host: t.hostname, port: t.port, path: t.pathname + t.search, method: 'GET', headers: { 'X-Api-Key': p.key, Accept: 'application/json' }, timeout: 120000 },
+      r => { res.writeHead(r.statusCode, { 'Content-Type': r.headers['content-type'] || 'application/json' }); r.pipe(res); });
+    up.on('error', () => { if (!res.headersSent) { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end('{"error":"Prowlarr injoignable"}'); } else res.destroy(); });
+    up.on('timeout', () => up.destroy()); up.end(); return;
+  }
+  local.emit('request', req, res);   // /torrent/keep, list, pause : le traitement habituel (VPN vérifié par le moteur)
+}
 
 /* ---------- DNS chiffré et relais (contournement du blocage DNS de la box) ---------- */
 const DOH = new Map();
