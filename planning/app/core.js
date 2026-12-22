@@ -1959,7 +1959,7 @@ function _gmItem(i){
   if(r){var q=r.bq+r.rq,H=_GM_H[r.k],C=_GM_C[r.k]||[r.lbl,r.lbl,'f'],nb=function(x){return x+' '+(x>1?C[1]:C[0]);};
     if(r.eur)return r.lbl+' : '+eu(r.bm+r.rm)+' payés au lieu de '+eu(r.am);
     if(q!==r.aq){
-      if(H)return (q?'tu as noté '+fmtMin(q)+' '+H[0]:'tu n’as rien noté en '+H[1])+(r.aq?' alors que j’en ai fait '+fmtMin(r.aq):' alors que je n’en ai pas fait');
+      if(H)return (q?'tu as noté '+fmtMin(q)+' '+H[0]:'tu n’as rien noté en '+H[1])+(r.aq?' alors que j’en compte '+fmtMin(r.aq):' alors que je n’en compte pas');
       return (q?'tu as noté '+nb(q):'tu n’as noté '+(C[2]==='f'?'aucune ':'aucun ')+C[0])+(r.aq?' alors que j’en compte '+r.aq:' alors que je n’en compte '+(C[2]==='f'?'aucune':'aucun'));}
     return (H?fmtMin(q)+' '+H[0]:nb(q))+' : le bon nombre, mais '+eu(r.bm+r.rm)+' payés au lieu de '+eu(r.am);}
   if(f)return f.lbl+' : '+eu(f.bm)+' payés au lieu de '+eu(f.am);

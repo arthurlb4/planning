@@ -23,9 +23,9 @@ eq('d’octobre', a.run('_deMois(' + YM(2026, 10) + ')'), 'd’octobre');
 eq('de février', a.run('_deMois(' + YM(2026, 2) + ')'), 'de février');
 
 // 2. Heures : ce qui est noté / ce que j'ai fait, sans montant
-eq('HS : 9h15 notées, 9h30 faites', item(row('hsLow', true, 555, 570, 100, 104.85)), 'tu as noté 9h15 d’HS à 125 % alors que j’en ai fait 9h30');
-eq('Nuit : rien noté', item(row('nuit', true, 0, 60, 0, 6)), 'tu n’as rien noté en heures de nuit alors que j’en ai fait 1h00');
-eq('Nuit : notée sans en avoir fait', item(row('nuit', true, 60, 0, 6, 0)), 'tu as noté 1h00 d’heures de nuit alors que je n’en ai pas fait');
+eq('HS : 9h15 notées, 9h30 comptées', item(row('hsLow', true, 555, 570, 100, 104.85)), 'tu as noté 9h15 d’HS à 125 % alors que j’en compte 9h30');
+eq('Nuit : rien noté', item(row('nuit', true, 0, 60, 0, 6)), 'tu n’as rien noté en heures de nuit alors que j’en compte 1h00');
+eq('Nuit : notée sans en compter', item(row('nuit', true, 60, 0, 6, 0)), 'tu as noté 1h00 d’heures de nuit alors que je n’en compte pas');
 
 // 3. Nombres : singulier à 0 et 1
 eq('Aucun panier', item(row('panier', false, 0, 2, 0, 6)), 'tu n’as noté aucun panier alors que j’en compte 2');
