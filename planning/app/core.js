@@ -954,12 +954,15 @@ function getGroupeForYM(ym){const pr=S.profile||{};return _getHistVal(pr.groupeH
 function getSupFamilialForYM(ym){const pr=S.profile||{};return _getHistVal(pr.supFamilialHistory||[],pr.supFamilial||0,ym);}
 function getAncForYM(ym){const pr=S.profile||{};if(pr.ancYears!=null&&pr.ancRefYM!=null){const anni=typeof pr.ancMoisAnni==='number'&&pr.ancMoisAnni>=0?pr.ancMoisAnni:-1;let yrs=pr.ancYears;if(anni>=0){const minYM=Math.min(pr.ancRefYM,ym),maxYM=Math.max(pr.ancRefYM,ym);let cnt=0;for(let y=Math.floor(minYM/12);y<=Math.floor(maxYM/12)+1;y++){const aym=y*12+anni;if(aym>minYM&&aym<=maxYM)cnt++;}yrs=ym>=pr.ancRefYM?yrs+cnt:yrs-cnt;}return calcAncPrime(Math.max(0,yrs),ym);}if(pr.ancEntreeYM!=null)return calcAncPrime(calcAncYearsFromYM(pr.ancEntreeYM,ym),ym);if(pr.ancYearsHistory&&pr.ancYearsHistory.length){const y=_getHistVal(pr.ancYearsHistory,pr.ancYears||0,ym);return calcAncPrime(y,ym);}if(pr.ancYears!=null)return calcAncPrime(pr.ancYears,ym);return _getHistVal(pr.ancHistory,pr.primeAnciennete||0,ym);}
 function getHeuresForYM(ym){return _getHistVal((S.profile||{}).heuresHistory,(S.profile||{}).heuresMensuelles||151.67,ym);}
+// Minutes d'une vacation après minuit (fin avant le début) : comptées pour le lendemain ; la pause reste avant minuit
+function _ferAfterMid(v,dur){if(!v||!v.deb||!v.fin)return 0;var a=_toMinApp(v.deb),b=_toMinApp(v.fin);if(a==null||b==null||b>=a)return 0;return Math.min(dur,b);}
 function calcDimRHFerMinsMois(y,m){
   const mym=y*12+m,sett=settingsForYM(mym),seenW=new Set(),last=new Date(y,m+1,0).getDate();const VAC=getVAC();let dim=0,rh=0,fer=0;
   for(let dd=-6;dd<last;dd++){const date=new Date(y,m,1+dd),mon=getMonday(date),mk=dk(mon);if(seenW.has(mk))continue;seenW.add(mk);const sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==mym)continue;
     for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const key=dk(d);const cKey=_cgK(key,'mj');if(cKey&&(cKey==='cg'||cKey==='rend'||cKey==='rend-hist'||cKey==='absent'))continue;const{vac:_rawVac,absent,echange,ecSelf}=_gvK(d,'mj');if(!_rawVac||_rawVac==='RH'||absent)continue;if(echange&&!ecSelf)continue;const dur=VAC[_rawVac]?VAC[_rawVac].dur:0;if(!dur)continue;const isFer=FERIES.has(key),isDim=d.getDay()===0,isRH=isRHDay(d);
       // férié se cumule avec dimanche ou RH (comme buildGen) ; dimanche et RH, eux, ne se cumulent pas
-      if(isFer&&!sett.ferRendu)fer+=dur;
+      // férié compté heure par heure : la part d'une vacation après minuit compte pour le lendemain (ex. veille du 15 août jusqu'à 0h15 → 0,25 h)
+      if(!sett.ferRendu){var _ap=_ferAfterMid(VAC[_rawVac],dur),_n=new Date(d);_n.setDate(d.getDate()+1);if(isFer)fer+=dur-_ap;if(_ap&&FERIES.has(dk(_n)))fer+=_ap;}
       if(isDim&&!sett.dimRendu)dim+=dur;
       else if(isRH&&!echange&&!sett.rhRendu)rh+=dur;}}
   return{dim,rh,fer};

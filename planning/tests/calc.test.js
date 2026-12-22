@@ -138,6 +138,7 @@ function situation(opts) {
     + 'var c=_bulCompare(o),g=function(l){return c.fixed.filter(function(x){return x.lbl===l;})[0]||{};};'
     + 'var r=JSON.stringify([g("PFA").ok,g("PFA").red,g("Mesures NAO").ok,g("Mesures NAO").red]);var z=JSON.parse(sv);S.profile=z[0];S.excInfo=z[1]||undefined;S.conges=z[2];S.bulletins=z[3]||{};return r;})()'),
     JSON.stringify([true, true, true, true]));
+  eq('Férié : part d’une vacation après minuit comptée pour le lendemain', a.run('JSON.stringify([_ferAfterMid({deb:"16h15",fin:"0h15"},480),_ferAfterMid({deb:"12h00",fin:"21h00"},540),_ferAfterMid({deb:"22h00",fin:"6h00"},420)])'), JSON.stringify([15, 0, 360]));
   // Découpage du PDF en lignes : libellé et montant à 1 pt d'écart réunis, mention verticale de la marge écartée
   eq('PDF : lignes reconstituées, texte pivoté écarté', a.run('JSON.stringify(_pdfRows([{str:"MESURE NAO CDI 2023",transform:[1,0,0,1,90,500]},{str:"130,00",transform:[1,0,0,1,400,499]},{str:"V. 2022",transform:[0,1,-1,0,20,500]},{str:"P.F.A NAC MENS",transform:[1,0,0,1,90,508]},{str:"170,00",transform:[1,0,0,1,400,508.6]}]))'),
     JSON.stringify(['P.F.A NAC MENS 170,00', 'MESURE NAO CDI 2023 130,00']));
