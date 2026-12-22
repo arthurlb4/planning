@@ -2393,7 +2393,7 @@ function _payDayMap(y,m){var R={},put=function(k,t,c){(R[k]=R[k]||[]).push({t:t,
   var SH={Panier:'P',Matin:'M',Antenne:'A','Réal':'R',Coord:'C'};
   Object.keys(pd).forEach(function(k){pd[k].types.forEach(function(t){put(k,SH[t]||t,t==='Panier'?'pn':'pr');});});
   if(!settingsForYM(y*12+m).hsRendu){var seen={},last=new Date(y,m+1,0).getDate();for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==y*12+m)continue;
-    try{(calcHSWeek(mon).days||[]).forEach(function(x){if(x.worked>x.base)put(x.key,hh(x.worked-x.base)+'HS','hs');});}catch(e){}}}
+    try{(calcHSWeek(mon).days||[]).forEach(function(x){if(x.worked>x.base)put(x.key,hh(Math.ceil((x.worked-x.base)/30)*30)+'HS','hs');});}catch(e){}}}
   for(var i=1;i<=new Date(y,m+1,0).getDate();i++){var d=new Date(y,m,i,12),k=dk(d),c=(S.conges||{})[k],g=getVac(d);if(c||g.absent||!g.vac||g.vac==='RH'||(g.echange&&!g.ecSelf))continue;var n=0;try{n=getNuitMinDay(d);}catch(e){}if(n>0)put(k,hh(n)+'N','nt');}
   var mj={};try{calcDimRHFerMinsMois(y,m,mj);}catch(e){}Object.keys(mj).forEach(function(k){mj[k].forEach(function(t){put(k,t,'mj');});});
   return R;}
