@@ -1118,27 +1118,11 @@ function openPaniersModal(){
   const ML2=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   const JOURS_L2=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
   const last=new Date(curY,curM+1,0).getDate();
-  const mym_p=curY*12+curM,seenW_p=new Set();
-  const paniers=[],pa=[],pr=[],pc=[],pm=[];
-  for(let dd=-6;dd<last;dd++){
-    const _dp=new Date(curY,curM,1+dd),mon=getMonday(_dp),mk=dk(mon);
-    if(seenW_p.has(mk))continue;seenW_p.add(mk);
-    const sun=new Date(mon);sun.setDate(mon.getDate()+6);
-    if(sun.getFullYear()*12+sun.getMonth()!==mym_p)continue;
-    for(let i=0;i<7;i++){
-      const date=new Date(mon);date.setDate(mon.getDate()+i);const key=dk(date);
-      if((S.conges||{})[key])continue;
-      const{vac,absent,echange,ecSelf}=getVac(date);
-      if(absent||!vac||vac==='RH'||(echange&&!ecSelf))continue;
-      const v=VAC[vac];if(!v)continue;
-      const jidx=date.getDay();
-      const lbl=JOURS_L2[jidx===0?6:jidx-1]+' '+date.getDate()+' '+ML2[date.getMonth()];
-      const entry={lbl,vac:vLbl(vac,VAC),wk:isoWeek(date),k:key};
-      if(v.panier)paniers.push(entry);
-      if(v.deb&&_toMinApp(v.deb)<240)pm.push(entry);
-      if(v.primes){if(v.primes.antenne)pa.push(entry);if(v.primes.reel)pr.push(entry);if(v.primes.coord)pc.push(entry);}
-    }
-  }
+  // mêmes jours que le calcul (calcPaniersMois, calcPrimesMois)
+  const paniers=[],pa=[],pr=[],pc=[],pm=[],_pd={};calcPrimesMois(curY,curM,_pd);calcPaniersMois(curY,curM,_pd);
+  Object.keys(_pd).sort().forEach(function(k){var e=_pd[k],date=new Date(k+'T12:00:00'),jidx=date.getDay();
+    const entry={lbl:JOURS_L2[jidx===0?6:jidx-1]+' '+date.getDate()+' '+ML2[date.getMonth()],vac:e.vac?vLbl(e.vac,getVAC(date)):'',wk:isoWeek(date),k:k};
+    e.types.forEach(function(t){({Panier:paniers,Matin:pm,Antenne:pa,'Réal':pr,Coord:pc})[t].push(entry);});});
   let _pid2=0;
   function sec(title,entries){
     if(!entries.length)return'';
@@ -4563,40 +4547,21 @@ function openMergedMoisModal(mym,tab){
   const JOURS_L=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
   const last=new Date(y,m+1,0).getDate();
 
-  // === Paniers & Primes ===
-  const paniers=[],pa=[],pr=[],pc=[],pm2=[];
-  // mêmes jours que le calcul (calcPrimesMois) : mois civil depuis septembre 2026, semaines entières avant
-  {
-    for(const date of _primeDays(y,m)){const key=dk(date);
-      if((S.conges||{})[key])continue;
-      const{vac,absent,echange,ecSelf}=getVac(date);
-      if(absent||!vac||vac==='RH'||(echange&&!ecSelf))continue;
-      const v=VAC[vac];if(!v)continue;
-      const jidx=date.getDay();
-      const lbl=JOURS_L[jidx===0?6:jidx-1]+' '+date.getDate()+' '+MLf[date.getMonth()].toLowerCase();
-      const entry={lbl,vac:vLbl(vac,VAC),wk:isoWeek(date),k:key};
-      if(v.panier)paniers.push(entry);
-      if(v.deb&&_toMinApp(v.deb)<240)pm2.push(entry);
-      if(v.primes){if(v.primes.antenne)pa.push(entry);if(v.primes.reel)pr.push(entry);if(v.primes.coord)pc.push(entry);}
-    }
-  }
-  // Subtotals by type
-  const _primesGroups=[['Paniers',paniers],['Prime matin',pm2],['Prime antenne',pa],['Prime réal',pr],['Prime coord',pc]].filter(g=>g[1].length);
-  const _primesTotal=paniers.length+pm2.length+pa.length+pr.length+pc.length;
+  // === Paniers & Primes === : jours et comptes du calcul lui-même (calcPaniersMois, calcPrimesMois)
+  const _pd={},_pp=calcPrimesMois(y,m,_pd),_pnN=calcPaniersMois(y,m,_pd);
+  const _primesGroups=[['Paniers',_pnN],['Prime matin',_pp.matin],['Prime antenne',_pp.antenne],['Prime réal',_pp.reel],['Prime coord',_pp.coord]].filter(g=>g[1]>0);
+  const _primesTotal=_pnN+_pp.matin+_pp.antenne+_pp.reel+_pp.coord;
   const _tabSpacer='<div style="padding:2px 0 4px;font-size:10px;visibility:hidden">x</div>';
   let _primesSubHTML='';
   if(_primesGroups.length){
     _primesSubHTML='<div class="ucard" style="margin:0;padding:8px 12px"><div style="display:flex;justify-content:space-between;padding:2px 0 4px"><span></span><span style="font-size:11px;color:var(--text3)">nombre</span></div>'
       +'<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;margin-bottom:4px"><span style="font-size:11px;color:var(--text3)">total</span><b style="font-size:15px;color:var(--amber)">'+_primesTotal+'</b></div>'
-      +'<div style="font-size:11px">'+_primesGroups.map(g=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0"><span style="color:var(--text3)">'+g[0]+'</span><b style="color:var(--amber)">'+g[1].length+'</b></div>').join('')+'</div></div>';
+      +'<div style="font-size:11px">'+_primesGroups.map(g=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0"><span style="color:var(--text3)">'+g[0]+'</span><b style="color:var(--amber)">'+g[1]+'</b></div>').join('')+'</div></div>';
   }
-  // Merged week detail (entries de-duplicated per day, types + vac listed)
-  const _dayPrimesMap={};
-  function _collectPrime(entries,typeLbl){entries.forEach(e=>{if(!_dayPrimesMap[e.lbl])_dayPrimesMap[e.lbl]={lbl:e.lbl,wk:e.wk,vac:e.vac,k:e.k,types:[]};if(!_dayPrimesMap[e.lbl].types.includes(typeLbl))_dayPrimesMap[e.lbl].types.push(typeLbl);});}
-  _collectPrime(paniers,'Panier');_collectPrime(pm2,'Matin');_collectPrime(pa,'Antenne');_collectPrime(pr,'Réal');_collectPrime(pc,'Coord');
   const _wkMap={},_wkOrder=[];
-  Object.values(_dayPrimesMap).forEach(e=>{if(!_wkMap[e.wk]){_wkMap[e.wk]=[];_wkOrder.push(e.wk);}_wkMap[e.wk].push(e);});
-  _wkOrder.sort((a,b)=>_wkMap[a][0].k<_wkMap[b][0].k?-1:1);_wkOrder.forEach(function(w){_wkMap[w].sort(function(a,b){return a.k<b.k?-1:1;});});
+  Object.keys(_pd).sort().forEach(function(k){var e=_pd[k],date=new Date(k+'T12:00:00'),jidx=date.getDay(),wk=isoWeek(date);
+    e.lbl=JOURS_L[jidx===0?6:jidx-1]+' '+date.getDate()+' '+MLf[date.getMonth()].toLowerCase();e.vac=e.vac?vLbl(e.vac,getVAC(date)):'';
+    if(!_wkMap[wk]){_wkMap[wk]=[];_wkOrder.push(wk);}_wkMap[wk].push(e);});
   let _pid=0,_primesWeekHTML='';
   _wkOrder.forEach(function(wk){
     const days=_wkMap[wk],id='_pw'+(++_pid);

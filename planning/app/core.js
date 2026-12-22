@@ -919,14 +919,20 @@ function _primeDays(y,m){var mym=y*12+m,out=[],last=new Date(y,m+1,0).getDate();
   if(mym>=_PRIME_MOIS_YM){for(var i=1;i<=last;i++)out.push(new Date(y,m,i));return out;}
   var seen=new Set();for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen.has(mk))continue;seen.add(mk);var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==mym)continue;for(var j=0;j<7;j++){var d=new Date(mon);d.setDate(mon.getDate()+j);out.push(d);}}
   return out;}
-function calcPaniersMois(y,m){
-  let c=0;const mym=y*12+m,seenW=new Set(),last=new Date(y,m+1,0).getDate();
-  for(const d of _primeDays(y,m)){const key=dk(d);const _g=getVac(d);if(_g.echange&&!_g.ecSelf)continue;if(isPanier(d)&&!(S.conges||{})[key])c++;else if(_excKeep(key,'pn')){const _kv=getVAC(d)[getCycleVac(d).cycleVac];if(_kv&&_kv.panier)c++;}}
+function calcPaniersMois(y,m,out){
+  let c=0;const add=function(key,vk){if(!out)return;if(!out[key])out[key]={k:key,vac:vk,types:[]};if(out[key].types.indexOf('Panier')<0)out[key].types.unshift('Panier');};
+  for(const d of _primeDays(y,m)){const key=dk(d);const _g=getVac(d);if(_g.echange&&!_g.ecSelf)continue;if(isPanier(d)&&!(S.conges||{})[key]){c++;add(key,_g.vac);}else if(_excKeep(key,'pn')){const _ck=getCycleVac(d).cycleVac,_kv=getVAC(d)[_ck];if(_kv&&_kv.panier){c++;add(key,_ck);}}}
   return c;
 }
-function calcPrimesMois(y,m){
-  let antenne=0,reel=0,coord=0,matin=0;const mym=y*12+m,seenW=new Set(),last=new Date(y,m+1,0).getDate();const VAC=getVAC();
-  for(const d of _primeDays(y,m)){const key=dk(d);if(_excKeep(key,'pr')||_excKeep(key,'mt')){const _kv=VAC[getCycleVac(d).cycleVac];if(_kv){if(_excKeep(key,'mt')&&_isMatin(d,_kv))matin++;if(_excKeep(key,'pr')&&_kv.primes){if(_kv.primes.antenne)antenne++;if(_kv.primes.reel)reel++;if(_kv.primes.coord)coord++;}}continue;}if((S.conges||{})[key])continue;const{vac,absent,echange,ecSelf}=getVac(d);if(absent)continue;if(echange&&!ecSelf)continue;if(!vac||vac==='RH')continue;const pvac=getPayVac(d);const v=VAC[pvac];if(!v)continue;if(_isMatin(d,v))matin++;if(!v.primes)continue;if(v.primes.antenne)antenne++;if(v.primes.reel)reel++;if(v.primes.coord)coord++;}
+// out (facultatif) : jours comptés, pour le détail de Suivi › Primes (mêmes jours que le calcul)
+function calcPrimesMois(y,m,out){
+  let antenne=0,reel=0,coord=0,matin=0;const VAC=getVAC();
+  const add=function(key,vk,t){if(!out)return;if(!out[key])out[key]={k:key,vac:vk,types:[]};if(out[key].types.indexOf(t)<0)out[key].types.push(t);};
+  for(const d of _primeDays(y,m)){const key=dk(d);
+    if(_excKeep(key,'pr')||_excKeep(key,'mt')){const _ck=getCycleVac(d).cycleVac,_kv=VAC[_ck];if(_kv){if(_excKeep(key,'mt')&&_isMatin(d,_kv)){matin++;add(key,_ck,'Matin');}if(_excKeep(key,'pr')&&_kv.primes){if(_kv.primes.antenne){antenne++;add(key,_ck,'Antenne');}if(_kv.primes.reel){reel++;add(key,_ck,'Réal');}if(_kv.primes.coord){coord++;add(key,_ck,'Coord');}}}continue;}
+    if((S.conges||{})[key])continue;const{vac,absent,echange,ecSelf}=getVac(d);if(absent)continue;if(echange&&!ecSelf)continue;if(!vac||vac==='RH')continue;
+    const pvac=getPayVac(d);const v=VAC[pvac];if(!v)continue;if(_isMatin(d,v)){matin++;add(key,pvac,'Matin');}if(!v.primes)continue;
+    if(v.primes.antenne){antenne++;add(key,pvac,'Antenne');}if(v.primes.reel){reel++;add(key,pvac,'Réal');}if(v.primes.coord){coord++;add(key,pvac,'Coord');}}
   return{antenne,reel,coord,matin};
 }
 function fmtEuro(n){if(!isFinite(n)||isNaN(n))n=0;const abs=Math.abs(n).toFixed(2);const[int,dec]=abs.split('.');const intFmt=int.replace(/\B(?=(\d{3})+(?!\d))/g,' ');return(n<0?'-':'')+intFmt+','+dec+' €';}
