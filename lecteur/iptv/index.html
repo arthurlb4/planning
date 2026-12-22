@@ -4332,6 +4332,21 @@ async function jfLink(it) {
   const v = (((x.MediaSources || [])[0] || {}).MediaStreams || []).find(m0 => m0.Type === 'Video'), hJ = v && v.Height || 0;
   JF.link = x; JF.lab = hJ ? QLBL[qOfHeight(hJ)] : ''; JF.for = it; pmRefresh();
 }
+// série hors abonnement (navigateur : pas de torrent) : ses épisodes de Ma médiathèque, s'il y est (identifiant TMDB, sinon titre)
+async function jfSerLink(it) {
+  const c = jfConf(); if (!c || it.kind !== 'series') return;
+  const ti = await tmdbInfo(it).catch(() => null), tm = String(it.tmdb || (ti && ti.id) || ''), names = [it.name, it.orig, ti && ti.d && ti.d.original_name].filter(Boolean);
+  let x = null;
+  for (const n of [...new Set(names)]) {
+    const j = await jfGet('/Users/' + c.uid + '/Items?Recursive=true&Limit=10&IncludeItemTypes=Series&Fields=ProviderIds,UserData&searchTerm=' + encodeURIComponent(n)).catch(() => null);
+    x = j && (j.Items || []).find(y => (tm && (y.ProviderIds || {}).Tmdb === tm) || names.some(m => tnorm(y.Name) === tnorm(m)));
+    if (x) break;
+  }
+  if (!x || !V.open || V.open.it !== it) return;
+  const a = $('#jfAbs'); if (a) a.textContent = 'Dans Ma médiathèque :';
+  const box = $('#vodJfS'); if (!box) return; box.innerHTML = '<div class="spin" style="margin:16px 0"></div>';
+  it.jfx = x; jfSeriesFiche(it);
+}
 document.addEventListener('click', e => { if (!(e.target.closest && e.target.closest('[data-jfplay]')) || !JF.link) return; e.stopPropagation(); const fi = V.open && V.open.it; closeModals(); jfPlay(JF.link, fi); }, true);
 // Dernière image figée par-dessus la vidéo pendant une relance (dessin seul : rien n'est relu, pas de souci d'origine)
 function freezeFrame() {
@@ -7961,7 +7976,7 @@ async function openVod(it) {
     if (!it.jfx) setTimeout(() => jfLink(it).catch(() => {}), 0);
   } else if (it.jfx && !(it.kind === 'series' && vodSrc() === 'tor' && it.tmdb)) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; h += '<div id="vodJfS"><div class="spin" style="margin:16px 0"></div></div>'; setTimeout(() => jfSeriesFiche(it), 0); }
   else if (!flat.length) h += it.tor ? (torOk() && prwConf() ? (() => { const SP = serProg(it), rp = SP.rp || [1, 1];   // série torrent : reprendre l'épisode en cours, ou le suivant
-      return `<div class="row${(() => { const c = ixGet()[ixIdOf(it)]; return c && !c.ok ? ' nada' : ''; })()}" id="torRow" style="margin-top:14px"><span class="hint nadat">Pas encore dans vos indexeurs</span><button class="btn primary" data-tsres><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${SP.rp ? (SP.pct > 0 ? 'Reprendre ' : 'Regarder ') : 'Regarder '}S${rp[0]}E${rp[1]}</button></div>`; })() : '<p class="hint" style="margin-top:14px">Série absente de votre abonnement : pas d\'épisode à lire ici (les torrents se lisent dans l\'appli Windows).</p>') : `<div class="row" style="margin-top:14px">${listBtn}</div><p class="hint" style="margin-top:14px">Aucun épisode trouvé.</p>`;
+      return `<div class="row${(() => { const c = ixGet()[ixIdOf(it)]; return c && !c.ok ? ' nada' : ''; })()}" id="torRow" style="margin-top:14px"><span class="hint nadat">Pas encore dans vos indexeurs</span><button class="btn primary" data-tsres><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${SP.rp ? (SP.pct > 0 ? 'Reprendre ' : 'Regarder ') : 'Regarder '}S${rp[0]}E${rp[1]}</button></div>`; })() : '<p class="hint" id="jfAbs" style="margin-top:14px">Série absente de votre abonnement : pas d\'épisode à lire ici (les torrents se lisent dans l\'appli Windows).</p><div id="vodJfS"></div>' + (setTimeout(() => jfSerLink(it).catch(() => {}), 0), '')) : `<div class="row" style="margin-top:14px">${listBtn}</div><p class="hint" style="margin-top:14px">Aucun épisode trouvé.</p>`;
   else {
     // Reprendre l'épisode en cours (ou le suivant à voir), sinon le premier
     let k0 = resumeIdx(it, flat, hist); const started = k0 >= 0; if (k0 < 0) k0 = 0;
