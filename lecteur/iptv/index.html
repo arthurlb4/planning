@@ -240,7 +240,7 @@ html.natifapp #now{padding-bottom:16px}html.natifapp body.solo #now{padding-bott
 .qsel.k4{background:var(--gold);color:#1b1500;border-color:transparent}
 .qsel.one{cursor:default;padding-right:8px}.qsel.one svg{display:none}
 /* sur la barre du lecteur, à droite de DIRECT : même pastille que DIRECT (4K reste dorée) */
-#qualBtn[hidden]{display:none!important}#vbar .qsel{height:24px;border:0;border-radius:999px;padding:0 5px 0 10px;background:rgba(255,255,255,.12);color:#fff;font-size:11px;letter-spacing:.06em}
+#qualBtn[hidden]{display:none!important}body.vodplay.jfconv:not(.rplay) #qualBtn:not([hidden]){display:inline-flex!important}#vbar .qsel{height:24px;border:0;border-radius:999px;padding:0 5px 0 10px;background:rgba(255,255,255,.12);color:#fff;font-size:11px;letter-spacing:.06em}
 #vbar .qsel:hover{background:rgba(255,255,255,.22)}#vbar .qsel svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4}#vbar .qsel.one{padding-right:10px}#vbar .qsel.k4{background:var(--gold);color:#1b1500}
 #qualMenu{position:fixed;z-index:60;min-width:220px;max-height:60vh;overflow:auto;background:rgba(22,22,21,.97);border:.5px solid var(--border);border-radius:14px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #qualMenu[hidden]{display:none}
@@ -4139,7 +4139,7 @@ function jfPlay(x, fit) {
     /* débit et taille donnés à Jellyfin : sans eux, il convertissait en tout petit (416×234). 1080p à 12 Mbit/s au plus
        (assez pour la 5G et une connexion à distance ordinaire) ; plus bas si la source l'est */
     : c.url + '/Videos/' + x.Id + '/master.m3u8?MediaSourceId=' + x.Id + '&VideoCodec=h264&AudioCodec=aac&TranscodingMaxAudioChannels=2&SegmentContainer=ts'
-      + (() => { const q = JFQ[LS.get('pref.jfq', '1080')] || JFQ['1080']; return '&MaxStreamingBitrate=' + (q.b + 192000) + '&VideoBitrate=' + q.b + '&AudioBitrate=192000&MaxWidth=' + q.w + '&MaxHeight=' + q.h; })() + '&ApiKey=' + c.token;
+      + jfQs(LS.get('pref.jfq', '1080')) + '&ApiKey=' + c.token;
   const pos = ((x.UserData || {}).PlaybackPositionTicks || 0) / 1e7; if (pos > 60) LS.set(posK(url), pos);
   const ji = jfItem(x), ep = x.Type === 'Episode' ? { s: x.ParentIndexNumber || 0, n: x.IndexNumber || 0 } : null;
   /* titre suivi dans l'historique, Reprendre et « Vus » comme une lecture par torrent ou abonnement : la fiche d'où vient la
@@ -4148,7 +4148,7 @@ function jfPlay(x, fit) {
   let it = fit && (fit.kind === 'series') === !!ep ? fit : null;
   if (!it && !ep) it = tmOf(x) ? vi('m', x) : ji;
   if (!it) it = { kind: 'series', id: 'jf' + x.SeriesId, name: x.SeriesName || '', year: 0, cover: jfImg({}, x.SeriesId), cats: [], services: [] };
-  const cur = { name: ji.name, url, group: 'Ma médiathèque', logo: ji.cover, n: 0, chno: '', vod: true, key: '', jfId: x.Id, it, ep };
+  const cur = { name: ji.name, url, group: 'Ma médiathèque', logo: ji.cover, n: 0, chno: '', vod: true, key: '', jfId: x.Id, jfConv: !(window.desktop && window.desktop.remux), it, ep };
   play(cur);
   // épisode lancé hors de la fiche de la série : la série retrouvée sur TMDB par Jellyfin, dès qu'il répond
   if (ep && !fit && x.SeriesId) jfGet('/Users/' + jfConf().uid + '/Items/' + x.SeriesId).then(s => { if (tmOf(s)) { const v = vi('s', s); if (S.current && S.current.jfId === x.Id) S.current.it = v; cur.it = v; } }).catch(() => {});
@@ -4374,6 +4374,7 @@ async function jfLink(it) {
   JF.link = x; JF.lab = hJ ? QLBL[qOfHeight(hJ)] : ''; JF.for = it; pmRefresh();
 }
 // qualité de la conversion Jellyfin dans le navigateur (Paramètres › Services › Jellyfin)
+const jfQs = k => { const q = JFQ[k] || JFQ['1080']; return '&MaxStreamingBitrate=' + (q.b + 192000) + '&VideoBitrate=' + q.b + '&AudioBitrate=192000&MaxWidth=' + q.w + '&MaxHeight=' + q.h; };
 const JFQ = { 2160: { l: '4K · 40 Mbit/s', b: 40e6, w: 3840, h: 2160 }, 1080: { l: '1080p · 12 Mbit/s', b: 12e6, w: 1920, h: 1080 }, 720: { l: '720p · 5 Mbit/s', b: 5e6, w: 1280, h: 720 }, 480: { l: '480p · 2 Mbit/s', b: 2e6, w: 854, h: 480 } };
 // fiche (navigateur, PC à distance relié) : « Télécharger sur le PC » ; film entier, ou saison (complète, sinon épisode par épisode)
 async function rpcKeep(o) {
@@ -4645,9 +4646,11 @@ const qNote = c => { const k = chInfo(c); if (k.ko) return 'ne marchait pas au d
 // Film du catalogue : ses versions (4K, HD…) ; chaîne : les autres qualités de la liste
 const filmCur = c => c && c.vod && c.it && vodVars(c.it).find(x => c.url.includes('/' + x.id + '.'));
 function qualBtnUpdate(c) {
-  const b = $('#qualBtn'); $('#qualMenu').hidden = true;
+  const b = $('#qualBtn'); $('#qualMenu').hidden = true; document.body.classList.toggle('jfconv', !!(c && c.jfConv));
   // film ou série lu par torrent : pas de bouton de qualité (versions de l'abonnement seulement)
   if (c && c.vod && (c.torAlts || /^torrent:|\/torrent\//.test(c.url || ''))) { b.hidden = true; return; }
+  // Ma médiathèque dans un navigateur (conversion par Jellyfin) : qualité choisie pendant la lecture (données mobiles)
+  if (c && c.jfConv) { const k = LS.get('pref.jfq', '1080'); b.hidden = false; $('#qualLbl').textContent = k === '2160' ? '4K' : k + 'p'; b.classList.toggle('k4', k === '2160'); b.classList.remove('one'); return; }
   const fc = filmCur(c);
   if (fc) { const n = vodVars(c.it).length; b.hidden = false; $('#qualLbl').textContent = vodLbl(fc); b.classList.toggle('k4', vodVq(fc) === 4); b.classList.toggle('one', n < 2); return; }
   if (!c || c.vod) { b.hidden = true; return; }
@@ -4658,7 +4661,13 @@ function qualBtnUpdate(c) {
 $('#qualBtn').onclick = e => {
   e.stopPropagation();
   const m = $('#qualMenu'), c = S.current, fc = filmCur(c);
-  if (fc) {                                             // film : choix de la version, reprise au même endroit
+  if (c && c.jfConv) {                                  // Ma médiathèque : débit de la conversion, reprise au même endroit
+    if (!m.hidden) { m.hidden = true; return; }
+    const k0 = LS.get('pref.jfq', '1080'), gb = { 2160: '18 Go', 1080: '5,4 Go', 720: '2,3 Go', 480: '0,9 Go' };
+    m.innerHTML = ['2160', '1080', '720', '480'].map(k => `<button data-jq="${k}"><span class="ck">${k === k0 ? '✓' : ''}</span><span class="q">${k === '2160' ? '4K' : k + 'p'}</span><span class="r">jusqu'à ${gb[k]} par heure${k === '720' ? ' · conseillé en 4G' : ''}</span></button>`).join('')
+      + '<div class="r" style="padding:6px 10px 4px">Moins si le film est déjà plus léger. Gardé pour les prochains films.</div>';
+    m.hidden = false;
+  } else if (fc) {                                             // film : choix de la version, reprise au même endroit
     const fv = vodVars(c.it).slice().reverse();
     if (!m.hidden || fv.length < 2) { m.hidden = true; return; }
     m.innerHTML = fv.map((x, i) => `<button data-fv="${i}"><span class="ck">${x === fc ? '✓' : ''}</span><span class="q">${vodLbl(x)}${isHdrVar(x) ? ' · HDR' : ''}</span><span class="r"><b>${esc(x.cat || '')}</b></span></button>`).join('');
@@ -4684,6 +4693,16 @@ $('#qualBtn').onclick = e => {
   m.style.top = (r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
 };
 $('#qualMenu').addEventListener('click', e => {
+  const jq = e.target.closest('[data-jq]');
+  if (jq) {
+    const c = S.current, k = jq.dataset.jq; $('#qualMenu').hidden = true; if (!c || !c.jfConv) return;
+    if (k === LS.get('pref.jfq', '1080')) return;
+    LS.set('pref.jfq', k);
+    const url = c.url.replace(/&MaxStreamingBitrate=[^&]*&VideoBitrate=[^&]*&AudioBitrate=[^&]*&MaxWidth=[^&]*&MaxHeight=[^&]*/, jfQs(k)), pos = curPos();
+    if (pos > 10) LS.set(posK(url), Math.floor(pos));
+    toast('Qualité ' + (k === '2160' ? '4K' : k + 'p'));
+    play(Object.assign({}, c, { url })); return;
+  }
   const fb = e.target.closest('[data-fv]');
   if (fb) {
     const m = $('#qualMenu'), x = m._fv[+fb.dataset.fv], c = S.current; m.hidden = true;
