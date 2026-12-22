@@ -11548,12 +11548,18 @@ async function scCollSync(force) {
 setTimeout(() => scCollSync().catch(() => {}), 30e3); setInterval(() => scCollSync().catch(() => {}), 3600e3);
 /* Paramètres › Services : sur le PC (appli), « Accès à distance » (activé ici, clé à recopier) ; dans un navigateur ailleurs,
    « PC à distance » (adresse et clé) */
-const DST = { st: null, at: 0 };
+const DST = { st: null, at: 0 }, TSS = { st: null, at: 0, rep: null };
 function rpcRows() {
   if (window.desktop && window.desktop.remux) {
     if (!DST.st || Date.now() - DST.at > 10e3) { DST.at = Date.now(); fetch(window.desktop.remux + '/distance').then(r => r.ok ? r.json() : null).then(j => { if (j) { DST.st = j; renderSrcBox(); } }).catch(() => {}); }
     const st = DST.st; if (!st) return '';
-    return srow('Accès à distance', sstate(st.on && st.up, st.on ? (st.up ? 'Activé' : 'Activé, port occupé') : 'Désactivé') + ' · Depuis un navigateur hors de chez vous (Tailscale) : rechercher et télécharger sur ce PC'
+    if (!TSS.st || Date.now() - TSS.at > 30e3) { TSS.at = Date.now(); fetch(window.desktop.remux + '/tailscale').then(r => r.ok ? r.json() : null).then(j => { if (j && !j.error) { TSS.st = j; renderSrcBox(); } }).catch(() => {}); }
+    const ts = TSS.st, tsTxt = !ts ? 'Vérification…' : !ts.installed ? 'Pas installé sur ce PC (tailscale.com/download)'
+      : sstate(ts.online && ts.serve && ts.ok !== false, ts.online ? (ts.serve ? (ts.ok === false ? 'En ligne · réglages à corriger' : 'En ligne · Jellyfin relayé') : 'En ligne · relais vers Jellyfin absent') : 'Hors ligne' + (ts.state ? ' (' + esc(ts.state) + ')' : ''))
+        + (ts.name ? ' · ' + esc(ts.name) : '');
+    return srow('Tailscale', tsTxt + ' · Regarder Ma médiathèque hors de chez vous, sans gêner le VPN' + (TSS.rep ? '<br>' + TSS.rep.map(esc).join('<br>') : ''),
+      ts && ts.installed ? '<button class="btn" data-src="tsfix">Réparer</button>' : '')
+      + srow('Accès à distance', sstate(st.on && st.up, st.on ? (st.up ? 'Activé' : 'Activé, port occupé') : 'Désactivé') + ' · Depuis un navigateur hors de chez vous (Tailscale) : rechercher et télécharger sur ce PC'
       + (st.on ? `<br>Commande à lancer une fois sur ce PC (PowerShell) : <code style="user-select:all">&amp; "C:\\Program Files\\Tailscale\\tailscale.exe" serve --bg --https=8443 http://127.0.0.1:${st.port}</code><br>Clé à recopier sur l'autre appareil : <code style="user-select:all">${esc(st.key)}</code> <span class="hint">· adresse : la vôtre en .ts.net, suivie de :8443</span>` : ''),
       st.on ? '<button class="btn" data-src="dstcopy">Copier la clé</button><button class="btn" data-src="dstnew">Nouvelle clé</button><button class="btn" data-src="dstoff">Désactiver</button>' : '<button class="btn primary" data-src="dston">Activer</button>');
   }
@@ -11599,6 +11605,9 @@ $('#srcBox').addEventListener('click', e => {
     toast('Synchronisation SensCritique…'); SCR.force = true; const p = scCollSync(true); renderSrcBox(); p.then(r => { const st = LS.get('dev.scc', {}) || {}; toast(st.err ? 'SensCritique : ' + st.err : r ? r.nl + ' ajouté(s) à Ma liste, ' + r.ns + ' marqué(s) vus' + (r.miss ? ', ' + r.miss + ' non reconnu(s)' : '') : 'Déjà en cours'); }); }
   else if (k === 'jfout') { LS.set('dev.jf', null); done('Ma médiathèque déliée'); }
   else if (/^dst(on|off|new)$/.test(k)) { fetch(window.desktop.remux + '/distance', { method: 'POST', body: JSON.stringify({ on: k !== 'dstoff', regen: k === 'dstnew' }) }).then(r => r.json()).then(j => { DST.st = j; DST.at = Date.now(); done(k === 'dstoff' ? 'Accès à distance désactivé' : k === 'dstnew' ? 'Nouvelle clé : recopiez-la sur vos appareils' : j.up ? 'Accès à distance activé' : 'Activé, mais le port ' + j.port + ' est occupé'); }).catch(() => toast('Appli injoignable : mettez-la à jour')); }
+  else if (k === 'tsfix') { const jf = LS.get('dev.jf', null), m = jf && /^https?:\/\/(localhost|127\.0\.0\.1):(\d+)/i.exec(jf.url || ''), port = m ? m[2] : 8096;
+    b.disabled = true; b.textContent = 'Réparation…';
+    fetch(window.desktop.remux + '/tailscale?jf=' + port, { method: 'POST' }).then(r => r.json()).then(j => { TSS.st = j; TSS.at = Date.now(); TSS.rep = j.steps || null; done(j.online && j.serve ? 'Tailscale réparé' : 'Tailscale : voir le détail'); }).catch(() => { b.disabled = false; b.textContent = 'Réparer'; toast('Appli injoignable : mettez-la à jour'); }); }
   else if (k === 'dstcopy') { const t = DST.st && DST.st.key; if (t) (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Clé copiée'), () => prompt('Copiez la clé :', t)); }
   else if (k === 'rpc') { const url0 = jfFix($('#rpcUrl').value), url = /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url0) ? url0 : url0.replace(/^http:/i, 'https:'), key = ($('#rpcKey').value || '').trim(); if (!url || !key) { LS.set('dev.rpc', null); done('PC à distance délié'); return; }
     LS.set('dev.rpc', { url, key, ok: false }); toast('Vérification…');

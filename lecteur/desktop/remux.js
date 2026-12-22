@@ -314,6 +314,14 @@ module.exports = function startRemux(ffmpeg, findVlc) {
       if (u.pathname === '/arr/conf') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify(arrConf())); }
       /* Accès à distance (voir distServe) : réglé depuis la page du lecteur sur ce PC seulement. GET → état et clé ;
          POST { on, regen } → activé / coupé, nouvelle clé. POST /jf/conf { url, token } : Jellyfin rafraîchi après un rangement */
+      // Tailscale sur ce PC : état (GET) et réparation (POST), depuis la page du lecteur sur ce PC seulement (voir tsFix)
+      if (u.pathname === '/tailscale') {
+        const o0 = String(req.headers.origin || '');
+        if (o0 && !/^https?:\/\/((www|tv\.lecteur)\.)?franceinfoplanning\.com(:\d+)?$/.test(o0)) { res.statusCode = 403; return res.end('refusé'); }
+        res.setHeader('Content-Type', 'application/json');
+        (req.method === 'POST' ? tsFix(+u.searchParams.get('jf') || 8096) : tsState()).then(j => res.end(JSON.stringify(j)), e => res.end(JSON.stringify({ error: e.message })));
+        return;
+      }
       if (u.pathname === '/distance' || u.pathname === '/jf/conf') {
         const o0 = String(req.headers.origin || '');
         if (o0 && !/^https?:\/\/((www|tv\.lecteur)\.)?franceinfoplanning\.com(:\d+)?$/.test(o0)) { res.statusCode = 403; return res.end('refusé'); }
@@ -478,6 +486,35 @@ function arrConf() {
     }
   }
   return out;
+}
+/* Tailscale (regarder à distance) : réglages qui le font cohabiter avec le VPN — ni DNS ni routes de Tailscale (ils prenaient la
+   main sur le trafic du PC : VPN « connecté » sans tunnel), pas de sortie par un autre appareil — et relais vers Jellyfin et
+   vers l'accès à distance de l'appli (« tailscale serve »). Rien d'autre : ni connexion au compte, ni clé */
+function tsExe() {
+  const env = process.env;
+  for (const d of [env.ProgramFiles, env.ProgramW6432, env['ProgramFiles(x86)']].filter(Boolean)) { const f = path.join(d, 'Tailscale', 'tailscale.exe'); if (fs.existsSync(f)) return f; }
+  return process.platform === 'win32' ? '' : 'tailscale';
+}
+const tsRun = args => new Promise(r => { const f = tsExe(); if (!f) return r({ code: -1, out: '', err: 'Tailscale n\'est pas installé' });
+  cp.execFile(f, args, { timeout: 20000, windowsHide: true }, (e, out, err) => r({ code: e ? (e.code || 1) : 0, out: String(out || ''), err: String(err || (e ? (e.killed ? 'pas de réponse en 20 s' : e.message) : '') || '') })); });
+async function tsState() {
+  if (!tsExe()) return { installed: false };
+  const st = await tsRun(['status', '--json']); let j = null; try { j = JSON.parse(st.out); } catch (e) {}
+  const sv = await tsRun(['serve', 'status']);
+  const self = (j && j.Self) || {}, prefs = await tsRun(['debug', 'prefs']); let p = null; try { p = JSON.parse(prefs.out); } catch (e) {}
+  return { installed: true, state: (j && j.BackendState) || (st.err ? 'bloqué' : ''), online: !!self.Online, name: String(self.DNSName || '').replace(/\.$/, ''),
+    serve: !/no serve config/i.test(sv.out + sv.err) && /8096|127\.0\.0\.1/.test(sv.out), dist: /8443/.test(sv.out),
+    ok: p ? !p.CorpDNS && !p.RouteAll && !p.ExitNodeID : null, err: st.code ? (st.err || st.out).trim().slice(0, 200) : '' };
+}
+async function tsFix(jfPort) {
+  if (!tsExe()) return { installed: false, steps: ['Tailscale n\'est pas installé sur ce PC'] };
+  const steps = [], step = (t, r) => steps.push((r.code ? '✗ ' : '✓ ') + t + (r.code ? ' : ' + (r.err || r.out).trim().slice(0, 160) : ''));
+  step('DNS et routes de Tailscale coupés (le VPN garde la main)', await tsRun(['set', '--exit-node=', '--accept-routes=false', '--accept-dns=false']));
+  step('Relais vers Jellyfin', await tsRun(['serve', '--bg', String(jfPort > 0 && jfPort < 65536 ? jfPort : 8096)]));
+  if (distRead().on) step('Relais vers l\'accès à distance (:8443)', await tsRun(['serve', '--bg', '--https=8443', 'http://127.0.0.1:' + D_PORT]));
+  const st = await tsState();
+  steps.push(st.online ? '✓ Tailscale en ligne' : '✗ Tailscale hors ligne (' + (st.state || st.err || 'état inconnu') + ') : VPN connecté, vérifiez les exceptions de CyberGhost (Smart Rules)');
+  return Object.assign(st, { steps });
 }
 const D_PORT = 47390, DIST = path.join(process.env.LOCALAPPDATA || os.homedir(), 'LecteurIPTVNatif', 'distance.json');
 function distRead() { try { return JSON.parse(fs.readFileSync(DIST, 'utf8')) || {}; } catch (e) { return {}; } }
