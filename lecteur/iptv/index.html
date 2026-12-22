@@ -2928,14 +2928,18 @@ const PRW_DIAG = {};
 const VPN_MSG = 'VPN inactif : connectez CyberGhost (indexeur et torrents bloqués sans VPN)';
 const vpnGuard = () => !!(window.desktop && window.desktop.vpn) && LS.get('pref.vpnguard', true) !== false;
 const vpnSt = () => { const n = Date.now(); if (!vpnSt.c || n - vpnSt.t > 2000) { try { vpnSt.c = window.desktop.vpn(LS.get('pref.vpnif', '')) || { on: true }; } catch (e) { vpnSt.c = { on: true }; } vpnSt.t = n; } return vpnSt.c; };
-const vpnOk = () => !vpnGuard() || vpnSt().on;
+/* vérification stricte faite par le module torrent (route vers Internet par la carte du VPN, pas de fuite IPv6) : VPN
+   « connecté » sans tunnel = coupé */
+const VPNR = { why: '' };
+const vpnOk = () => !vpnGuard() || (vpnSt().on && !VPNR.why);
 // VPN coupé en cours de route : torrents de l'appli mis en pause (connexions coupées), repris au retour du VPN
 setInterval(() => {
   if (!window.desktop || !window.desktop.vpn || !window.desktop.remux) return;
   const off = !vpnOk();
   /* état du VPN envoyé au module torrent à chaque fois, avec le réglage (garde activée, nom de la carte) : il le vérifie aussi
      lui-même, appli fermée (téléchargements en arrière-plan) */
-  if (torOk()) fetch(window.desktop.remux + '/torrent/guard?block=' + (off ? 1 : 0) + '&g=' + (vpnGuard() ? 1 : 0) + '&pat=' + encodeURIComponent(LS.get('pref.vpnif', '') || '')).catch(() => {});
+  if (torOk()) fetch(window.desktop.remux + '/torrent/guard?block=' + (off ? 1 : 0) + '&g=' + (vpnGuard() ? 1 : 0) + '&pat=' + encodeURIComponent(LS.get('pref.vpnif', '') || ''))
+    .then(r => r.json()).then(j => { const w = (j && j.leak) || ''; if (w && w !== VPNR.why) toastLong('VPN connecté, mais ' + w + ' : téléchargements et indexeurs bloqués'); else if (!w && VPNR.why) toast('VPN : trafic de nouveau protégé'); VPNR.why = w; }).catch(() => {});
   if (off && !vpnGuard.was && TOR.cur) toastLong('VPN coupé : torrent mis en pause, il reprendra dès que le VPN sera reconnecté');
   // VPN allumé ou coupé : blocage de la box à revérifier (il ne vaut que sans VPN)
   { const on = !!(vpnSt().on); if (vpnGuard.on != null && vpnGuard.on !== on && typeof DNSB !== 'undefined') { DNSB.m = {}; LS.set('dev.dnsblock', {}); } vpnGuard.on = on; }

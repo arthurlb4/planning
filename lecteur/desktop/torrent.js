@@ -40,15 +40,40 @@ const VPN_RE = /cyberghost|wireguard|wintun|openvpn|tap-windows|\btap\b|\btun\b|
 const VGF = path.join(os.tmpdir(), 'lecteur-iptv-torrents', '.vpn.json');
 const VG = (() => { try { return Object.assign({ on: true, pat: '' }, JSON.parse(fs.readFileSync(VGF, 'utf8'))); } catch (e) { return { on: true, pat: '' }; } })();
 const vgSave = () => { try { fs.mkdirSync(path.dirname(VGF), { recursive: true }); fs.writeFileSync(VGF, JSON.stringify(VG)); } catch (e) {} };
+const vpnRe = () => { let re = VPN_RE; if (VG.pat) { try { re = new RegExp(String(VG.pat).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch (e) {} } return re; };
 function vpnUp() {
   if (!VG.on) return true;
-  let re = VPN_RE; if (VG.pat) { try { re = new RegExp(String(VG.pat).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch (e) {} }
-  try { return Object.entries(os.networkInterfaces()).some(([n, l]) => (l || []).some(a => !a.internal) && re.test(n)); } catch (e) { return false; }
+  const re = vpnRe();
+  try { return Object.entries(os.networkInterfaces()).some(([n, l]) => (l || []).some(a => !a.internal) && re.test(n)) && !ROUTE.why; } catch (e) { return false; }
 }
+/* Vérification stricte : la carte du VPN allumée ne suffit pas (VPN « connecté » sans tunnel, ou autre logiciel qui reprend la
+   main sur les routes). Adresse que Windows choisirait pour joindre Internet (socket UDP « connectée » : aucun paquet envoyé),
+   en IPv4 et en IPv6 : elle doit être celle de la carte du VPN ; une IPv6 hors VPN est une fuite. Toutes les 4 s */
+const ROUTE = { why: '' };
+function localFor(fam, ip) {
+  return new Promise(r => { let s; try { s = require('dgram').createSocket(fam); } catch (e) { return r(''); }
+    const end = v => { try { s.close(); } catch (e) {} r(v); };
+    s.on('error', () => end(''));
+    try { s.connect(53, ip, () => { let a = ''; try { a = s.address().address; } catch (e) {} end(a); }); } catch (e) { end(''); }
+    setTimeout(() => end(''), 1500); });
+}
+async function routeCheck() {
+  if (!VG.on) { ROUTE.why = ''; return; }
+  const re = vpnRe(), mine = new Set(); let up = false;
+  for (const [n, l] of Object.entries(os.networkInterfaces())) if (re.test(n)) (l || []).forEach(a => { if (!a.internal) { up = true; mine.add(String(a.address).replace(/%.*$/, '').toLowerCase()); } });
+  if (!up) { ROUTE.why = ''; return; }                      // VPN coupé : déjà bloqué par ailleurs
+  const v4 = (await localFor('udp4', '1.1.1.1')).toLowerCase(), v6 = (await localFor('udp6', '2606:4700:4700::1111')).replace(/%.*$/, '').toLowerCase();
+  const why = v4 && !mine.has(v4) ? 'le trafic Internet ne passe pas par le VPN' : v6 && !/^fe80:/.test(v6) && !mine.has(v6) ? 'fuite IPv6 (désactivez IPv6 dans le VPN)' : '';
+  if (why !== ROUTE.why) RG.log('VPN : ' + (why || 'trafic de nouveau dans le tunnel'));
+  ROUTE.why = why;
+}
+setInterval(() => { routeCheck().catch(() => {}); }, 4000); setTimeout(() => routeCheck().catch(() => {}), 500);
 function setBlocked(b) {
   if (b === blocked) return; blocked = b;
   if (client && !client.destroyed) client.torrents.forEach(t => { try { if (blocked) { t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } else if (!t._held && !t._upause) t.resume(); } catch (e) {} });
   if (!blocked) setTimeout(() => bgResume().catch(() => {}), 2000);     // VPN revenu : téléchargements laissés en plan repris
+  // VPN revenu : qBittorrent vérifié tout de suite (nouvelle carte du VPN) ; redémarré s'il reste coupé du réseau
+  if (!blocked) [20e3, 60e3].forEach(ms => setTimeout(() => qbtWatch(true).catch(() => {}), ms));
 }
 setInterval(() => { const off = !vpnUp(); if (off !== blocked) setBlocked(off); }, 4000);
 const VPN_MSG = 'VPN inactif : connectez CyberGhost (torrents et indexeur bloqués sans VPN)';
@@ -111,12 +136,13 @@ setInterval(rangeTick, 10 * 60e3);
    recréée à chaque connexion (qBittorrent lancé avant le VPN, ou VPN reconnecté depuis). Vu deux fois de suite : redémarré
    (5 min au moins entre deux), sans toucher à son réglage de carte réseau (jamais de téléchargement sans VPN) */
 const QW = { off: 0, at: 0 };
-async function qbtWatch() {
+async function qbtWatch(back) {
   if (blocked || !(await qbtUp(QBT))) { QW.off = 0; return; }
   const i = await qbt('/api/v2/transfer/info').catch(() => null);
   if (!i || i.connection_status !== 'disconnected') { QW.off = 0; return; }
-  if (++QW.off < 2 || Date.now() - QW.at < 5 * 60e3) return;
-  QW.off = 0; QW.at = Date.now(); RG.log('qBittorrent coupé du réseau : redémarré');
+  // juste après le retour du VPN : sans attendre une seconde vérification (1 min au moins entre deux redémarrages)
+  if (back ? Date.now() - QW.at < 60e3 : ++QW.off < 2 || Date.now() - QW.at < 5 * 60e3) return;
+  QW.off = 0; QW.at = Date.now(); RG.log('qBittorrent coupé du réseau' + (back ? ' au retour du VPN' : '') + ' : redémarré');
   await qbt('/api/v2/app/shutdown', { method: 'POST', body: form({}) }).catch(() => {});
   for (let k = 0; k < 30 && await qbtUp(QBT); k++) await pause(1000);
   await qbtEnsure(QBT).catch(e => RG.log('qBittorrent pas relancé : ' + e.message));
@@ -566,7 +592,7 @@ module.exports = function handleTorrent(req, res, u) {
   if (u.pathname === '/torrent/guard') {
     if (u.searchParams.has('g')) { VG.on = u.searchParams.get('g') === '1'; VG.pat = u.searchParams.get('pat') || ''; vgSave(); }
     setBlocked(u.searchParams.get('block') === '1' || !vpnUp());
-    json({ ok: true, blocked }); return true;
+    json({ ok: true, blocked, leak: ROUTE.why }); return true;
   }
   // VPN coupé : rien ne se télécharge ; seul un torrent déjà fini dans qBittorrent se lit (depuis le disque, voir /torrent/add)
   if (blocked && (u.pathname === '/torrent/qbt' || (u.pathname === '/torrent/add' && !/^[0-9a-f]{40}$/i.test(u.searchParams.get('h') || '')))) { json({ error: VPN_MSG }, 403); return true; }
