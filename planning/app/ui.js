@@ -2395,11 +2395,15 @@ function _payDayMap(y,m){var R={},put=function(k,t,c){(R[k]=R[k]||[]).push({t:t,
   if(!settingsForYM(y*12+m).hsRendu){var seen={},last=new Date(y,m+1,0).getDate();for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==y*12+m)continue;
     try{(calcHSWeek(mon).days||[]).forEach(function(x){if(x.worked>x.base)put(x.key,hh(Math.ceil((x.worked-x.base)/30)*30)+'HS','hs');});}catch(e){}}}
   for(var i=1;i<=new Date(y,m+1,0).getDate();i++){var d=new Date(y,m,i,12),k=dk(d),c=(S.conges||{})[k],g=getVac(d);if(c||g.absent||!g.vac||g.vac==='RH'||(g.echange&&!g.ecSelf))continue;var n=0;try{n=getNuitMinDay(d);}catch(e){}if(n>0)put(k,hh(n)+'N','nt');}
-  var mj={};try{calcDimRHFerMinsMois(y,m,mj);}catch(e){}Object.keys(mj).forEach(function(k){mj[k].forEach(function(t){put(k,t,'mj');});});
+  var mj={};try{calcDimRHFerMinsMois(y,m,mj);}catch(e){}Object.keys(mj).forEach(function(k){mj[k].forEach(function(x){put(k,hh(x.min)+x.t,'mj');});});
   return R;}
-function _payPaint(on){[].forEach.call(document.querySelectorAll('#cal .pay-bd'),function(e){e.remove();});if(!on)return;var M=_payDayMap(curY,curM);
+// anim : arrivée animée (onglet ouvert, autre mois) ; départ : les pastilles se replient avant d'être retirées
+function _payPaint(on,anim){var old=document.querySelectorAll('#cal .pay-bd');
+  if(!on){[].forEach.call(old,function(e){if(e.animate){var a=e.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.5)'}],{duration:160,easing:'ease-in'});a.onfinish=function(){e.remove();};}else e.remove();});window._payYM=null;return;}
+  [].forEach.call(old,function(e){e.remove();});var M=_payDayMap(curY,curM),n=0;if(anim==null)anim=window._payYM!==curY*12+curM;window._payYM=curY*12+curM;
   [].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var L=M[e.getAttribute('data-key')];if(!L)return;var b=document.createElement('div');b.className='pay-bd';
-    b.innerHTML=L.map(function(x){return '<span class="pb-'+x.c+'">'+_h(x.t)+'</span>';}).join('');e.appendChild(b);});}
+    b.innerHTML=L.map(function(x){return '<span class="pb-'+x.c+'">'+_h(x.t)+'</span>';}).join('');e.appendChild(b);
+    if(anim&&b.animate)b.animate([{opacity:0,transform:'translateY(4px) scale(.6)'},{opacity:1,transform:'none'}],{duration:260,delay:Math.min(n++*12,240),easing:'cubic-bezier(.3,1.4,.5,1)',fill:'backwards'});});}
 function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{},C=S.conges||{};if(!off)_pmCgSync();[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var k=e.getAttribute('data-key'),t=off?null:S2[k];
   var c=off||t==='del'||t==='absent'?null:t||C[k],ct=null,bd=null;if(c==='cg'){ct=t==='cg'?P.cgk&&P.cgk[k]:cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
   if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}

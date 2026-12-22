@@ -968,9 +968,9 @@ function calcDimRHFerMinsMois(y,m,out){
     for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const key=dk(d);const cKey=_cgK(key,'mj');if(cKey&&(cKey==='cg'||cKey==='rend'||cKey==='rend-hist'||cKey==='absent'))continue;const{vac:_rawVac,absent,echange,ecSelf}=_gvK(d,'mj');if(!_rawVac||_rawVac==='RH'||absent)continue;if(echange&&!ecSelf)continue;const dur=VAC[_rawVac]?VAC[_rawVac].dur:0;if(!dur)continue;const isFer=FERIES.has(key),isDim=d.getDay()===0,isRH=isRHDay(d);
       // férié se cumule avec dimanche ou RH (comme buildGen) ; dimanche et RH, eux, ne se cumulent pas
       // férié compté heure par heure : la part d'une vacation après minuit compte pour le lendemain (ex. veille du 15 août jusqu'à 0h15 → 0,25 h)
-      if(!sett.ferRendu){var _ap=_ferAfterMid(VAC[_rawVac],dur),_n=new Date(d);_n.setDate(d.getDate()+1);if(isFer)fer+=dur-_ap;if(_ap&&FERIES.has(dk(_n)))fer+=_ap;if(out&&(isFer&&dur-_ap>0||_ap&&FERIES.has(dk(_n))))(out[key]=out[key]||[]).push('F');}
-      if(isDim&&!sett.dimRendu){dim+=dur;if(out)(out[key]=out[key]||[]).push('D');}
-      else if(isRH&&!echange&&!sett.rhRendu){rh+=dur;if(out)(out[key]=out[key]||[]).push('RH');}}}
+      if(!sett.ferRendu){var _ap=_ferAfterMid(VAC[_rawVac],dur),_n=new Date(d);_n.setDate(d.getDate()+1);if(isFer)fer+=dur-_ap;if(_ap&&FERIES.has(dk(_n)))fer+=_ap;if(out){var _fm=(isFer?dur-_ap:0)+(_ap&&FERIES.has(dk(_n))?_ap:0);if(_fm>0)(out[key]=out[key]||[]).push({t:'F',min:_fm});}}
+      if(isDim&&!sett.dimRendu){dim+=dur;if(out)(out[key]=out[key]||[]).push({t:'D',min:dur});}
+      else if(isRH&&!echange&&!sett.rhRendu){rh+=dur;if(out)(out[key]=out[key]||[]).push({t:'RH',min:dur});}}}
   return{dim,rh,fer};
 }
 function calcHSMinsMois(y,m){
