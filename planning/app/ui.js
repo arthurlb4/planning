@@ -461,6 +461,7 @@ function render(){
   setTimeout(_syncSideTop,0);
   // Mois/années voisins redessinés à l'avance (données à jour) pour le prochain glissement
   if(window._pgPrebuild){window._pgDropPre();window._pgPrebuild();}
+  if(document.body.classList.contains('pc-paie'))_payPaint(true);
   if(window._PM){_pmPaint();var _mt=document.getElementById('pm-mt');if(_mt)_mt.textContent=MC[curM]+' '+curY;}
 }
 
@@ -2386,6 +2387,18 @@ function _pmAdd(P,R,old){var t=P.type;P.warn=null;if(t!=='cg'){R.forEach(functio
 function _pmCgSync(){var P=window._PM;if(!P)return;P.cgk=P.cgk||{};var S2=P.tmp||P.sel;Object.keys(S2).forEach(function(k){if(S2[k]==='cg'&&!P.cgk[k])P.cgk[k]=P.cgT;});Object.keys(P.cgk).forEach(function(k){if(S2[k]!=='cg'&&P.sel[k]!=='cg')delete P.cgk[k];});}
 var _CGS={cpp:'P',anc:'Anc',fra:'Fr',flo:'Fl'};
 // pastille : type des congés, heures des rendus (choisis ou déjà posés)
+// Onglet Paie (PC) : pastilles des variables du mois sur le calendrier — primes, panier, heures sup, nuit (mêmes calculs que la paie)
+function _payDayMap(y,m){var R={},put=function(k,t,c){(R[k]=R[k]||[]).push({t:t,c:c});};
+  var pd={};try{calcPrimesMois(y,m,pd);calcPaniersMois(y,m,pd);}catch(e){}
+  var SH={Panier:'Panier',Matin:'Matin',Antenne:'Ant.','Réal':'Réal',Coord:'Coord'};
+  Object.keys(pd).forEach(function(k){pd[k].types.forEach(function(t){put(k,SH[t]||t,t==='Panier'?'pn':'pr');});});
+  if(!settingsForYM(y*12+m).hsRendu){var seen={},last=new Date(y,m+1,0).getDate();for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==y*12+m)continue;
+    try{(calcHSWeek(mon).days||[]).forEach(function(x){if(x.worked>x.base)put(x.key,'+'+fmtMin(x.worked-x.base),'hs');});}catch(e){}}}
+  for(var i=1;i<=new Date(y,m+1,0).getDate();i++){var d=new Date(y,m,i,12),k=dk(d),c=(S.conges||{})[k],g=getVac(d);if(c||g.absent||!g.vac||g.vac==='RH'||(g.echange&&!g.ecSelf))continue;var n=0;try{n=getNuitMinDay(d);}catch(e){}if(n>0)put(k,'Nuit '+fmtMin(n),'nt');}
+  return R;}
+function _payPaint(on){[].forEach.call(document.querySelectorAll('#cal .pay-bd'),function(e){e.remove();});if(!on)return;var M=_payDayMap(curY,curM);
+  [].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var L=M[e.getAttribute('data-key')];if(!L)return;var b=document.createElement('div');b.className='pay-bd';
+    b.innerHTML=L.map(function(x){return '<span class="pb-'+x.c+'">'+_h(x.t)+'</span>';}).join('');e.appendChild(b);});}
 function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{},C=S.conges||{};if(!off)_pmCgSync();[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var k=e.getAttribute('data-key'),t=off?null:S2[k];
   var c=off||t==='del'||t==='absent'?null:t||C[k],ct=null,bd=null;if(c==='cg'){ct=t==='cg'?P.cgk&&P.cgk[k]:cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
   if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}
