@@ -1133,7 +1133,7 @@ function openPaniersModal(){
       const v=VAC[vac];if(!v)continue;
       const jidx=date.getDay();
       const lbl=JOURS_L2[jidx===0?6:jidx-1]+' '+date.getDate()+' '+ML2[date.getMonth()];
-      const entry={lbl,vac,wk:isoWeek(date)};
+      const entry={lbl,vac:vLbl(vac,VAC),wk:isoWeek(date),k:key};
       if(v.panier)paniers.push(entry);
       if(v.deb&&_toMinApp(v.deb)<240)pm.push(entry);
       if(v.primes){if(v.primes.antenne)pa.push(entry);if(v.primes.reel)pr.push(entry);if(v.primes.coord)pc.push(entry);}
@@ -4565,21 +4565,16 @@ function openMergedMoisModal(mym,tab){
 
   // === Paniers & Primes ===
   const paniers=[],pa=[],pr=[],pc=[],pm2=[];
-  const seenW_pm=new Set();
-  for(let dd=-6;dd<last;dd++){
-    const _dpm=new Date(y,m,1+dd),mon_pm=getMonday(_dpm),mk_pm=dk(mon_pm);
-    if(seenW_pm.has(mk_pm))continue;seenW_pm.add(mk_pm);
-    const sun_pm=new Date(mon_pm);sun_pm.setDate(mon_pm.getDate()+6);
-    if(sun_pm.getFullYear()*12+sun_pm.getMonth()!==mym)continue;
-    for(let i=0;i<7;i++){
-      const date=new Date(mon_pm);date.setDate(mon_pm.getDate()+i);const key=dk(date);
+  // mêmes jours que le calcul (calcPrimesMois) : mois civil depuis septembre 2026, semaines entières avant
+  {
+    for(const date of _primeDays(y,m)){const key=dk(date);
       if((S.conges||{})[key])continue;
       const{vac,absent,echange,ecSelf}=getVac(date);
       if(absent||!vac||vac==='RH'||(echange&&!ecSelf))continue;
       const v=VAC[vac];if(!v)continue;
       const jidx=date.getDay();
       const lbl=JOURS_L[jidx===0?6:jidx-1]+' '+date.getDate()+' '+MLf[date.getMonth()].toLowerCase();
-      const entry={lbl,vac,wk:isoWeek(date)};
+      const entry={lbl,vac:vLbl(vac,VAC),wk:isoWeek(date),k:key};
       if(v.panier)paniers.push(entry);
       if(v.deb&&_toMinApp(v.deb)<240)pm2.push(entry);
       if(v.primes){if(v.primes.antenne)pa.push(entry);if(v.primes.reel)pr.push(entry);if(v.primes.coord)pc.push(entry);}
@@ -4597,11 +4592,11 @@ function openMergedMoisModal(mym,tab){
   }
   // Merged week detail (entries de-duplicated per day, types + vac listed)
   const _dayPrimesMap={};
-  function _collectPrime(entries,typeLbl){entries.forEach(e=>{if(!_dayPrimesMap[e.lbl])_dayPrimesMap[e.lbl]={lbl:e.lbl,wk:e.wk,vac:e.vac,types:[]};if(!_dayPrimesMap[e.lbl].types.includes(typeLbl))_dayPrimesMap[e.lbl].types.push(typeLbl);});}
+  function _collectPrime(entries,typeLbl){entries.forEach(e=>{if(!_dayPrimesMap[e.lbl])_dayPrimesMap[e.lbl]={lbl:e.lbl,wk:e.wk,vac:e.vac,k:e.k,types:[]};if(!_dayPrimesMap[e.lbl].types.includes(typeLbl))_dayPrimesMap[e.lbl].types.push(typeLbl);});}
   _collectPrime(paniers,'Panier');_collectPrime(pm2,'Matin');_collectPrime(pa,'Antenne');_collectPrime(pr,'Réal');_collectPrime(pc,'Coord');
   const _wkMap={},_wkOrder=[];
   Object.values(_dayPrimesMap).forEach(e=>{if(!_wkMap[e.wk]){_wkMap[e.wk]=[];_wkOrder.push(e.wk);}_wkMap[e.wk].push(e);});
-  _wkOrder.sort((a,b)=>a-b);
+  _wkOrder.sort((a,b)=>_wkMap[a][0].k<_wkMap[b][0].k?-1:1);_wkOrder.forEach(function(w){_wkMap[w].sort(function(a,b){return a.k<b.k?-1:1;});});
   let _pid=0,_primesWeekHTML='';
   _wkOrder.forEach(function(wk){
     const days=_wkMap[wk],id='_pw'+(++_pid);
