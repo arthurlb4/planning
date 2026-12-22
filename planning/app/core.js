@@ -935,6 +935,8 @@ var _DPC={primes:[{id:'nao2022',label:'NAO 2022',montant:130,debutYM:0,finYM:nul
 function getPayConfig(){return window._globalPayConfig||{};}
 // Grève : retenue de 1/160ᵉ (heure), 1/50ᵉ (demi-journée), 1/30ᵉ (journée) du salaire mensuel ; modifiable dans l'admin (Convention)
 var _DEF_GREVE={h:160,dj:50,j:30,base:'qag',txt:'Le décompte se fait à l’heure (1/160ᵉ), à la demi-journée (1/50ᵉ) ou à la journée (1/30ᵉ). On peut entrer et sortir de la grève à tout moment, dans la limite d’une heure par journée, d’une demi-journée ou d’une journée. Si la grève touche plus d’une vacation, une journée complète est décomptée. Toute sortie de grève au sein d’une vacation est définitive. L’entrée en grève se constate à la prise de poste : prévenir sa hiérarchie, au moins par mail, d’une sortie (ou d’une entrée et d’une sortie) en cours de planification, sinon la journée entière est décomptée. Pour les salariés affectés à l’édition, la fabrication ou la diffusion de l’antenne : se déclarer dès la prise de poste pour la première heure, la première demi-journée ou la journée.'};
+// Mois du bulletin qui porte la retenue d'un jour de grève : le mois suivant, ou le mois même si son bulletin a une retenue sans RAP
+function _greveYM(d){var ym=d.getFullYear()*12+d.getMonth(),b=(S.bulletins||{})[ym];return b&&b.absNR?ym:ym+1;}
 function getGreveConf(){var g=getPayConfig().greve||{};return Object.assign({},_DEF_GREVE,g);}
 function _pcLatest(arr,ym,def){var a=(arr||[]).filter(function(e){return e.debutYM<=ym;});if(a.length)return a.sort(function(a,b){return b.debutYM-a.debutYM;})[0];return(arr&&arr.length)?arr.sort(function(a,b){return b.debutYM-a.debutYM;})[0]:def;}
 function getPrimesConvAllForYM(ym){var pc=getPayConfig();var src=pc.primes&&pc.primes.length?pc.primes:_DPC.primes;return src.filter(function(p){return p.debutYM<=ym&&(p.finYM==null||ym<=p.finYM);});}
@@ -1037,10 +1039,11 @@ function calcPayeMois(y,m){
   const totalFixes=_pcTotal+gpe+pfa+supFamilial;
   const primesCustom=getPrimesFixesCustomForYM(mym_cp);
   const totalPrimesCustom=primesCustom.reduce(function(s,p){return s+p.montant;},0);
-  // Grève / absence non rémunérée : retenue sur le bulletin du mois même (ligne « ABSENCE NON REMUNEREE 160 » sans RAP),
+  // Grève / absence non rémunérée : retenue sur le bulletin du mois suivant (ligne « RAP aaaamm ABSENCE NON REMUNEREE 30 »),
+  // sauf si le bulletin du mois même la porte déjà (ligne « ABSENCE NON REMUNEREE 160 » sans RAP) ;
   // (qualification + ancienneté + indemnité mensuelle) / 160 l'heure, / 50 la ½ journée, / 30 la journée
   const _G=getGreveConf(),_gBase=base+(_G.base==='qag'?gpe:0);let greveRet=0;const greveDays=[];
-  Object.keys(S.excInfo||{}).forEach(function(k){var x=_excOf(k);if(!x||!EXC_M[x.m]||!EXC_M[x.m].greve)return;var d=new Date(k+'T12:00:00');if(d.getFullYear()!==y||d.getMonth()!==m)return;
+  Object.keys(S.excInfo||{}).forEach(function(k){var x=_excOf(k);if(!x||!EXC_M[x.m]||!EXC_M[x.m].greve)return;var d=new Date(k+'T12:00:00');if(_greveYM(d)!==y*12+m)return;
     var r=_gBase/(x.g==='h'?_G.h:x.g==='dj'?_G.dj:_G.j);greveRet+=r;greveDays.push({k:k,g:x.g,m:x.m,r:Math.round(r*100)/100});});
   greveRet=Math.round(greveRet*100)/100;
   // Complément CP de janvier : montant saisi depuis le bulletin s'il existe, sinon 1/10 des variables de l'année précédente
@@ -1217,6 +1220,7 @@ function _bulCompare(b){
   _rap.forEach(function(r){
     if(r.k==='cp')return; // retenue / paiement congés payés : se compensent, sans intérêt pour la comparaison
     // ligne inconnue du mois de travail : comparée aux primes spéciales saisies dans l'app (sinon « il manque » leur montant)
+    if(r.k==='autre'&&/^ABSENCE NON REMUN/i.test(r.lbl))return; // retenue de grève : comparée avec « Absence non rémunérée »
     if(r.k==='autre'){var sp=r.ym===W&&v.supSpec>0;late.push({lbl:r.lbl,ym:r.ym,mt:r.mt,info:1,spec:sp});if(sp)autreW+=r.mt;return;}
     if(r.ym!==W){late.push({lbl:_BUL_LBL[r.k],ym:r.ym,mt:r.mt,q:r.q,k:r.k});return;}
     var q=_BUL_H[r.k]?Math.round(r.q*60):r.k==='absResto'?1:r.q;
@@ -1240,12 +1244,14 @@ function _bulCompare(b){
   if(b.supFam!=null||P.supFamilial>0)fix.push(['Suppl. familial',b.supFam||0,P.supFamilial]);
   if(v.supSpec>0)fix.push(['Primes spéciales',r2(autreW),r2(v.supSpec||0)]);
   if(v.supMonet>0)fix.push(['Monétisation rendus',b.monet||0,r2(v.supMonet)]); // libellé du bulletin encore inconnu : à vérifier
-  if(b.absNR||P.greveRet>0)fix.push(['Absence non rémunérée',b.absNR?b.absNR.mt:0,-P.greveRet]);
+  // retenues du bulletin : ligne du mois (sans RAP) et rappels « RAP aaaamm ABSENCE NON REMUNEREE 30 » des mois précédents
+  var absMt=b.absNR?b.absNR.mt:0,absAny=!!b.absNR;(b.rap||[]).forEach(function(r){if(r.k==='autre'&&/^ABSENCE NON REMUN/i.test(r.lbl)){absMt=r2(absMt+r.mt);absAny=true;}});
+  if(absAny||P.greveRet>0)fix.push(['Absence non rémunérée',absMt,-P.greveRet]);
   // Prime d'avantage individuel acquis : prime fixe personnelle (Réglages → primes fixes, libellé « … indiv. … »)
   var avA=P.primesCustom.filter(function(p){return /INDIV/i.test(p.label);}).reduce(function(s,p){return s+p.montant;},0);
   if(b.avInd!=null||avA>0)fix.push(['Av. indiv. acquis',b.avInd||0,avA]);
   // Mois avec absence non rémunérée / grève : PFA et NAO légèrement réduites sur le bulletin (règle non publiée, ex. 190 → 188,76) : pas un écart
-  var fixed=fix.filter(function(f){return f[1]!=null||f[2];}).map(function(f){var bv=f[1]||0,av=r2(f[2]||0),red=!!b.absNR&&(f[0]==='PFA'||f[0]==='Mesures NAO')&&bv<av&&av-bv<=av*0.02;
+  var fixed=fix.filter(function(f){return f[1]!=null||f[2];}).map(function(f){var bv=f[1]||0,av=r2(f[2]||0),red=absAny&&(f[0]==='PFA'||f[0]==='Mesures NAO')&&bv<av&&av-bv<=av*0.02;
     return{lbl:f[0],bm:bv,am:av,ok:Math.abs(bv-av)<=0.05||red,red:red,key:f[3]};});
   // Paniers hors brut : leur rattrapage n'entre pas dans le brut, leur écart s'ajoute à part
   var lateSum=r2(late.reduce(function(s,l){return s+(l.k==='panier'||l.spec||l.info?0:l.mt);},0)),diff=r2(b.brut-P.total),PR=_panRappels(),panCov=PR.cover[b.ym]||0,panDiff=r2((bm.panier||0)+(rm.panier||0)-(v.supPaniers||0)+panCov-(PR.used[b.ym]||0));

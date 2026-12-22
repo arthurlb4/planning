@@ -2519,7 +2519,7 @@ function _excPick(){var m=(document.getElementById('_exc-m')||{}).value,i=docume
   if(h)h.style.display=X&&X.half?'block':'none';var oo=document.getElementById('_exc-o');if(oo)oo.style.display=X&&X.opt?'block':'none';
   if(X&&X.opt){if(i)i.textContent='Ce que garde la journée, d’après la vacation prévue au cycle. Elle reste un repos pour les règles de repos.';return;}
   var gg=document.getElementById('_exc-g');if(gg)gg.style.display=X&&X.greve?'block':'none';
-  if(X&&X.greve){var G=getGreveConf();if(i)i.textContent='Retenue : 1/'+G.h+'ᵉ l’heure · 1/'+G.dj+'ᵉ la ½ journée · 1/'+G.j+'ᵉ la journée du salaire mensuel';return;}
+  if(X&&X.greve){var G=getGreveConf();if(i)i.textContent='Retenue : 1/'+G.h+'ᵉ l’heure · 1/'+G.dj+'ᵉ la ½ journée · 1/'+G.j+'ᵉ la journée du salaire mensuel, sur le bulletin du mois suivant';return;}
   if(i)i.textContent=X?((X.info||'')+(m!=='autre'?' · déjà pris en '+window._excYear+' : '+String(_excUsed(m,window._excYear)).replace('.',',')+' j':'')):'Ni congé ni rendu : la journée n’est pas comptée.';}
 
 
