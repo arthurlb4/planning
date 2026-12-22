@@ -4105,7 +4105,7 @@ function jfPlay(x, fit) {
     /* débit et taille donnés à Jellyfin : sans eux, il convertissait en tout petit (416×234). 1080p à 12 Mbit/s au plus
        (assez pour la 5G et une connexion à distance ordinaire) ; plus bas si la source l'est */
     : c.url + '/Videos/' + x.Id + '/master.m3u8?MediaSourceId=' + x.Id + '&VideoCodec=h264&AudioCodec=aac&TranscodingMaxAudioChannels=2&SegmentContainer=ts'
-      + '&MaxStreamingBitrate=12192000&VideoBitrate=12000000&AudioBitrate=192000&MaxWidth=1920&MaxHeight=1080&ApiKey=' + c.token;
+      + (() => { const q = JFQ[LS.get('pref.jfq', '1080')] || JFQ['1080']; return '&MaxStreamingBitrate=' + (q.b + 192000) + '&VideoBitrate=' + q.b + '&AudioBitrate=192000&MaxWidth=' + q.w + '&MaxHeight=' + q.h; })() + '&ApiKey=' + c.token;
   const pos = ((x.UserData || {}).PlaybackPositionTicks || 0) / 1e7; if (pos > 60) LS.set(posK(url), pos);
   const ji = jfItem(x), ep = x.Type === 'Episode' ? { s: x.ParentIndexNumber || 0, n: x.IndexNumber || 0 } : null;
   /* titre suivi dans l'historique, Reprendre et « Vus » comme une lecture par torrent ou abonnement : la fiche d'où vient la
@@ -4335,6 +4335,8 @@ async function jfLink(it) {
   const v = (((x.MediaSources || [])[0] || {}).MediaStreams || []).find(m0 => m0.Type === 'Video'), hJ = v && v.Height || 0;
   JF.link = x; JF.lab = hJ ? QLBL[qOfHeight(hJ)] : ''; JF.for = it; pmRefresh();
 }
+// qualité de la conversion Jellyfin dans le navigateur (Paramètres › Services › Jellyfin)
+const JFQ = { 2160: { l: '4K · 40 Mbit/s', b: 40e6, w: 3840, h: 2160 }, 1080: { l: '1080p · 12 Mbit/s', b: 12e6, w: 1920, h: 1080 }, 720: { l: '720p · 5 Mbit/s', b: 5e6, w: 1280, h: 720 }, 480: { l: '480p · 2 Mbit/s', b: 2e6, w: 854, h: 480 } };
 // série hors abonnement (navigateur : pas de torrent) : ses épisodes de Ma médiathèque, s'il y est (identifiant TMDB, sinon titre)
 async function jfSerLink(it) {
   const c = jfConf(); if (!c || it.kind !== 'series') return;
@@ -11406,7 +11408,7 @@ function renderSrcBox() {
             `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${st.sc.map(x => { const off = (LS.get('pref.scoff', []) || []).includes(x.u); return `<button class="chip${off ? '' : ' on'}" data-src="scout" data-u="${esc(x.u)}">${off ? '' : '✓ '}${esc(x.n)}</button>`; }).join('')}</div>`) : ''); })()
     + srow('BetaSeries, Trakt, OpenSubtitles', sstate(!need, need ? 'À activer' : 'Activés') + ' · Les plus suivis en France, tendances mondiales, sous-titres français', need ? '<button class="btn primary" data-src="keys">Activer</button>' : '')
     + '</div><h3>Ma médiathèque</h3><div class="dlbox">'
-    + srow('Jellyfin', sstate(!!jf, jf ? 'Relié · ' + esc(jf.user) + (JF.alt ? ' · par l\'adresse à distance' : '') : 'Non relié') + ' · Vos propres films et séries, à côté de l\'abonnement' + (jf ? '<br>À distance : ' + (jf.rurl ? esc(jf.rurl) : 'aucune adresse') : ''), jf ? '<button class="btn" data-src="jfr">Adresse à distance</button><button class="btn" data-src="jfout">Se déconnecter</button>' : '<button class="btn primary" data-src="jfgo">Relier</button>')
+    + srow('Jellyfin', sstate(!!jf, jf ? 'Relié · ' + esc(jf.user) + (JF.alt ? ' · par l\'adresse à distance' : '') : 'Non relié') + ' · Vos propres films et séries, à côté de l\'abonnement' + (jf ? '<br>À distance : ' + (jf.rurl ? esc(jf.rurl) : 'aucune adresse') : ''), jf ? `<select class="field" id="jfQ" title="Qualité dans le navigateur (Jellyfin convertit la vidéo) ; l'appli Windows lit le fichier tel quel" style="width:auto;margin:0">${Object.entries(JFQ).map(([k, q]) => `<option value="${k}"${k === String(LS.get('pref.jfq', '1080')) ? ' selected' : ''}>${q.l}</option>`).join('')}</select>` + '<button class="btn" data-src="jfr">Adresse à distance</button><button class="btn" data-src="jfout">Se déconnecter</button>' : '<button class="btn primary" data-src="jfgo">Relier</button>')
     + '</div>';
 }
 $('#srcBox').addEventListener('click', e => {
@@ -11427,6 +11429,7 @@ $('#srcBox').addEventListener('click', e => {
     o.rurl = jfFix(r.u); LS.set('dev.jf', o); LS.set('dev.jfrurl', o.rurl); if (!o.rurl) JF.alt = false; done(o.rurl ? 'Adresse à distance enregistrée' : 'Adresse à distance retirée'); });
   else if (k === 'jfgo') { closeModals(); V.tab = 'jf'; V.q = ''; setHomeView(true, true, 'vod'); }
 });
+$('#srcBox').addEventListener('change', e => { if (e.target.id === 'jfQ') { LS.set('pref.jfq', e.target.value); toast('Qualité de Ma médiathèque : ' + JFQ[e.target.value].l + ' (au prochain film)'); } });
 $('#srcBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'tmdbKey') $('[data-src="tmdb"]').click(); if (e.key === 'Enter' && e.target.id === 'scUser') $('[data-src="scc"]').click(); });
 function renderSync() {
   const box = $('#syncBox'); if (!box) return;
