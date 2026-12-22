@@ -128,6 +128,16 @@ function situation(opts) {
     + 'var c=_bulCompare(o),f=c.fixed.filter(function(x){return x.lbl==="Absence non rémunérée";})[0],L=c.late.filter(function(x){return /ABSENCE/.test(x.lbl);}).length;'
     + 'var r=JSON.stringify([N,D.greveRet>80,D.greveDays.length,f&&f.ok,L]);var z=JSON.parse(sv);S.profile=z[0];S.excInfo=z[1]||undefined;S.conges=z[2];S.bulletins=z[3]||{};return r;})()'),
     JSON.stringify([0, true, 1, true, 0]));
+  eq('Bulletin : rappel d’HS à deux nombres et réductions PFA / NAO « RAP » lus', a.run('(function(){var o=_bulParse(["PERIODE DE PAIE DU 01/12/2026 AU 31/12/2026","RAP 202606 HEURES SUP 125% 8,00 155,20","RAP 202611 P.F.A NAC MENS -9,04","P.F.A NAC MENS 190,00","RAP 202611 MESURE NAO CDI 2023 -6,00","MESURE NAO CDI 2023 130,00","RAP 202611 MESURE NAO CDI 2024 -2,50","MESURE NAO CDI 2024 55,00","RAP 202611 ABSENCE NON REMUNEREE 30 1,00 83,62 -83,62","**TOTAL BRUT PAYE 3000,00"]);'
+    + 'var h=o.rap.filter(function(r){return r.k==="hsLow";})[0];return JSON.stringify([h&&h.ym,h&&h.q,h&&h.mt,o.pfa,o.pfaRap,o.nao,o.naoRap]);})()'),
+    JSON.stringify([YM(2026, 6), 8, 155.2, 190, -9.04, { 'CDI 2023': 130, 'CDI 2024': 55 }, { 'CDI 2023': -6, 'CDI 2024': -2.5 }]));
+  eq('Grève : PFA et NAO réduites (lignes RAP) comptées comme dues à l’absence, pas comme un écart', a.run('(function(){var sv=JSON.stringify([S.profile,S.excInfo||null,S.conges,S.bulletins||null]);'
+    + 'S.profile.palierNum=22;S.profile.ancYears=7;S.profile.ancRefYM=' + YM(2025, 4) + ';S.profile.groupeClassif=5;S.profile.heuresMensuelles=151.67;S.excInfo={"2026-11-12":{m:"greve",g:"j"}};S.conges["2026-11-12"]="absent";S.bulletins={};'
+    + 'var D=calcPayeMois(2026,11),f2=function(x){return x.toFixed(2).replace(".",",");},nao=D.primesConv.reduce(function(t,p){return t+p.montant;},0);'
+    + 'var o=_bulParse(["PERIODE DE PAIE DU 01/12/2026 AU 31/12/2026","RAP 202611 P.F.A NAC MENS -9,04","P.F.A NAC MENS "+f2(D.pfa),"RAP 202611 MESURE NAO CDI 2023 -6,00","MESURE NAO CDI 2023 "+f2(nao),"RAP 202611 ABSENCE NON REMUNEREE 30 1,00 "+f2(D.greveRet)+" -"+f2(D.greveRet),"**TOTAL BRUT PAYE 3000,00"]);'
+    + 'var c=_bulCompare(o),g=function(l){return c.fixed.filter(function(x){return x.lbl===l;})[0]||{};};'
+    + 'var r=JSON.stringify([g("PFA").ok,g("PFA").red,g("Mesures NAO").ok,g("Mesures NAO").red]);var z=JSON.parse(sv);S.profile=z[0];S.excInfo=z[1]||undefined;S.conges=z[2];S.bulletins=z[3]||{};return r;})()'),
+    JSON.stringify([true, true, true, true]));
   // Découpage du PDF en lignes : libellé et montant à 1 pt d'écart réunis, mention verticale de la marge écartée
   eq('PDF : lignes reconstituées, texte pivoté écarté', a.run('JSON.stringify(_pdfRows([{str:"MESURE NAO CDI 2023",transform:[1,0,0,1,90,500]},{str:"130,00",transform:[1,0,0,1,400,499]},{str:"V. 2022",transform:[0,1,-1,0,20,500]},{str:"P.F.A NAC MENS",transform:[1,0,0,1,90,508]},{str:"170,00",transform:[1,0,0,1,400,508.6]}]))'),
     JSON.stringify(['P.F.A NAC MENS 170,00', 'MESURE NAO CDI 2023 130,00']));

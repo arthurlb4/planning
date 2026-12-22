@@ -1078,7 +1078,7 @@ function _bulKey(l){
 // Lignes de texte du bulletin → chiffres utiles (aucune donnée personnelle conservée)
 function _bulParse(lines){
   var b={rap:[],nao:{}},N='(-?\\d+,\\d+)',m,fx=[['salQ',/^SALAIRE DE QUALIFICATION .*?(-?\d+,\d+)$/],['anc',/^PRIME ANCIENNETE .*?(-?\d+,\d+)$/],['gpe',/^INDEMNITE MENSUELLE.*?(-?\d+,\d+)$/],['pfa',/^P\.?F\.?A\b.*?(-?\d+,\d+)$/],['epv',/^INDEMNITE 10EME EPV .*?(-?\d+,\d+)$/],['supFam',/^SUPPL(?:EMENT|\.)? ?FAMILIAL.*?(-?\d+,\d+)$/],['avInd',/^PRIME AV\.? ?INDIV.*?(-?\d+,\d+)$/],['brut',/TOTAL BRUT PAYE (-?\d+,\d+)$/]];
-  var reRap=new RegExp('^RAP (\\d{4})(\\d\\d) (.+?) '+N+' '+N+' '+N+'$'),rePan=new RegExp('^RAP PRIME DE PANIERS '+N+' '+N+' '+N+'$');
+  var reRap=new RegExp('^RAP (\\d{4})(\\d\\d) (.+?) '+N+'(?: '+N+')? '+N+'$'),rePan=new RegExp('^RAP PRIME DE PANIERS '+N+' '+N+' '+N+'$');
   lines.forEach(function(raw){
     var t=String(raw).replace(/\*/g,'').replace(/\s+/g,' ').trim();if(!t)return;
     // Relevé de présence collé à droite de la ligne (« S 16 MAI 1,00 CPACO », « J 16 JUI 1,00 ») : retiré jusqu'au bout,
@@ -1087,11 +1087,13 @@ function _bulParse(lines){
     // Groupe écrit dans l'en-tête (« GRILLE DE QUALIFICATION GRP5 ») : repli si l'indemnité GPE n'est pas lue
     if(b.grp==null&&(m=/GRILLE DE QUALIFICATION.*?\bGRP ?(\d)\b/.exec(t)))b.grp=+m[1];
     if(b.ym==null&&(m=/PERIODE DE PAIE DU (\d\d)\/(\d\d)\/(\d{4})/.exec(t)))b.ym=+m[3]*12+(+m[2]-1);
-    if((m=reRap.exec(t))){var k=/PANIER/i.test(m[3])?'panier':_bulKey(m[3]);if(k)b.rap.push({ym:+m[1]*12+(+m[2]-1),k:k,lbl:m[3],q:_bulNum(m[4]),pu:_bulNum(m[5]),mt:_bulNum(m[6])});return;}
+    if((m=reRap.exec(t))){var k=/PANIER/i.test(m[3])?'panier':_bulKey(m[3]);if(k){var rq=_bulNum(m[4]),rmt=_bulNum(m[6]);b.rap.push({ym:+m[1]*12+(+m[2]-1),k:k,lbl:m[3],q:rq,pu:m[5]!=null?_bulNum(m[5]):(rq?Math.round(rmt/rq*1000)/1000:0),mt:rmt});}return;}
     // Paniers sans mois : ceux du mois de travail (mois précédent), comme les primes
     if((m=rePan.exec(t))){var pq=_bulNum(m[1]),pm=_bulNum(m[3]);if(!b.paniers)b.paniers={q:pq,pu:_bulNum(m[2]),mt:pm};else{b.paniers.q+=pq;b.paniers.mt=Math.round((b.paniers.mt+pm)*100)/100;}b.rap.push({ym:null,k:'panier',lbl:'PRIME DE PANIERS',q:pq,pu:_bulNum(m[2]),mt:pm});return;}
     // Événements familiaux (retenue et paiement), quel que soit le format de la ligne : lus comme lignes « autre », la paire s'annule à la comparaison
     if(!/SUPPL/.test(t)&&(m=/^(?:RAP (\d{4})(\d\d) )?(.*?\bEV(?:E|É)?N(?:EMENTS?|TS?)?\.? ?FAMIL.*?) (-?\d[\d ]*,\d\d)$/.exec(t))){b.rap.push({ym:m[1]?+m[1]*12+(+m[2]-1):null,k:'autre',lbl:m[3].replace(/(?: -?\d[\d ]*,\d+)+$/,''),q:null,mt:_bulNum(m[4])});return;}
+    // « RAP 202611 P.F.A NAC MENS -9,04 », « RAP 202611 MESURE NAO CDI 2023 -6,00 » : PFA / NAO réduites après une absence non rémunérée
+    if((m=/^RAP (\d{4})(\d\d) (P\.?F\.?A\b.*?|MESURE NAO (.+?)) (-?\d+,\d+)$/.exec(t))){var am=_bulNum(m[5]);if(m[4]){if(!b.naoRap)b.naoRap={};b.naoRap[m[4]]=Math.round(((b.naoRap[m[4]]||0)+am)*100)/100;}else b.pfaRap=Math.round(((b.pfaRap||0)+am)*100)/100;return;}
     if(/^RAP /.test(t))return;
     // « ABSENCE NON REMUNEREE 160 1,00 15,548 -15,55 » : grève ou absence non payée (retenue, mois du bulletin)
     if((m=/^ABSENCE NON REMUNEREE(?: (\d+))? (\d+,\d+) (\d+,\d+) (-?\d+,\d+)$/.exec(t))){if(!b.absNR)b.absNR={q:0,mt:0,div:m[1]?+m[1]:null};b.absNR.q+=_bulNum(m[2]);b.absNR.mt=Math.round((b.absNR.mt+_bulNum(m[4]))*100)/100;return;}
@@ -1238,8 +1240,8 @@ function _bulCompare(b){
     rows.push({k:k,lbl:_BUL_LBL[k],h:!!_BUL_H[k],eur:k==='absResto',bq:q,aq:aq,bm:mt,am:am,rq:lq,rm:rm[k]||0,rFrom:rFrom[k]||[],ok:q+lq===aq&&(k==='panier'||Math.abs(mt+(rm[k]||0)-am)<=Math.max(0.1,am*0.005)),okEur:Math.abs(mt-am)<=0.05}); // bonne quantité mais mauvais montant : ligne en écart (paniers : rappels de prix traités à part)
     if((k==='hsLow'||k==='hsHigh')&&q%30)alerts.push('Heures sup payées : '+fmtMin(q)+'. Selon l’article VIII.5 de l’accord collectif, « toute demi-heure supplémentaire commencée est acquise » : le total devrait être un multiple de 30 min.');
   });
-  var nao=0;Object.keys(b.nao||{}).forEach(function(k){nao+=b.nao[k];});
-  var fix=[['Qualification',b.salQ,P.salQ],['Ancienneté',b.anc,P.salAnc],['Ind. GPE',b.gpe,P.gpe],['PFA',b.pfa,P.pfa],['Mesures NAO',nao||null,P.primesConv.reduce(function(s,p){return s+p.montant;},0)]];
+  var nao=0;Object.keys(b.nao||{}).forEach(function(k){nao+=b.nao[k];});Object.keys(b.naoRap||{}).forEach(function(k){nao+=b.naoRap[k];});nao=r2(nao);
+  var fix=[['Qualification',b.salQ,P.salQ],['Ancienneté',b.anc,P.salAnc],['Ind. GPE',b.gpe,P.gpe],['PFA',b.pfa!=null&&b.pfaRap?r2(b.pfa+b.pfaRap):b.pfa,P.pfa],['Mesures NAO',nao||null,P.primesConv.reduce(function(s,p){return s+p.montant;},0)]];
   if(b.epv!=null||P.compCP>0)fix.push(['Complément CP',b.epv||0,r2(P.compCP),'epv']);
   if(b.supFam!=null||P.supFamilial>0)fix.push(['Suppl. familial',b.supFam||0,P.supFamilial]);
   if(v.supSpec>0)fix.push(['Primes spéciales',r2(autreW),r2(v.supSpec||0)]);
@@ -1250,8 +1252,8 @@ function _bulCompare(b){
   // Prime d'avantage individuel acquis : prime fixe personnelle (Réglages → primes fixes, libellé « … indiv. … »)
   var avA=P.primesCustom.filter(function(p){return /INDIV/i.test(p.label);}).reduce(function(s,p){return s+p.montant;},0);
   if(b.avInd!=null||avA>0)fix.push(['Av. indiv. acquis',b.avInd||0,avA]);
-  // Mois avec absence non rémunérée / grève : PFA et NAO légèrement réduites sur le bulletin (règle non publiée, ex. 190 → 188,76) : pas un écart
-  var fixed=fix.filter(function(f){return f[1]!=null||f[2];}).map(function(f){var bv=f[1]||0,av=r2(f[2]||0),red=absAny&&(f[0]==='PFA'||f[0]==='Mesures NAO')&&bv<av&&av-bv<=av*0.02;
+  // Mois avec absence non rémunérée / grève : PFA et NAO réduites au prorata sur le bulletin (même ligne ou « RAP aaaamm », ex. 190 → 188,76, −9,04 pour une journée) : pas un écart
+  var fixed=fix.filter(function(f){return f[1]!=null||f[2];}).map(function(f){var bv=f[1]||0,av=r2(f[2]||0),red=absAny&&(f[0]==='PFA'||f[0]==='Mesures NAO')&&bv<av&&av-bv<=av*0.25;
     return{lbl:f[0],bm:bv,am:av,ok:Math.abs(bv-av)<=0.05||red,red:red,key:f[3]};});
   // Paniers hors brut : leur rattrapage n'entre pas dans le brut, leur écart s'ajoute à part
   var lateSum=r2(late.reduce(function(s,l){return s+(l.k==='panier'||l.spec||l.info?0:l.mt);},0)),diff=r2(b.brut-P.total),PR=_panRappels(),panCov=PR.cover[b.ym]||0,panDiff=r2((bm.panier||0)+(rm.panier||0)-(v.supPaniers||0)+panCov-(PR.used[b.ym]||0));
@@ -1420,15 +1422,17 @@ function _payPageHtml(ym){
   var naoF=fixBy['Mesures NAO'],nN=P.primesConv.length,fa=P.totalFixes+P.totalPrimesCustom-avT;
   h+=tit('Primes fixes')+P.primesConv.map(function(p,i){return row(p.label,p.montant,null,c?(naoF&&naoF.ok?OK:i===nN-1?(naoF?bul(false,naoF.bm,'f:Mesures NAO'):bul(false,0,'f:Mesures NAO')):E):null);}).join('')
     +row('Ind. GPE'+(P.groupeClassif?' (Gr.'+P.groupeClassif+')':''),P.gpe,null,fn('Ind. GPE',P.gpe))
-    +row('PFA ('+fmtEuro(P.pfaM)+'/mois)'+(P.pfaMensuelle?'':' (sem.)'),P.pfa,null,fn('PFA',P.pfa))
+    +row('PFA ('+fmtEuro(P.pfaM)+'/mois)'+(P.pfaMensuelle?'':' (sem.)')+(fixBy['PFA']&&fixBy['PFA'].red?' <span style="color:var(--text3)">· réduite (absence)</span>':''),P.pfa,null,fn('PFA',P.pfa))
     +(P.supFamilial>0||fixBy['Suppl. familial']?row('Suppl. familial',P.supFamilial,null,fn('Suppl. familial',P.supFamilial)):'')
     +(naoF&&!nN?row('Mesures NAO',0,null,bul(false,naoF.bm,'f:Mesures NAO')):'')
     +P.primesCustom.filter(function(p){return !/INDIV/i.test(p.label);}).map(function(p){return row(_h(p.label),p.montant,null);}).join('')
     // primes personnelles hors bulletin lu : hors de la comparaison du sous-total (sinon ⚠ permanent)
     +sub('Sous-total',fa,c?cmp(fsum(['Mesures NAO','Ind. GPE','PFA','Suppl. familial']),fa-P.primesCustom.filter(function(p){return !/INDIV/i.test(p.label);}).reduce(function(t,p){return t+p.montant;},0),_fT(['Mesures NAO','Ind. GPE','PFA','Suppl. familial'])):null);
-  if(P.greveRet>0||fixBy['Absence non rémunérée'])h+=tit('Absences non rémunérées')
+  if(P.greveRet>0||fixBy['Absence non rémunérée']||(fixBy['PFA']&&fixBy['PFA'].red)||(fixBy['Mesures NAO']&&fixBy['Mesures NAO'].red))h+=tit('Absences non rémunérées')
     +P.greveDays.map(function(g,i){var d=new Date(g.k+'T12:00:00');return row(d.getDate()+' '+MCs[d.getMonth()]+' · '+(g.m==='greve'?'grève ':'')+(g.g==='h'?'1 heure':g.g==='dj'?'½ journée':'journée'),-g.r,null,i===P.greveDays.length-1?fn('Absence non rémunérée',-P.greveRet):null);}).join('')
-    +(!P.greveDays.length?row('Absence non rémunérée',0,null,fn('Absence non rémunérée',0)):'');
+    +(!P.greveDays.length?row('Absence non rémunérée',0,null,fn('Absence non rémunérée',0)):'')
+    // PFA et NAO réduites au prorata de l'absence : montant du bulletin, signalé comme dû à l'absence (pas un écart)
+    +['PFA','Mesures NAO'].map(function(l){var f=fixBy[l];if(!f||!f.red)return '';var dd=Math.round((f.bm-f.am)*100)/100;return '<div class="pp-r"><span class="pp-l">'+(l==='PFA'?'PFA réduite':'NAO réduites')+' <span style="color:var(--text3)">· due à l’absence</span></span><span class="pp-n" style="color:var(--text3)">'+fe(dd)+'</span><b style="color:var(--text3);font-weight:400">—</b></div>';}).join('');
   // Hors brut (remboursements de frais, mobilité…) : affichés en haut, sous les paniers
   var _HB=c&&b&&b.hb?b.hb.filter(function(x){return Math.abs(x.mt)>0.005;}):[];
   if(c&&(c.late.length||_HB.length))h+=tit('Rattrapages et autres lignes')+c.late.map(function(l){return '<div class="pp-r"><span class="pp-l">'+_h(l.lbl)+(l.q!=null?' ('+(_BUL_H[l.k]?fmtMin(Math.round(l.q*60)):l.q)+')':'')+'<span style="display:block;font-size:11px;font-style:italic">'+(l.info?'sans effet sur la comparaison':l.ym!=null&&l.ym<_calcStartYM()?'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+' : avant le début de la vérification, non vérifié':'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+((S.bulletins||{})[l.ym+1]?', manquait sur le <a onclick="event.stopPropagation();_swipeGo(-1,function(){openBulletinModal('+(l.ym+1)+')})" style="color:var(--blue);cursor:pointer;font-style:normal">bulletin '+_deMois(l.ym+1)+'</a>':''))+'</span></span><span class="pp-n" style="color:var(--text2)">'+fe(l.mt)+'</span><b style="color:var(--text3)">—</b></div>';}).join('')
@@ -2848,7 +2852,7 @@ function _cvWInit(key){var o=(S.overrides||{})[key]||{},d=new Date(key+'T12:00:0
   var cv=o.vac&&!o.echange?(S.customVacs||{})[o.vac]:null,perso=!!(cv&&cv.hidden),T=o.echange?_exTOf(o):perso?_exTOf({exBase:1,vac:o.vac}):null;
   var VC=c&&c!=='RH'?getVAC(d)[c]:null,cc=VC&&!VC.mixte?c:null; // mixte prévue : rien de pré-choisi, la vacation faite se choisit
   var xv=o.echange?_exBaseOf(o):o.vac?(perso?cc:o.vac):cc;
-  return{when:'day',role:c&&c!=='RH'?'give':'take',other:null,wOff:0,exVac:xv,exHsM:o.vac&&(o.hsM||_ovHsM(o)!=='duree')?_ovHsM(o):null,exHr:!!T,exT:T};}
+  return{when:'day',role:c&&c!=='RH'?'give':'take',other:null,wOff:0,exVac:xv,exName:perso&&xv&&cv.label&&cv.label!==vLbl(xv,getVAC(d))?cv.label:'',exHsM:o.vac&&(o.hsM||_ovHsM(o)!=='duree')?_ovHsM(o):null,exHr:!!T,exT:T};}
 // Échange aux horaires différents : la vacation de base est gardée (exBase), les horaires faits sont une vacation perso
 function _exBaseOf(o){return o&&(o.exBase||o.vac)||null;}
 function _exTOf(o){var v=o&&o.exBase&&(S.customVacs||{})[o.vac];if(!v)return null;var t=parseHM(v.fin)-parseHM(v.deb);if(t<0)t+=1440;var pz=t-(v.dur||0);return{deb:v.deb,fin:v.fin,pause:pz>=60?'60':pz>=45?'45':'0'};}
@@ -2887,6 +2891,7 @@ function _cvExGrid(fk){var W=window._cvW||{},d=new Date(fk+'T12:00:00'),VAC=getV
     +(oth?'<div id="cv-exo"'+(open?'':' style="display:none"')+'>'+oth+'</div>':'')
     +'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 2px 0"><span style="font-size:13px">Horaires modifiés</span>'
     +'<label class="tgl"><input type="checkbox" id="cv-exhr"'+(W.exHr?' checked':'')+' onchange="_cvExHr(this.checked)"><span class="tgl-s"></span></label></div>'
+    +'<div id="cv-exn-w" class="mrow" style="margin:8px 0 0'+(W.exHr?'':';display:none')+'"><label>Nom</label><input id="cv-exn" maxlength="40" autocomplete="off" value="'+_h(W.exName||'')+'" placeholder="'+_h(W.exVac?vLbl(W.exVac,VAC):'Nom affiché')+'" oninput="window._cvW.exName=this.value.trim();_cvSyncF()" style="width:100%;box-sizing:border-box;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--r);font-size:15px;background:var(--bg2);color:var(--text);font-family:var(--font)"></div>'
     +'<div id="cv-exhr-f" class="mr2" style="grid-template-columns:1fr 1fr 1fr;margin:8px 0 0'+(W.exHr?'':';display:none')+'">'
     +[['cv-exd','Début',_cvTOpts()],['cv-exf','Fin',_cvTOpts()],['cv-exp','Pause','<option value="0">Sans</option><option value="45">45 min</option><option value="60">1h00</option>']].map(function(a){return '<div><label>'+a[1]+'</label><select id="'+a[0]+'" onchange="_cvExTRead()" style="width:100%;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--r);font-size:15px;background:var(--bg2);color:var(--text);font-family:var(--font);-webkit-appearance:none">'+a[2]+'</select></div>';}).join('')+'</div>'
     +'</div><div id="cv-hsw"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:12px 2px 0"><span style="font-size:13px">Heures sup</span>'

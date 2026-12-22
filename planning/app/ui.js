@@ -6223,7 +6223,7 @@ function _cvExTFill(){var W=window._cvW||{},V=W.exVac&&getVAC(new Date(_cvFKey()
   W.exT={deb:V.deb||'',fin:V.fin||'',pause:pz>=60?'60':pz>=45?'45':'0'};_cvExTSet();}
 function _cvExTSet(){var T=(window._cvW||{}).exT||{};[['cv-exd','deb'],['cv-exf','fin'],['cv-exp','pause']].forEach(function(a){var e=document.getElementById(a[0]);if(e)e.value=T[a[1]]||(a[1]==='pause'?'0':'');});}
 function _cvExTRead(){var W=window._cvW,g=function(id){var e=document.getElementById(id);return e?e.value:'';};if(W)W.exT={deb:g('cv-exd'),fin:g('cv-exf'),pause:g('cv-exp')};_cvSyncF();}
-function _cvExHr(on){var W=window._cvW;W.exHr=on;var f=document.getElementById('cv-exhr-f');if(f)f.style.display=on?'':'none';if(on&&!(W.exT&&W.exT.deb))_cvExTFill();_cvSyncF();}
+function _cvExHr(on){var W=window._cvW;W.exHr=on;var f=document.getElementById('cv-exhr-f');if(f)f.style.display=on?'':'none';var nw=document.getElementById('cv-exn-w');if(nw)nw.style.display=on?'':'none';if(on&&!(W.exT&&W.exT.deb))_cvExTFill();_cvSyncF();}
 
 
 function _cvDraftSave(){var g=function(id){var e=document.getElementById(id);return e?e.value:null;};
@@ -6247,7 +6247,7 @@ function _cvPickExVac(b){var W=window._cvW;W.exVac=b.getAttribute('data-exv');_h
 // Vacation choisie dans la grille (et horaires différents) → champs cachés de saisie : le calcul et l'enregistrement s'en servent
 function _cvSyncF(){var W=window._cvW;if(!W||!pendingKey||!document.getElementById('cv-exg')||_cvNamed(window._cvMotif))return;var fk=_cvFKey(),VAC=getVAC(new Date(fk+'T12:00:00')),V=W.exVac&&VAC[W.exVac],T=W.exHr&&W.exT&&W.exT.deb&&W.exT.fin?W.exT:null;if(!V&&!T)return;
   var st=function(id,v){var e=document.getElementById(id);if(e&&v!=null)e.value=v;},pz='0';
-  if(V)st('custom-name',vLbl(W.exVac,VAC));
+  if(V||T)st('custom-name',T&&W.exName?W.exName:V?vLbl(W.exVac,VAC):null);
   if(T)pz=T.pause||'0';else{var t=parseHM(V.fin)-parseHM(V.deb);if(t<0)t+=1440;var q=t-(V.dur||0);pz=q>=60?'60':q>=45?'45':'0';}
   st('custom-deb',T?T.deb:V.deb);st('custom-fin',T?T.fin:V.fin);st('custom-pause',pz);
   var sel=document.getElementById('custom-prime');if(sel&&V&&sel.value!=='autre'&&!_cvPrimeLock(window._cvMotif)){var pr=V.primes||{};if(window._cvMotif==='autre'||window._cvMotif==='detache')sel.value=pr.antenne?'antenne':pr.reel?'reel':pr.coord?'coord':'';}
@@ -6256,7 +6256,7 @@ function _cvSyncF(){var W=window._cvW;if(!W||!pendingKey||!document.getElementBy
 function _cvSaveGrid(){var W=window._cvW||{},key=pendingKey,m=window._cvMotif||'autre';if(W.when==='other'||m==='echange'||_cvNamed(m)||!W.exVac)return false;
   var d=new Date(key+'T12:00:00'),VAC=getVAC(d),V=VAC[W.exVac],cyc=getCycleVac(d).cycleVac;if(!V)return false;
   // horaires modifiés ouverts mais laissés à ceux de la vacation choisie : la vacation telle quelle
-  if(W.exHr){var T=W.exT||{},t=parseHM(V.fin)-parseHM(V.deb);if(t<0)t+=1440;var q=t-(V.dur||0),pz=q>=60?'60':q>=45?'45':'0';if(T.deb!==V.deb||T.fin!==V.fin||String(T.pause||'0')!==pz)return false;}
+  if(W.exHr){var T=W.exT||{},t=parseHM(V.fin)-parseHM(V.deb);if(t<0)t+=1440;var q=t-(V.dur||0),pz=q>=60?'60':q>=45?'45':'0';if(T.deb!==V.deb||T.fin!==V.fin||String(T.pause||'0')!==pz||(W.exName&&W.exName!==vLbl(W.exVac,VAC)))return false;}
   var sel=document.getElementById('custom-prime'),pr=V.primes||{},pv=pr.antenne?'antenne':pr.reel?'reel':pr.coord?'coord':'';
   if((m==='autre'||m==='detache')&&sel&&sel.value!==pv)return false; // prime changée : vacation perso
   var amt=parseFloat(String((document.getElementById('cv-autre-amt')||{}).value||'').replace(/\s/g,'').replace(',','.'));
@@ -6288,7 +6288,7 @@ async function _cvSaveMove(){var W=window._cvW||{when:'day'},key=pendingKey,m=wi
   // Échange aux horaires différents : vacation perso aux horaires faits, primes de la vacation choisie
   var exB=null;if(ex&&W.exHr){var bv=VF[W.exVac]||{},T=W.exT||{};if(!T.deb||!T.fin){alert('Début et fin requis.');return;}
     var ea=parseHM(T.deb),eb=parseHM(T.fin),ed=eb-ea;if(ed<=0)ed+=1440;var ep=parseInt(T.pause)||0,epn=false;if(ep>=45)ed-=ep;else if(coversMealSlot(ea,eb))epn=true;if(bv.panier&&!coversMealSlot(parseHM(bv.deb),parseHM(bv.fin)))epn=true; /* panier forcé dans l'admin : gardé */if(ed<=0){alert('Horaires invalides');return;}
-    if(!(T.deb===bv.deb&&T.fin===bv.fin&&ed===bv.dur)){exB=W.exVac;nv={deb:T.deb,fin:T.fin,dur:ed,panier:epn,hidden:true,label:vLbl(W.exVac,VF),primes:Object.assign({},bv.primes||{})};}}
+    var xn=W.exName&&W.exName!==vLbl(W.exVac,VF)?W.exName:'';if(xn||!(T.deb===bv.deb&&T.fin===bv.fin&&ed===bv.dur)){exB=W.exVac;nv={deb:T.deb,fin:T.fin,dur:ed,panier:epn,hidden:true,label:xn||vLbl(W.exVac,VF),primes:Object.assign({},bv.primes||{})};}}
   var V=W.exVac;if(nv){V='_p_'+nv.label+'_'+Date.now();if(!S.customVacs)S.customVacs={};S.customVacs[V]=nv;}
   if(oKey!==fKey){if(S.conges&&S.conges[fKey])delete S.conges[fKey];S.overrides[oKey]={vac:oCyc,fromSV:false,echange:true,ecSelf:false,hs:false,pair:fKey};if(!ex)S.overrides[oKey].motif=m;}
   S.overrides[fKey]={vac:V,fromSV:!fCyc||fCyc==='RH',echange:true,ecSelf:true,hs:_cvHsM()==='hor',hsM:_cvHsM(),pair:oKey};if(exB)S.overrides[fKey].exBase=exB;if(!ex){S.overrides[fKey].motif=m;S.overrides[fKey].formation=m==='forme';}
