@@ -962,15 +962,15 @@ function getAncForYM(ym){const pr=S.profile||{};if(pr.ancYears!=null&&pr.ancRefY
 function getHeuresForYM(ym){return _getHistVal((S.profile||{}).heuresHistory,(S.profile||{}).heuresMensuelles||151.67,ym);}
 // Minutes d'une vacation après minuit (fin avant le début) : comptées pour le lendemain ; la pause reste avant minuit
 function _ferAfterMid(v,dur){if(!v||!v.deb||!v.fin)return 0;var a=_toMinApp(v.deb),b=_toMinApp(v.fin);if(a==null||b==null||b>=a)return 0;return Math.min(dur,b);}
-function calcDimRHFerMinsMois(y,m){
+function calcDimRHFerMinsMois(y,m,out){
   const mym=y*12+m,sett=settingsForYM(mym),seenW=new Set(),last=new Date(y,m+1,0).getDate();const VAC=getVAC();let dim=0,rh=0,fer=0;
   for(let dd=-6;dd<last;dd++){const date=new Date(y,m,1+dd),mon=getMonday(date),mk=dk(mon);if(seenW.has(mk))continue;seenW.add(mk);const sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==mym)continue;
     for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const key=dk(d);const cKey=_cgK(key,'mj');if(cKey&&(cKey==='cg'||cKey==='rend'||cKey==='rend-hist'||cKey==='absent'))continue;const{vac:_rawVac,absent,echange,ecSelf}=_gvK(d,'mj');if(!_rawVac||_rawVac==='RH'||absent)continue;if(echange&&!ecSelf)continue;const dur=VAC[_rawVac]?VAC[_rawVac].dur:0;if(!dur)continue;const isFer=FERIES.has(key),isDim=d.getDay()===0,isRH=isRHDay(d);
       // férié se cumule avec dimanche ou RH (comme buildGen) ; dimanche et RH, eux, ne se cumulent pas
       // férié compté heure par heure : la part d'une vacation après minuit compte pour le lendemain (ex. veille du 15 août jusqu'à 0h15 → 0,25 h)
-      if(!sett.ferRendu){var _ap=_ferAfterMid(VAC[_rawVac],dur),_n=new Date(d);_n.setDate(d.getDate()+1);if(isFer)fer+=dur-_ap;if(_ap&&FERIES.has(dk(_n)))fer+=_ap;}
-      if(isDim&&!sett.dimRendu)dim+=dur;
-      else if(isRH&&!echange&&!sett.rhRendu)rh+=dur;}}
+      if(!sett.ferRendu){var _ap=_ferAfterMid(VAC[_rawVac],dur),_n=new Date(d);_n.setDate(d.getDate()+1);if(isFer)fer+=dur-_ap;if(_ap&&FERIES.has(dk(_n)))fer+=_ap;if(out&&(isFer&&dur-_ap>0||_ap&&FERIES.has(dk(_n))))(out[key]=out[key]||[]).push('F');}
+      if(isDim&&!sett.dimRendu){dim+=dur;if(out)(out[key]=out[key]||[]).push('D');}
+      else if(isRH&&!echange&&!sett.rhRendu){rh+=dur;if(out)(out[key]=out[key]||[]).push('RH');}}}
   return{dim,rh,fer};
 }
 function calcHSMinsMois(y,m){

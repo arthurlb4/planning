@@ -2388,13 +2388,14 @@ function _pmCgSync(){var P=window._PM;if(!P)return;P.cgk=P.cgk||{};var S2=P.tmp|
 var _CGS={cpp:'P',anc:'Anc',fra:'Fr',flo:'Fl'};
 // pastille : type des congés, heures des rendus (choisis ou déjà posés)
 // Onglet Paie (PC) : pastilles des variables du mois sur le calendrier — primes, panier, heures sup, nuit (mêmes calculs que la paie)
-function _payDayMap(y,m){var R={},put=function(k,t,c){(R[k]=R[k]||[]).push({t:t,c:c});};
+function _payDayMap(y,m){var R={},put=function(k,t,c){(R[k]=R[k]||[]).push({t:t,c:c});},hh=function(n){return String(Math.round(n/60*100)/100).replace('.',',');};
   var pd={};try{calcPrimesMois(y,m,pd);calcPaniersMois(y,m,pd);}catch(e){}
-  var SH={Panier:'Panier',Matin:'Matin',Antenne:'Ant.','Réal':'Réal',Coord:'Coord'};
+  var SH={Panier:'P',Matin:'M',Antenne:'A','Réal':'R',Coord:'C'};
   Object.keys(pd).forEach(function(k){pd[k].types.forEach(function(t){put(k,SH[t]||t,t==='Panier'?'pn':'pr');});});
   if(!settingsForYM(y*12+m).hsRendu){var seen={},last=new Date(y,m+1,0).getDate();for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==y*12+m)continue;
-    try{(calcHSWeek(mon).days||[]).forEach(function(x){if(x.worked>x.base)put(x.key,'+'+fmtMin(x.worked-x.base),'hs');});}catch(e){}}}
-  for(var i=1;i<=new Date(y,m+1,0).getDate();i++){var d=new Date(y,m,i,12),k=dk(d),c=(S.conges||{})[k],g=getVac(d);if(c||g.absent||!g.vac||g.vac==='RH'||(g.echange&&!g.ecSelf))continue;var n=0;try{n=getNuitMinDay(d);}catch(e){}if(n>0)put(k,'Nuit '+fmtMin(n),'nt');}
+    try{(calcHSWeek(mon).days||[]).forEach(function(x){if(x.worked>x.base)put(x.key,hh(x.worked-x.base)+'HS','hs');});}catch(e){}}}
+  for(var i=1;i<=new Date(y,m+1,0).getDate();i++){var d=new Date(y,m,i,12),k=dk(d),c=(S.conges||{})[k],g=getVac(d);if(c||g.absent||!g.vac||g.vac==='RH'||(g.echange&&!g.ecSelf))continue;var n=0;try{n=getNuitMinDay(d);}catch(e){}if(n>0)put(k,hh(n)+'N','nt');}
+  var mj={};try{calcDimRHFerMinsMois(y,m,mj);}catch(e){}Object.keys(mj).forEach(function(k){mj[k].forEach(function(t){put(k,t,'mj');});});
   return R;}
 function _payPaint(on){[].forEach.call(document.querySelectorAll('#cal .pay-bd'),function(e){e.remove();});if(!on)return;var M=_payDayMap(curY,curM);
   [].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var L=M[e.getAttribute('data-key')];if(!L)return;var b=document.createElement('div');b.className='pay-bd';
