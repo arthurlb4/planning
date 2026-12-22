@@ -389,6 +389,8 @@ function _hsMode(){return 'duree';}
 // Heures comptées un jour modifié, selon le choix « Heures sup » du jour : aucune (les heures prévues), durée (la plus grande des
 // deux, ou pour un déplacement ce qui dépasse la vacation du jour cédé), hors horaires (ce qui sort des horaires prévus)
 function _ovWorked(key,ov,vac,cyc,echange,ecSelf,VAC,base,mode){var V=VAC[vac],C=cyc&&cyc!=='RH'?VAC[cyc]:null,w=C?C.dur||0:0,M=mode==='horaires'?'hor':!echange&&C&&C.mixte&&!(ov&&ov.hsM)?'hor':_ovHsM(ov);
+  // comparaison avec la paie (fDur / fHor) : une seule méthode pour tous les jours changés, sauf les échanges entre collègues (« Collègue ») laissés tels quels
+  if(mode==='fDur'||mode==='fHor')M=_ovHsM(ov)==='none'?'none':mode==='fHor'?'hor':'duree';
   if(echange&&(!ecSelf||!vac||vac==='RH'))return w; // jour cédé : les heures prévues
   if(M==='none')return w;
   if(M==='hor'){if(!echange&&!(V&&C&&_toMinApp(C.deb)!==null&&_toMinApp(V.deb)!==null))return Math.max(w,V?V.dur:0);return base+_hsHorMin(key,vac,cyc,VAC,ov);}
@@ -1975,6 +1977,20 @@ function _gmHsDays(wym){var y=Math.floor(wym/12),m=wym%12,last=new Date(y,m+1,0)
     if(w.isRam){var f=null;for(var i=0;i<7;i++){var d2=new Date(mon);d2.setDate(mon.getDate()+i);if(FERIES.has(dk(d2))){f=d2;break;}}
       L.push('      – semaine du '+dm(mon)+' au '+dm(sun)+', ramenée'+(f?' (férié du '+dm(f)+')':'')+' : 7h00');}}
   return L;}
+// Méthode des heures sup suivie par la paie et la gestion : pour chaque mois de travail, ce qui a été compté (bulletin si HS payées,
+// tableau de gestion si HS en rendus) et ce que compte l'app selon « Durée » et « Hors bornes » (échanges entre collègues : « Collègue »),
+// seulement les mois où les deux méthodes diffèrent
+function _hsMethRows(y){var out=[],T=null;try{T=typeof _rhStored==='function'?_rhStored():null;}catch(e){}
+  var tab={},tEnd=-1;if(T&&T.lines){T.lines.forEach(function(l){if(l.nature&&_rhNatKey(l.nature)==='hs')tab[l.ym]=(tab[l.ym]||0)+(l.acq||0);});if(T.edition)tEnd=T.edition.getFullYear()*12+T.edition.getMonth();}
+  for(var m=0;m<12;m++){var W=y*12+m,rd=!!settingsForYM(W).hsRendu,b=(S.bulletins||{})[W+1];
+    if(rd?!(tEnd>W):!b)continue; // rendus : mois fini avant l'édition du tableau ; payées : bulletin du mois suivant
+    var t={fDur:0,fHor:0},last=new Date(y,m+1,0).getDate(),seen={};
+    for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==W)continue;
+      ['fDur','fHor'].forEach(function(md){try{var h=calcHSWeek(mon,md);t[md]+=rd?h.rendusMin:h.rawLow+h.rawHigh;}catch(e){}});}
+    if(Math.abs(t.fDur-t.fHor)<1)continue;
+    var ref=0;if(rd)ref=Math.round(tab[W]||0);else{try{(_bulCompare(b).rows||[]).forEach(function(r){if(r.k==='hsLow'||r.k==='hsHigh')ref+=(r.bq||0)+(r.rq||0);});}catch(e){continue;}}
+    out.push({W:W,rd:rd,paid:ref,dur:Math.round(t.fDur),hor:Math.round(t.fHor)});}
+  return out;}
 function _gmPaie(){
   var KL={ferRendu:'d’heures de férié',dimRendu:'d’heures de dimanche',rhRendu:'d’heures de repos hebdo',hsRendu:'d’HS'},RK={fer:'ferRendu',dim:'dimRendu',rh:'rhRendu',hsLow:'hsRendu',hsHigh:'hsRendu'};
   // génération de rendus : choix gardés contre le bulletin (kept) et réglages qui diffèrent encore du bulletin (paid) ; v : ce que dit le bulletin (vrai = rendus)
