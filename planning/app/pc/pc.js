@@ -49,7 +49,9 @@ function pcSync(){if(window._pcStash&&!document.querySelector('#modal-root #stc-
   if(window._pcStash&&document.body.classList.contains('pc-set'))p=window._pcStash.t; // réglages ouverts par-dessus une page : son onglet reste allumé
   document.querySelectorAll('#pc-tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.p===p);});
   // onglet Paie et page Variables : pastilles des variables (primes, panier, heures sup, nuit) sur le calendrier
-  var pp=p==='paie'||!!(ov&&ov.querySelector('#mtp-bar'));if(pp!==document.body.classList.contains('pc-paie')){document.body.classList.toggle('pc-paie',pp);if(window._payPaint)_payPaint(pp,true);}}
+  var pp=p==='paie'||!!(ov&&ov.querySelector('#mtp-bar'));if(pp!==document.body.classList.contains('pc-paie')){document.body.classList.toggle('pc-paie',pp);if(window._payPaint)_payPaint(pp,true);}
+  // onglet Congés : pastilles des congés et des rendus, comme en mode pose
+  var pg=p==='conges';if(pg!==document.body.classList.contains('pc-cg')){document.body.classList.toggle('pc-cg',pg);if(window._cgBdPaint)_cgBdPaint(pg,true);}}
 // Réglages : menu déroulant sous le bouton de l'en-tête (un second appui, Échap ou un clic à côté le ferme)
 // la page affichée (Paie, Contrôle…) est mise de côté pendant les réglages, puis remise telle quelle : l'onglet ne change pas
 // fermeture du menu : il se replie, puis la page dessous reprend sa place

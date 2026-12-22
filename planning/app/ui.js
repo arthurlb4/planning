@@ -462,6 +462,7 @@ function render(){
   // Mois/années voisins redessinés à l'avance (données à jour) pour le prochain glissement
   if(window._pgPrebuild){window._pgDropPre();window._pgPrebuild();}
   if(document.body.classList.contains('pc-paie'))_payPaint(true);
+  if(document.body.classList.contains('pc-cg')&&!window._PM)_cgBdPaint(true);
   if(window._PM){_pmPaint();var _mt=document.getElementById('pm-mt');if(_mt)_mt.textContent=MC[curM]+' '+curY;}
 }
 
@@ -2433,6 +2434,14 @@ function _payWk(anim){if(!document.body.classList.contains('pc-paie'))return;var
     var mon=getMonday(new Date(c.getAttribute('data-key')+'T12:00:00')),sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==curY*12+curM)return;
     var w;try{w=calcHSWeek(mon);}catch(e){return;}if(!w||!w.isRam)return;var b=document.createElement('div');b.className='pay-bd pay-wk';b.innerHTML='<span class="pb-'+(hsR?'rd':'hs')+'">'+lbl+'</span>';td.appendChild(b);
     if(anim&&b.animate)b.animate([{opacity:0,transform:'translateY(4px) scale(.6)'},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.3,1.4,.5,1)',fill:'backwards'});});}
+// Onglet Congés (PC) : pastilles des congés (type) et des rendus (heures) sur le calendrier, comme en mode pose ; arrivée et départ animés
+function _cgBdPaint(on,anim){var C=S.conges||{},B=document.body;
+  if(!on){if(!anim){B.classList.remove('cg-out');[].forEach.call(document.querySelectorAll('#cal .dci[data-cgt]'),function(e){e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');});return;}
+    B.classList.add('cg-out');setTimeout(function(){B.classList.remove('cg-out');if(!B.classList.contains('pc-cg')&&!window._PM)_cgBdPaint(false);},170);return;}
+  B.classList.remove('cg-out');B.classList.toggle('cg-anim',!!anim);if(anim)setTimeout(function(){B.classList.remove('cg-anim');},700);
+  [].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e,i){var k=e.getAttribute('data-key'),c=C[k],ct=null,bd=null;
+    if(c==='cg'){ct=cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
+    if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);e.style.setProperty('--cgi',i%14);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}});}
 function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{},C=S.conges||{};if(!off)_pmCgSync();[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var k=e.getAttribute('data-key'),t=off?null:S2[k];
   var c=off||t==='del'||t==='absent'?null:t||C[k],ct=null,bd=null;if(c==='cg'){ct=t==='cg'?P.cgk&&P.cgk[k]:cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
   if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}
