@@ -1280,15 +1280,28 @@ function _suiviFacts(c,o,E,raw){var L=[],RW=[],M=function(ym){return _deMois(ym)
   return '<div class="hd-card" style="padding:4px 12px 2px;margin-bottom:8px">'+(L.length?L.join('').replace('border-top:0.5px solid var(--border2);',''):'<div style="display:flex;align-items:center;gap:10px;padding:10px 2px;font-size:13px;color:var(--green)"><i class="ti ti-circle-check" style="font-size:16px"></i>Tout est à jour</div>')+'</div>';}
 // Paie de l'année (calendrier des bulletins) : tous les mois de l'année, toucher un mois ouvre sa page Paie
 // Contrôle : heures sup comptées (année passée et en cours) comparées aux deux méthodes de l'app, pour les mois où un jour changé les fait différer
-function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).concat(_hsMethRows(y));}catch(e){}if(!R.length)return '';
+function _hsMethHtml(){var R=[],X=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).concat(_hsMethRows(y));}catch(e){}try{X=_vacLossRows(y-1).concat(_vacLossRows(y));}catch(e){}if(!R.length&&!X.length)return '';
+  var MY=function(W){return ML[W%12]+' '+String(Math.floor(W/12)).slice(2);},sm='font-size:12px;color:var(--text3);line-height:1.4';
   var nD=0,nH=0,c=function(v,p){var ok=Math.abs(v-p)<1;return '<b style="width:62px;text-align:right;'+(ok?'color:var(--green)':'color:var(--text2);font-weight:500')+'">'+fmtMin(v)+(ok?' ✓':'')+'</b>';};
   var rows=R.map(function(r){var dD=Math.abs(r.dur-r.paid),dH=Math.abs(r.hor-r.paid);if(dD<dH)nD++;else if(dH<dD)nH++;
-    return '<div class="sv-pr" style="cursor:default"><span class="l">'+ML[r.W%12]+' '+String(Math.floor(r.W/12)).slice(2)+(r.rd?' <span style="font-size:11px;color:var(--rend-text)">rendus</span>':'')+'</span><b style="width:62px;text-align:right">'+fmtMin(r.paid)+'</b>'+c(r.dur,r.paid)+c(r.hor,r.paid)+'</div>';}).join('');
+    return '<div class="sv-pr" style="cursor:default"><span class="l">'+MY(r.W)+(r.rd?' <span style="font-size:11px;color:var(--rend-text)">rendus</span>':'')+'</span><b style="width:62px;text-align:right">'+fmtMin(r.paid)+'</b>'+c(r.dur,r.paid)+c(r.hor,r.paid)+'</div>';}).join('');
   var v=nD>nH?'La paie et la gestion sont plus proches du calcul « Durée »':nH>nD?'La paie et la gestion sont plus proches du calcul « Hors bornes »':'Pas de tendance nette entre les deux calculs';
-  return '<div class="hd-card" style="margin:0 0 14px"><div class="btit" style="margin:0 0 4px">Heures sup : calcul de la paie</div>'
-    +'<div style="font-size:12px;color:var(--text3);line-height:1.4;margin-bottom:8px">Mois où un jour changé par la direction donne un total différent selon la méthode. Comptées : heures sup payées sur le bulletin (rattrapages compris) ou, pour les mois en rendus, rendus d’heures sup du tableau de gestion (semaines ramenées comprises). Les échanges entre collègues ne comptent pas.</div>'
+  // pertes par mois : heures sup comptées en moins que « Hors bornes » (rendus en heures, sinon euros), nuit et primes de la vacation prévue
+  var P={};R.forEach(function(r){if(r.gap>=30)(P[r.W]=P[r.W]||{W:r.W,L:[],e:0,h:0}).L.push(r.rd?fmtMin(r.gap)+' de rendus d’heures sup':fmtMin(r.gap)+' d’heures sup ('+fmtEuro(r.eur)+')'),r.rd?P[r.W].h+=r.gap:P[r.W].e+=r.eur;});
+  X.forEach(function(x){var o=P[x.W]=P[x.W]||{W:x.W,L:[],e:0,h:0},pr=[];if(x.nuit)o.L.push(fmtMin(x.nuit)+' de nuit ('+fmtEuro(x.eNuit)+')');
+    [['matin','matin'],['antenne','antenne'],['reel','réal'],['coord','coord']].forEach(function(a){if(x[a[0]])pr.push(x[a[0]]+' '+a[1]);});
+    if(pr.length)o.L.push('primes '+pr.join(', ')+' ('+fmtEuro(x.ePr)+')');o.e+=x.eNuit+x.ePr;});
+  var PK=Object.keys(P).map(Number).sort(function(a,b){return a-b;}),tE=0,tH=0;
+  var loss=PK.map(function(W){var o=P[W];tE+=o.e;tH+=o.h;return '<div style="padding:6px 0;border-top:0.5px solid var(--border2)"><div style="display:flex;justify-content:space-between;font-size:14px"><span>'+MY(W)+'</span><b>'+[o.h?fmtMin(o.h)+' rendus':'',o.e?fmtEuro(o.e):''].filter(Boolean).join(' + ')+'</b></div><div style="'+sm+'">'+o.L.join(' · ')+'</div></div>';}).join('');
+  return '<div class="hd-card" style="margin:0 0 14px">'
+    +(R.length?'<div class="btit" style="margin:0 0 4px">Heures sup : calcul de la paie</div>'
+    +'<div style="'+sm+';margin-bottom:8px">Mois où un jour changé par la direction donne un total différent selon la méthode. Comptées : heures sup payées sur le bulletin (rattrapages compris) ou, pour les mois en rendus, rendus d’heures sup du tableau de gestion (semaines ramenées comprises). Les échanges entre collègues ne comptent pas.</div>'
     +'<div class="sv-pr" style="cursor:default;font-size:11px;color:var(--text3)"><span class="l">variables de</span><span style="width:62px;text-align:right">comptées</span><span style="width:62px;text-align:right">Durée</span><span style="width:62px;text-align:right">Hors bornes</span></div>'
-    +rows+'<div style="font-size:13px;color:var(--text2);margin-top:8px">'+v+' ('+R.length+' mois).</div></div>';}
+    +rows+'<div style="font-size:13px;color:var(--text2);margin-top:8px">'+v+' ('+R.length+' mois).</div>':'')
+    +(PK.length?'<div class="btit" style="margin:'+(R.length?'16px':'0')+' 0 4px">Pertes sur les vacations changées</div>'
+    +'<div style="'+sm+';margin-bottom:4px">Par rapport à « Hors bornes » et à la vacation prévue : heures sup non comptées (en heures pour les mois en rendus, en euros sinon), heures de nuit et primes que la vacation prévue donnait et que la vacation faite ne donne pas.</div>'
+    +loss+'<div style="display:flex;justify-content:space-between;font-size:14px;padding-top:6px;border-top:0.5px solid var(--border2)"><span>Total</span><b>'+[tH?fmtMin(tH)+' rendus':'',tE?fmtEuro(Math.round(tE*100)/100):''].filter(Boolean).join(' + ')+'</b></div>':'')
+    +'</div>';}
 function openBulletinsCal(y){
   if(y==null)y=window._svYear||NOW.getFullYear();window._svYear=y;
   var arr='font-size:18px;padding:0 10px;color:var(--text2);cursor:pointer;user-select:none';

@@ -1986,10 +1986,28 @@ function _hsMethRows(y){var out=[],T=null;try{T=typeof _rhStored==='function'?_r
     if(rd?!(tEnd>W):!b)continue; // rendus : mois fini avant l'édition du tableau ; payées : bulletin du mois suivant
     var t={fDur:0,fHor:0},last=new Date(y,m+1,0).getDate(),seen={};
     for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==W)continue;
-      ['fDur','fHor'].forEach(function(md){try{var h=calcHSWeek(mon,md);t[md]+=rd?h.rendusMin:h.rawLow+h.rawHigh;}catch(e){}});}
+      ['fDur','fHor'].forEach(function(md){try{var h=calcHSWeek(mon,md);t[md]+=rd?h.rendusMin:h.rawLow+h.rawHigh;if(md==='fHor'&&!rd){t.hL=(t.hL||0)+h.rawLow;t.hH=(t.hH||0)+h.rawHigh;}}catch(e){}});}
     if(Math.abs(t.fDur-t.fHor)<1)continue;
-    var ref=0;if(rd)ref=Math.round(tab[W]||0);else{try{(_bulCompare(b).rows||[]).forEach(function(r){if(r.k==='hsLow'||r.k==='hsHigh')ref+=(r.bq||0)+(r.rq||0);});}catch(e){continue;}}
-    out.push({W:W,rd:rd,paid:ref,dur:Math.round(t.fDur),hor:Math.round(t.fHor)});}
+    var ref=0,pq={hsLow:0,hsHigh:0};if(rd)ref=Math.round(tab[W]||0);else{try{(_bulCompare(b).rows||[]).forEach(function(r){if(r.k==='hsLow'||r.k==='hsHigh'){var q=(r.bq||0)+(r.rq||0);ref+=q;pq[r.k]+=q;}});}catch(e){continue;}}
+    // écart avec « Hors bornes » : en heures de rendus, ou en euros (heures à 125 % et 150 %)
+    var gap=Math.round(t.fHor)-ref,eur=0;if(!rd&&gap>0){var tx=getTauxForYM(W),th=calcVariablesMois(y,m).tauxH||0;eur=Math.round(((Math.max(0,(t.hL||0)-pq.hsLow))*tx.hsLow+(Math.max(0,(t.hH||0)-pq.hsHigh))*tx.hsHigh)/60*th)/100;}
+    out.push({W:W,rd:rd,paid:ref,dur:Math.round(t.fDur),hor:Math.round(t.fHor),gap:gap,eur:eur});}
+  return out;}
+// Vacation prévue remplacée par la direction (pas un échange entre collègues, ni formation ou jour syndical) : heures de nuit et primes
+// de la vacation prévue que la vacation faite ne donne pas, par mois de travail passé, en minutes, nombre et euros
+function _vacLossRows(y){var out=[],VAC=getVAC();for(var m=0;m<12;m++){var W=y*12+m;if(W>=TODAY_YM)break;
+    var L={W:W,nuit:0,matin:0,antenne:0,reel:0,coord:0,days:[]};
+    for(var d of _primeDays(y,m)){var key=dk(d),ov=(S.overrides||{})[key];if(!ov||!ov.vac||ov.formation||ov.motif==='syndic'||_ovHsM(ov)==='none')continue;
+      if((S.conges||{})[key])continue;var g=getVac(d),cv=getCycleVac(d).cycleVac;if(g.absent||!g.vac||g.vac==='RH'||!cv||cv==='RH'||cv===g.vac)continue;
+      var P=VAC[cv],D=VAC[g.vac];if(!P||!D)continue;var lo={};
+      var n=Math.max(0,calcNuitMinShift(P)-calcNuitMinShift(D));if(n){L.nuit+=n;lo.nuit=n;}
+      if(_isMatin(d,P)&&!_isMatin(d,D)){L.matin++;lo.matin=1;}
+      ['antenne','reel','coord'].forEach(function(k){if(P.primes&&P.primes[k]&&!(D.primes&&D.primes[k])){L[k]++;lo[k]=1;}});
+      if(Object.keys(lo).length)L.days.push({k:key,p:cv,v:g.vac,lo:lo});}
+    if(!L.days.length)continue;
+    var tx=getTauxForYM(W),th=0;try{th=calcVariablesMois(y,m).tauxH||0;}catch(e){}
+    L.eNuit=Math.round(L.nuit/60*th*tx.nuit)/100;L.ePr=Math.round((L.matin*tx.matin+L.antenne*tx.antenne+L.reel*tx.reel+L.coord*tx.coord)*100)/100;
+    out.push(L);}
   return out;}
 function _gmPaie(){
   var KL={ferRendu:'d’heures de férié',dimRendu:'d’heures de dimanche',rhRendu:'d’heures de repos hebdo',hsRendu:'d’HS'},RK={fer:'ferRendu',dim:'dimRendu',rh:'rhRendu',hsLow:'hsRendu',hsHigh:'hsRendu'};
