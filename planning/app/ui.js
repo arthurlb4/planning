@@ -1284,17 +1284,17 @@ function _suiviFacts(c,o,E,raw){var L=[],RW=[],M=function(ym){return _deMois(ym)
 function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).concat(_hsMethRows(y));}catch(e){}if(!R.length)return '';
   var MY=function(W){return ML[W%12]+' '+String(Math.floor(W/12)).slice(2);},sm='font-size:12px;color:var(--text3);line-height:1.4',cw='width:56px;text-align:right;flex:none';
   var nD=0,nH=0,tE=0,tH=0,c=function(v,p){var ok=Math.abs(v-p)<1;return '<b style="'+cw+';'+(ok?'color:var(--green)':'color:var(--text2);font-weight:500')+'">'+fmtMin(v)+(ok?' ✓':'')+'</b>';};
-  // perte : heures sup comptées en moins que « Hors bornes » (en heures de rendus, sinon en euros), à partir d'une demi-heure
+  // écart : « Hors bornes » − « Durée » (en heures de rendus, sinon en euros)
   var rows=R.map(function(r){var dD=Math.abs(r.dur-r.paid),dH=Math.abs(r.hor-r.paid);if(dD<dH)nD++;else if(dH<dD)nH++;
-    var lo=r.gap>=30?(r.rd?(tH+=r.gap,fmtMin(r.gap)):(tE+=r.eur,fmtEuro(r.eur))):'–';
+    var lo=r.gap?(r.rd?(tH+=r.gap,fmtMin(r.gap)):(tE+=r.eur,fmtEuro(r.eur))):'–';
     return '<div class="sv-pr" style="cursor:default"><span class="l">'+MY(r.W)+(r.rd?' <span style="font-size:11px;color:var(--rend-text)">rendus</span>':'')+'</span><b style="'+cw+'">'+fmtMin(r.paid)+'</b>'+c(r.dur,r.paid)+c(r.hor,r.paid)
-      +'<b style="width:72px;text-align:right;flex:none;color:'+(r.gap>=30?'var(--red)':'var(--text3)')+'">'+lo+'</b></div>';}).join('');
+      +'<b style="width:72px;text-align:right;flex:none;color:'+(r.gap>0?'var(--red)':'var(--text3)')+'">'+lo+'</b></div>';}).join('');
   var v=nD>nH?'La paie et la gestion sont plus proches du calcul « Durée »':nH>nD?'La paie et la gestion sont plus proches du calcul « Hors bornes »':'Pas de tendance nette entre les deux calculs';
   var tot=[tH?fmtMin(tH)+' rendus':'',tE?fmtEuro(Math.round(tE*100)/100):''].filter(Boolean).join(' + ');
   return '<div class="hd-card" style="margin:0 0 14px"><div class="btit" style="margin:0 0 4px">Heures sup : calcul de la paie</div>'
-    +'<div style="'+sm+';margin-bottom:8px">Mois où un jour changé par la direction donne un total différent selon la méthode. Comptées : heures sup payées sur le bulletin (rattrapages compris) ou, pour les mois en rendus, rendus d’heures sup du tableau de gestion (semaines ramenées comprises). Perte : heures sup comptées en moins que « Hors bornes », en heures pour les mois en rendus, en euros sinon. Les échanges entre collègues ne comptent pas.</div>'
-    +'<div class="sv-pr" style="cursor:default;font-size:11px;color:var(--text3)"><span class="l">variables de</span><span style="'+cw+'">comptées</span><span style="'+cw+'">Durée</span><span style="'+cw+'">Hors bornes</span><span style="width:72px;text-align:right;flex:none">perte</span></div>'
-    +rows+(tot?'<div class="sv-pr" style="cursor:default;border-top:0.5px solid var(--border2);margin-top:2px;padding-top:6px"><span class="l">Total des pertes</span><b style="color:var(--red)">'+tot+'</b></div>':'')
+    +'<div style="'+sm+';margin-bottom:8px">Mois où un jour changé par la direction donne un total différent selon la méthode. Comptées : heures sup payées sur le bulletin (rattrapages compris) ou, pour les mois en rendus, rendus d’heures sup du tableau de gestion (semaines ramenées comprises). Écart : ce que « Hors bornes » donne de plus que « Durée », en heures pour les mois en rendus, en euros sinon. Les échanges entre collègues ne comptent pas.</div>'
+    +'<div class="sv-pr" style="cursor:default;font-size:11px;color:var(--text3)"><span class="l">variables de</span><span style="'+cw+'">comptées</span><span style="'+cw+'">Durée</span><span style="'+cw+'">Hors bornes</span><span style="width:72px;text-align:right;flex:none">écart</span></div>'
+    +rows+(tot?'<div class="sv-pr" style="cursor:default;border-top:0.5px solid var(--border2);margin-top:2px;padding-top:6px"><span class="l">Total des écarts</span><b style="color:var(--red)">'+tot+'</b></div>':'')
     +'<div style="font-size:13px;color:var(--text2);margin-top:8px">'+v+' ('+R.length+' mois).</div></div>';}
 function openBulletinsCal(y){
   if(y==null)y=window._svYear||NOW.getFullYear();window._svYear=y;
@@ -2205,8 +2205,20 @@ function gestMailSend(){
   var on=function(id){var e=document.getElementById(id);return !!(e&&e.checked&&!e.disabled);};
   var R=on('gm-rep')?_gmRep(window._gmRepYms):[],X=on('gm-lost')?_gmLost():[],Mo=on('gm-mon')?_gmMonet():[],H=on('gm-rh')?_gmRh():null,P=on('gm-paie')?_gmPaie():[];
   if(!R.length&&!X.length&&!Mo.length&&!H&&!P.length){alert('Rien à demander : cocher au moins un point.');return;}
-  var m=_gmBuild(R,H,P,X,Mo);_openMail(m.sub,m.body);
-  openMergedRenduCgModal(6,2);}
+  var m=_gmBuild(R,H,P,X,Mo);_gmCopyPage(m.sub,m.body);}
+// Mail rédigé : objet et texte affichés, chacun avec son bouton Copier (à coller dans la messagerie)
+function _gmCopyPage(sub,body){window._gmM={sub:sub,body:body};
+  var fs='width:100%;box-sizing:border-box;font:inherit;font-size:14px;color:var(--text);background:var(--bg2,rgba(255,255,255,.04));border:0.5px solid var(--border);border-radius:10px;padding:10px 12px';
+  var lb=function(t,w){return '<div style="display:flex;align-items:center;justify-content:space-between;margin:12px 2px 6px"><span style="font-size:12px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em">'+t+'</span><button class="mb" style="flex:none;padding:6px 14px;font-size:13px" onclick="_gmCopy(\''+w+'\',this)">Copier</button></div>';};
+  document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet"><div class="sh"></div><div class="st">Mail au gestionnaire</div>'
+    +'<div style="font-size:13px;color:var(--text2);line-height:1.4">Le texte est copié : collez-le dans votre messagerie. L’objet se copie à part.</div>'
+    +lb('Objet','sub')+'<input readonly id="gm-sub" style="'+fs+'" value="'+_h(sub)+'">'
+    +lb('Texte','body')+'<textarea readonly id="gm-body" style="'+fs+';height:46vh;resize:vertical;line-height:1.45">'+_h(body)+'</textarea>'
+    +'<div class="mbtns" style="margin-top:14px"><button class="mb" onclick="openGestMail(window._gmRepYms)">Retour</button><button class="mb pri" onclick="openMergedRenduCgModal(6,2)">Terminé</button></div></div></div>';
+  _gmCopy('body');}
+function _gmCopy(w,btn){var t=(window._gmM||{})[w]||'',ok=function(){_haptic&&_haptic();if(btn){btn.textContent='Copié ✓';setTimeout(function(){btn.textContent='Copier';},1600);}else{var b=document.querySelectorAll('#modal-root .mb')[1];if(b){b.textContent='Copié ✓';setTimeout(function(){b.textContent='Copier';},1600);}}};
+  var fb=function(){var e=document.getElementById(w==='sub'?'gm-sub':'gm-body');if(!e)return;e.removeAttribute('readonly');e.select();try{document.execCommand('copy');ok();}catch(x){}e.setAttribute('readonly','');try{window.getSelection().removeAllRanges();}catch(x){}};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb();}
 
 // Outlook sur iPhone / iPad (ms-outlook://), sinon la messagerie par défaut (mailto:, Outlook sur un poste qui l'a par défaut) ; destinataire saisi dans Outlook
 function _openMail(sub,body){

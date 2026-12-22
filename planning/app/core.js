@@ -1986,11 +1986,11 @@ function _hsMethRows(y){var out=[],T=null;try{T=typeof _rhStored==='function'?_r
     if(rd?!(tEnd>W):!b)continue; // rendus : mois fini avant l'édition du tableau ; payées : bulletin du mois suivant
     var t={fDur:0,fHor:0},last=new Date(y,m+1,0).getDate(),seen={};
     for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==W)continue;
-      ['fDur','fHor'].forEach(function(md){try{var h=calcHSWeek(mon,md);t[md]+=rd?h.rendusMin:h.rawLow+h.rawHigh;if(md==='fHor'&&!rd){t.hL=(t.hL||0)+h.rawLow;t.hH=(t.hH||0)+h.rawHigh;}}catch(e){}});}
+      ['fDur','fHor'].forEach(function(md){try{var h=calcHSWeek(mon,md);t[md]+=rd?h.rendusMin:h.rawLow+h.rawHigh;if(!rd){t[md+'L']=(t[md+'L']||0)+h.rawLow;t[md+'H']=(t[md+'H']||0)+h.rawHigh;}}catch(e){}});}
     if(Math.abs(t.fDur-t.fHor)<1)continue;
     var ref=0,pq={hsLow:0,hsHigh:0};if(rd)ref=Math.round(tab[W]||0);else{try{(_bulCompare(b).rows||[]).forEach(function(r){if(r.k==='hsLow'||r.k==='hsHigh'){var q=(r.bq||0)+(r.rq||0);ref+=q;pq[r.k]+=q;}});}catch(e){continue;}}
-    // écart avec « Hors bornes » : en heures de rendus, ou en euros (heures à 125 % et 150 %)
-    var gap=Math.round(t.fHor)-ref,eur=0;if(!rd&&gap>0){var tx=getTauxForYM(W),th=calcVariablesMois(y,m).tauxH||0;eur=Math.round(((Math.max(0,(t.hL||0)-pq.hsLow))*tx.hsLow+(Math.max(0,(t.hH||0)-pq.hsHigh))*tx.hsHigh)/60*th)/100;}
+    // écart entre les deux méthodes (« Hors bornes » − « Durée ») : en heures de rendus, ou en euros (heures à 125 % et 150 %)
+    var gap=Math.round(t.fHor)-Math.round(t.fDur),eur=0;if(!rd&&gap){var tx=getTauxForYM(W),th=calcVariablesMois(y,m).tauxH||0;eur=Math.round((((t.fHorL||0)-(t.fDurL||0))*tx.hsLow+((t.fHorH||0)-(t.fDurH||0))*tx.hsHigh)/60*th)/100;}
     out.push({W:W,rd:rd,paid:ref,dur:Math.round(t.fDur),hor:Math.round(t.fHor),gap:gap,eur:eur});}
   return out;}
 function _gmPaie(){
