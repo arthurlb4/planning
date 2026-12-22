@@ -1235,7 +1235,7 @@ function _bulCompare(b){
       rq[r.k]=(rq[r.k]||0)+(_BUL_H[r.k]?Math.round(r.q*60):r.k==='absResto'?1:r.q);rm[r.k]=r2((rm[r.k]||0)+r.mt);if(r.k==='panier')panLater=1;else paidLater=r2(paidLater+r.mt);
       (rFrom[r.k]=rFrom[r.k]||[]).indexOf(o.ym)<0&&rFrom[r.k].push(o.ym);});});
   // rattrapage d'un mois déjà payé en entier (ou plus) : heures en plus que l'app ne connaît pas, laissées au bulletin qui les paie
-  Object.keys(rq).forEach(function(k){var aq0=app[k]?app[k][0]||0:0;if(k!=='panier'&&(bq[k]||0)>=aq0){paidLater=r2(paidLater-(rm[k]||0));delete rq[k];delete rm[k];delete rFrom[k];}});
+  Object.keys(rq).forEach(function(k){var aq0=app[k]?app[k][0]||0:0;if(k!=='panier'&&(bq[k]||0)>0&&(bq[k]||0)>=aq0){paidLater=r2(paidLater-(rm[k]||0));delete rq[k];delete rm[k];delete rFrom[k];}});
   Object.keys(app).forEach(function(k){
     var aq=app[k][0]||0,am=r2(app[k][1]||0),q=bq[k]||0,mt=bm[k]||0,lq=rq[k]||0;
     if(!aq&&!q&&!lq)return;
