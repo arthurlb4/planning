@@ -137,27 +137,37 @@ async function rangeOne(t) {
   if (!todo.length) return 'déjà rangé';
   const hint = readJ(HINTS)[t.hash.toLowerCase()] || null;
   const folder = (t.content_path && fs.existsSync(t.content_path) && fs.statSync(t.content_path).isDirectory()) ? t.content_path : path.dirname(todo[0]);
-  let n = 0;
+  let n = 0, c, idField, id;
   if (cat === 'films') {
-    const c = arrConf('Radarr', 7878); if (!c) return 'Radarr introuvable';
+    c = arrConf('Radarr', 7878); if (!c) return 'Radarr introuvable';
     const m = await radarrMovie(c, hint, t.name); if (!m) return 'film non reconnu';
-    n = await manualImport(c, folder, 'movieId', m.id, todo, t.hash, m.path);
+    idField = 'movieId'; id = m.id; n = await manualImport(c, folder, idField, id, todo, t.hash, m.path);
   } else {
-    const c = arrConf('Sonarr', 8989); if (!c) return 'Sonarr introuvable';
+    c = arrConf('Sonarr', 8989); if (!c) return 'Sonarr introuvable';
     const s = await sonarrSeries(c, hint, t.name); if (!s) return 'série non reconnue';
-    n = await manualImport(c, folder, 'seriesId', s.id, todo, t.hash, s.path);
+    idField = 'seriesId'; id = s.id; n = await manualImport(c, folder, idField, id, todo, t.hash, s.path);
   }
-  if (n) { DONEJ[t.hash] = { at: Date.now(), f: [...prev, ...todo] }; writeJ(DONE, DONEJ); }
-  return n ? n + ' fichier(s) envoyé(s) au rangement' : 'rien d\'importable';
+  if (n) { DONEJ[t.hash] = { at: Date.now(), f: [...prev, ...todo] }; writeJ(DONE, DONEJ); return n + ' fichier(s) envoyé(s) au rangement'; }
+  /* Rien à importer : souvent déjà fait par Radarr / Sonarr eux-mêmes (ils surveillent la catégorie dans qBittorrent et
+     importent seuls ; leur import écarte alors ces fichiers). Reconnus à leur nom d'origine, gardé par Radarr / Sonarr :
+     notés rangés (plus réessayés) et Jellyfin prévenu une fois */
+  const l = await arr(c, (idField === 'movieId' ? '/moviefile?movieId=' : '/episodefile?seriesId=') + id).catch(() => null);
+  const key = f => path.basename(String(f || '')).toLowerCase(), noExt = f => key(f).replace(/\.[a-z0-9]{2,4}$/, '');
+  const have = new Set(); (Array.isArray(l) ? l : []).forEach(f => { if (f.originalFilePath) have.add(noExt(f.originalFilePath)); if (f.sceneName) have.add(String(f.sceneName).toLowerCase()); });
+  const by = todo.filter(f => have.has(noExt(f)));
+  if (by.length) { DONEJ[t.hash] = { at: Date.now(), f: [...prev, ...by] }; writeJ(DONE, DONEJ); return by.length + ' fichier(s) déjà envoyé(s) par ' + c.name; }
+  return 'rien d\'importable';
 }
 // tous les torrents finis des deux catégories (ou un seul, par son empreinte)
+const LAST = new Map();   // même résultat pour un torrent : noté une seule fois dans le journal (appli : toutes les 10 min)
 async function rangeAll(hash) {
   const q = hash ? '?hashes=' + hash.toLowerCase() : '';
   const l = await qbt('/api/v2/torrents/info' + q);
   const out = []; let got = 0;
   for (const t of Array.isArray(l) ? l : []) {
     if (!/^(films|series)$/i.test(t.category || '')) continue;
-    try { const r = await rangeOne(t); out.push(t.name + ' : ' + r); if (!/ignorée|pas fini|déjà/.test(r)) log(t.name + ' : ' + r); if (/envoyé/.test(r)) got++; }
+    try { const r = await rangeOne(t); out.push(t.name + ' : ' + r); if (/envoyé/.test(r)) got++;
+      if (!/ignorée|pas fini|déjà rangé/.test(r) && LAST.get(t.hash) !== r) log(t.name + ' : ' + r); LAST.set(t.hash, r); }
     catch (e) { out.push(t.name + ' : ' + e.message); log(t.name + ' : erreur ' + e.message); }
   }
   if (got) await jfRefresh();
