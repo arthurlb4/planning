@@ -634,9 +634,9 @@ module.exports = function handleTorrent(req, res, u) {
   }
   // torrents gardés sur le PC (lus depuis moins d'une semaine) : nom, taille, part reçue, dernière lecture
   if (u.pathname === '/torrent/list') { (async () => {
-    const o = idxRead(), qh = Object.keys(o).filter(h => o[h].qbt), qp = {}, qs = {};
+    const o = idxRead(), qh = Object.keys(o).filter(h => o[h].qbt), qp = {}, qs = {}, qx = {};
     let qOk = false;
-    if (qh.length && await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info?hashes=' + qh.join('|')).catch(() => null); if (Array.isArray(l)) { qOk = true; l.forEach(x => { qp[x.hash] = x.state === 'missingFiles' ? -1 : x.progress; if (/^(paused|stopped)/.test(x.state || '')) qs[x.hash] = 1; }); } }
+    if (qh.length && await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info?hashes=' + qh.join('|')).catch(() => null); if (Array.isArray(l)) { qOk = true; l.forEach(x => { qp[x.hash] = x.state === 'missingFiles' ? -1 : x.progress; if (/^(paused|stopped)/.test(x.state || '')) qs[x.hash] = 1; qx[x.hash] = { down: x.dlspeed || 0, eta: x.eta > 0 && x.eta < 8640000 ? x.eta : 0, peers: x.num_seeds || 0, stalled: /stalled|meta/i.test(x.state || '') }; }); } }
     // fichiers supprimés à la main (explorateur Windows) : retirés de la liste (et de l'index, pour ceux gardés par l'appli)
     const gone = Object.keys(o).filter(h => !c.get(h) && (o[h].qbt ? qp[h] === -1 || (qOk && qp[h] == null) : o[h].name && !fs.existsSync(path.join(o[h].dir || DIR, o[h].name))));
     if (gone.length) { gone.forEach(h => delete o[h]); idxWrite(o); }
@@ -649,7 +649,7 @@ module.exports = function handleTorrent(req, res, u) {
       // état pour la fenêtre Téléchargements : lecture, arrière-plan, en pause (une lecture passe avant), VPN coupé, qBittorrent
       const st = t && t.ready ? (blocked ? 'vpn' : playing(t) ? 'play' : t._upause ? 'paused' : t._held ? 'held' : t._bg ? 'bg' : 'open') : e.qbt ? (qs[id] && (qp[id] || 0) < 0.999 ? 'paused' : 'qbt') : e.up ? 'paused' : e.bg ? 'wait' : 'kept';
       const hn = HN[id] || {};   // fiche du film ou de la série (titre montré à la place du nom du fichier)
-      return { id, name: e.name, title: hn.title || '', year: hn.year || 0, kind: hn.kind || '', tmdb: hn.tmdb || 0, size: e.size || 0, at: e.at || 0, pct, qbt: !!e.qbt, st, down: t && t.ready && !blocked ? t.downloadSpeed || 0 : 0, peers: t && t.ready ? t.numPeers : 0 };
+      return { id, name: e.name, title: hn.title || '', year: hn.year || 0, kind: hn.kind || '', tmdb: hn.tmdb || 0, size: e.size || 0, at: e.at || 0, pct, qbt: !!e.qbt, st, down: t && t.ready && !blocked ? t.downloadSpeed || 0 : (qx[id] || {}).down || 0, peers: t && t.ready ? t.numPeers : (qx[id] || {}).peers || 0, eta: (qx[id] || {}).eta || 0, stalled: !!(qx[id] || {}).stalled };
     }).sort((a, b) => b.at - a.at);
     json(out); })().catch(e => json({ error: e.message }, 500)); return true;
   }

@@ -4351,8 +4351,40 @@ async function rpcKeep(o) {
   if (r.status === 401) return { error: 'clé refusée (Paramètres › Services › PC à distance)' };
   return r.json().catch(() => ({ error: 'réponse illisible' }));
 }
+/* envois au PC retenus (7 jours) par fiche : avancement suivi sur la fiche ouverte (toutes les 10 s), puis, téléchargement fini,
+   recherche dans Ma médiathèque jusqu'à son arrivée (rangement par Radarr / Sonarr) : bouton de lecture mis à jour */
+const rpcK = it => it.kind + ':' + (it.tmdb || (it._ti && it._ti.id) || tnorm(it.name));
+function rpcSave(it, hs, lab) { const m = LS.get('rpc.dl', {}) || {}, n = Date.now(); Object.keys(m).forEach(k => { if (n - m[k].at > 7 * 864e5) delete m[k]; });
+  const o = m[rpcK(it)] = m[rpcK(it)] || { hs: [], at: n }; o.hs = [...new Set([...o.hs, ...hs.filter(Boolean)])]; o.at = n; o.lab = lab || o.lab || ''; o.ok = 0; LS.set('rpc.dl', m); rpcWatch(it); }
+function rpcWatch(it) {
+  clearTimeout(rpcWatch.t); const box = $('#rpcProg'), m = LS.get('rpc.dl', {}) || {}, o = m[rpcK(it)];
+  if (!box || !o || !o.hs.length || !V.open || V.open.it !== it || !rpcConf()) return;
+  const show = (pct, txt) => { box.innerHTML = `<div style="margin-top:10px;max-width:420px"><div class="hint" style="margin-bottom:4px">${esc(txt)}</div>${pct == null ? '' : `<div style="height:6px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden"><div style="height:100%;width:${Math.round(pct * 100)}%;background:var(--accent,#3b82f6);transition:width .6s"></div></div>`}</div>`; };
+  const again = ms => { rpcWatch.t = setTimeout(() => rpcWatch(it), ms); };
+  if (o.ok) { show(null, '✓ Dans Ma médiathèque'); return; }
+  (async () => {
+    const l = await rpcFetch('/torrent/list', { ms: 20000 }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!V.open || V.open.it !== it) return;
+    if (!Array.isArray(l)) { show(null, 'Téléchargement sur le PC : PC injoignable pour l\'instant'); return again(30e3); }
+    const mine = l.filter(x => o.hs.includes(String(x.id).toLowerCase()));
+    const done = mine.length && mine.every(x => x.pct >= 0.999);
+    if (!done) {
+      if (!mine.length) { show(null, 'Envoyé au PC · en attente dans qBittorrent'); return again(15e3); }
+      const sz = mine.reduce((a, x) => a + (x.size || 0), 0), pct = sz ? mine.reduce((a, x) => a + (x.size || 0) * Math.max(0, x.pct), 0) / sz : mine.reduce((a, x) => a + Math.max(0, x.pct), 0) / mine.length;
+      const down = mine.reduce((a, x) => a + (x.down || 0), 0), eta = Math.max(0, ...mine.map(x => x.eta || 0)), peers = mine.reduce((a, x) => a + (x.peers || 0), 0);
+      const tl = eta ? (eta >= 3600 ? Math.floor(eta / 3600) + ' h ' + String(Math.round(eta % 3600 / 60)).padStart(2, '0') : Math.max(1, Math.round(eta / 60)) + ' min') + ' restantes' : '';
+      const st = mine.some(x => x.st === 'paused') ? 'en pause' : mine.some(x => x.st === 'vpn') ? 'VPN coupé sur le PC' : !down && mine.some(x => x.stalled) ? 'en attente de sources' : '';
+      show(pct, ['Téléchargement sur le PC : ' + Math.floor(pct * 100) + ' %', st, down ? (down / 1e6).toFixed(1).replace('.', ',') + ' Mo/s' : '', tl, peers ? peers + ' source' + (peers > 1 ? 's' : '') : '', o.lab].filter(Boolean).join(' · ')); return again(10e3);
+    }
+    show(1, 'Téléchargé · rangement dans Ma médiathèque…');
+    if (jfConf()) { if (it.kind === 'movie') { await jfLink(it).catch(() => {}); if (JF.for === it) o.ok = 1; } else { await jfSerLink(it).catch(() => {}); if (it.jfx) o.ok = 1; } }
+    if (o.ok) { const m2 = LS.get('rpc.dl', {}) || {}; if (m2[rpcK(it)]) { m2[rpcK(it)].ok = 1; LS.set('rpc.dl', m2); } return rpcWatch(it); }
+    again(20e3);
+  })();
+}
 function rpcFiche(it) {
   const box = $('#rpcRow'); if (!box || !rpcConf() || !it || !(it.kind === 'movie' || it.kind === 'series')) return;
+  tmdbInfo(it).catch(() => null).then(() => rpcWatch(it));   // identifiant TMDB connu : envoi retrouvé
   const lab = '<svg viewBox="0 0 24 24" style="width:16px;height:16px;vertical-align:-3px;margin-right:6px;fill:none;stroke:currentColor;stroke-width:2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
   if (it.kind === 'movie') { box.innerHTML = `<div class="row" style="margin-top:10px"><button class="btn" data-rpcm>${lab}Télécharger sur le PC</button><span class="hint" id="rpcMsg" style="align-self:center"></span></div>`; return; }
   tvSeasons(it).then(T => { if (!T || !T.ns || !box.isConnected) return;
@@ -4372,15 +4404,16 @@ document.addEventListener('click', async e => {
       msg('Envoi au PC…');
       const j = await rpcKeep({ src: x.magnetUrl || x.downloadUrl, h: x.infoHash || '', ep: null, cat: 'films', tmdb: (ti && ti.id) || it.tmdb || 0, title: name, orig, year });
       if (j.error) { msg('Erreur : ' + j.error); b.disabled = false; return; }
-      b.textContent = '✓ Envoyé au PC'; msg(torQ(x) + ' · ' + torMo(x.size) + ' · rangé dans Ma médiathèque à la fin du téléchargement');
+      b.textContent = '✓ Envoyé au PC'; msg(''); rpcSave(it, [j.h], torQ(x) + ' · ' + torMo(x.size));
     } else {
       const sn = +b.dataset.rpcs, g = { kind: 'series', tm: { id: ti && ti.id, name: d.name || it.name, orig: d.original_name || '', poster: d.poster_path || '', lang: d.original_language || it.ol || '' } };
       const R0 = torSeasonR(it, g.tm, sn, g); await R0.p;
       const base = { cat: 'series', tmdb: (ti && ti.id) || it.tmdb || 0, title: g.tm.name, orig: g.tm.orig, year: +String(d.first_air_date || '').slice(0, 4) || it.year || 0 };
       const jobs = R0.bp ? [[R0.bp, null]] : Object.keys(R0.epRel).sort((a, c) => a - c).map(n => [R0.epRel[n], { s: sn, n: +n }]);
       if (!jobs.length) { msg('Saison ' + sn + ' introuvable dans vos indexeurs'); b.disabled = false; return; }
-      let ok = 0, err = '';
-      for (const [x, ep] of jobs) { msg('Envoi au PC… ' + (ok + 1) + '/' + jobs.length); const j = await rpcKeep(Object.assign({ src: x.magnetUrl || x.downloadUrl, h: x.infoHash || '', ep }, base)); if (j.error) err = j.error; else ok++; }
+      let ok = 0, err = ''; const hs = [];
+      for (const [x, ep] of jobs) { msg('Envoi au PC… ' + (ok + 1) + '/' + jobs.length); const j = await rpcKeep(Object.assign({ src: x.magnetUrl || x.downloadUrl, h: x.infoHash || '', ep }, base)); if (j.error) err = j.error; else { ok++; hs.push(j.h); } }
+      if (hs.length) rpcSave(it, hs, 'saison ' + sn);
       b.textContent = (ok ? '✓ ' : '') + 'Saison ' + sn;
       msg(ok ? (R0.bp ? 'Saison complète envoyée au PC' : ok + ' épisode(s) envoyé(s) au PC') + (err ? ' · erreur : ' + err : '') + ' · rangés dans Ma médiathèque à la fin' : 'Erreur : ' + err);
       if (!ok) b.disabled = false;
@@ -8053,7 +8086,7 @@ async function openVod(it) {
   }
   // série : fiche habituelle même venue de Ma médiathèque (ses épisodes y sont reconnus, voir jfEps)
   if (it.kind === 'series' && vodSrc() === 'tor' && (!it.jfx || it.tmdb)) { if (!fbDone) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; } h += '<div id="vodTorS"></div>'; setTimeout(() => vodTorSeries(it).catch(() => {}), 0); }
-  h += `${fbDone ? '' : `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`}<div id="rpcRow"></div><div class="cr" id="vodLangs">${esc(langLine(it))}</div><div id="vodCast"></div><div id="vodSimilar"></div>`;
+  h += `${fbDone ? '' : `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`}<div id="rpcRow"></div><div id="rpcProg"></div><div class="cr" id="vodLangs">${esc(langLine(it))}</div><div id="vodCast"></div><div id="vodSimilar"></div>`;
   $('#vodDetail').innerHTML = h + '</div></div>';
   showTrailer(it);
   // sous le titre : la phrase d'accroche de TMDB (très courte, rien du film dévoilé) ; à défaut, le résumé (serveur de
