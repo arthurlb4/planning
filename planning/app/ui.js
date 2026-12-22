@@ -2195,7 +2195,8 @@ function gestMailSend(){
 function _openMail(sub,body){
   var q='subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(body),mt='mailto:?'+q;
   var ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  if(!ios){location.href=mt;return;}
+  // ordinateur : nouvel onglet (messagerie web), l'app reste ouverte ; fenêtre bloquée → onglet actuel
+  if(!ios){var w=null;try{w=window.open(mt,'_blank');}catch(e){}if(!w)location.href=mt;return;}
   // Outlook pas installé : rien ne se passe, on se rabat sur Mail
   var gone=false,h=function(){if(document.hidden)gone=true;};document.addEventListener('visibilitychange',h);
   location.href='ms-outlook://compose?'+q;

@@ -1987,7 +1987,7 @@ function _gmPaie(){
     var c=null;try{c=S.bulletins[ym]?_bulCompare(S.bulletins[ym]):null;}catch(e){}
     var ignAll=!!(c&&c.status==='ecart'&&_bulIgn(ym,c)),ignK=function(sk){return (c&&c.items||[]).some(function(i){return i.ign&&RK[String(i.id||'').slice(2)]===sk;});};
     kp=kp.filter(function(x){return !ignAll&&!ignK(x.k);}); // écarts ignorés : pas dans le mail
-    var hsD=0,hsDet=function(){if(hsD)return [];hsD=1;var dl=_gmHsDays(ym-1);return dl.length?['     jours d’heures sup '+_deMois(ym-1)+' :\n'+dl.join('\n')]:[];};
+    var hsD=0,hsDet=function(){if(hsD)return [];hsD=1;var dl=_gmHsDays(ym-1);return dl.length?['     heures sup '+_deMois(ym-1)+' :\n'+dl.join('\n')]:[];};
     var it=[];kp.forEach(function(x){it.push('   • génération de rendus : '+x.t);if(x.k==='hsRendu')it=it.concat(hsDet());});
     if(c&&c.status==='ecart'&&!ignAll)(c.items||[]).forEach(function(i){if(i.ign)return;var sk=RK[String(i.id||'').slice(2)];if(sk&&kp.some(function(x){return x.k===sk;}))return;it.push('   • '+_gmItem(i));if(i.id==='r:hsLow'||i.id==='r:hsHigh')it=it.concat(hsDet());});
     if(it.length)L.push('- bulletin '+_deMois(ym)+' '+Math.floor(ym/12)+' (variables '+_deMois(ym-1)+') :\n'+it.join('\n'));});
@@ -1998,8 +1998,8 @@ function _gmBuild(R,H,P,X,Mo){
   if(X&&X.length){sub.push('report d’heures déjà expirées');B.push('Des heures de rendus ont expiré récemment. Peux-tu m’accorder un report pour les récupérer :\n'+X.join('\n'));}
   if(R.length){sub.push('report d’heures qui vont expirer');B.push('Peux-tu m’accorder un report de mes heures de rendus qui vont expirer :\n'+R.join('\n'));}
   if(Mo&&Mo.length){sub.push('monétisation d’heures de rendus');B.push('Je n’ai pas pu poser ces heures de rendus. Peux-tu me les monétiser :\n'+Mo.join('\n'));}
-  if(H){sub.push('corrections du tableau de gestion');B.push('Dans le tableau de gestion du '+H.ed+', je relève :\n'+H.L.join('\n')+'\nPeux-tu le vérifier et le corriger ?');}
-  if(P.length){sub.push('corrections de paie');B.push('Sur mes bulletins de paie, je relève les écarts suivants :\n'+P.join('\n')+'\nPeux-tu les faire corriger ?');}
+  if(H){sub.push('corrections du tableau de gestion');B.push('Dans le tableau de gestion du '+H.ed+', je relève :\n'+H.L.join('\n')+'\nPeux-tu vérifier s’il te plaît ?');}
+  if(P.length){sub.push('corrections de paie');B.push('Sur mes bulletins de paie, je relève les écarts suivants :\n'+P.join('\n')+'\nPeux-tu vérifier s’il te plaît ?');}
   var subj=sub.join(', ').replace(/, ([^,]*)$/,' et $1');subj=subj.charAt(0).toUpperCase()+subj.slice(1);
   return{sub:subj,body:'Bonjour,\n\n'+B.join('\n\n')+'\n\nMerci d’avance'};}
 // ── Monétisation des rendus (règles RH 2026) ──
