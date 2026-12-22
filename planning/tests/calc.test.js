@@ -118,10 +118,27 @@ function situation(opts) {
   // Bulletin d'avril 2025 : « ABSENCE NON REMUNEREE 160 1,00 15,548 -15,55 » = (qualification + ancienneté + indemnité mensuelle) / 160, mois du bulletin
   eq('Indemnité de remplacement : lue comme ligne du brut que l’app ne calcule pas', a.run('(function(){var o=_bulParse(["PERIODE DE PAIE DU 01/11/2026 AU 30/11/2026","INDEMNITE DE REMPLACEMENT 76,12","**TOTAL BRUT PAYE 3513,45"]);return JSON.stringify(o.rap);})()'), JSON.stringify([{ym:YM(2026,10),k:'autre',lbl:'INDEMNITE DE REMPLACEMENT',q:null,mt:76.12}]));
   eq('Autres éléments de paie : remboursement mobilité lu (libellé, montant), hors brut', a.run('(function(){var o=_bulParse(["PERIODE DE PAIE DU 01/11/2026 AU 30/11/2026","REMBT EXP MOB NON SOUMIS 200,00","**TOTAL BRUT PAYE 3513,45"]);return JSON.stringify([o.hb,o.brut]);})()'), JSON.stringify([[{lbl:'REMBT EXP MOB NON SOUMIS',mt:200}],3513.45]));
-  eq('Absence non rémunérée / grève : ligne lue, retenue de l’app identique (1 heure, 1/160ᵉ)', a.run('(function(){var o=_bulParse(["PERIODE DE PAIE DU 01/04/2025 AU 30/04/2025","ABSENCE NON REMUNEREE 160 1,00 15,548 -15,55","**TOTAL BRUT PAYE 3755,99"]),sv=JSON.stringify([S.profile,S.excInfo||null,S.conges]);'
+  eq('Absence non rémunérée / grève : ligne lue, retenue de l’app identique (1 heure, 1/160ᵉ)', a.run('(function(){var o=_bulParse(["PERIODE DE PAIE DU 01/04/2025 AU 30/04/2025","ABSENCE NON REMUNEREE 160 1,00 15,548 -15,55","**TOTAL BRUT PAYE 3755,99"]),sv=JSON.stringify([S.profile,S.excInfo||null,S.conges,S.bulletins||null]);S.bulletins={};S.bulletins[o.ym]=o;'
     + 'S.profile.palierNum=22;S.profile.ancYears=7;S.profile.ancRefYM=' + YM(2025, 4) + ';S.profile.groupeClassif=5;S.profile.heuresMensuelles=151.67;S.excInfo={"2025-04-10":{m:"greve",g:"h"}};delete S.conges["2025-04-10"];'
-    + 'var P=calcPayeMois(2025,3),f=_bulCompare(o).fixed.filter(function(x){return x.lbl==="Absence non rémunérée";})[0];var r=JSON.stringify([o.absNR,P.greveRet,f&&f.ok]);var z=JSON.parse(sv);S.profile=z[0];S.excInfo=z[1]||undefined;S.conges=z[2];return r;})()'),
+    + 'var P=calcPayeMois(2025,3),f=_bulCompare(o).fixed.filter(function(x){return x.lbl==="Absence non rémunérée";})[0];var r=JSON.stringify([o.absNR,P.greveRet,f&&f.ok]);var z=JSON.parse(sv);S.profile=z[0];S.excInfo=z[1]||undefined;S.conges=z[2];S.bulletins=z[3]||{};return r;})()'),
     JSON.stringify([{ q: 1, mt: -15.55, div: 160 }, 15.55, true]));
+  eq('Grève : retenue sur le bulletin du mois suivant (RAP aaaamm ABSENCE NON REMUNEREE 30)', a.run('(function(){var sv=JSON.stringify([S.profile,S.excInfo||null,S.conges,S.bulletins||null]);'
+    + 'S.profile.palierNum=22;S.profile.ancYears=7;S.profile.ancRefYM=' + YM(2025, 4) + ';S.profile.groupeClassif=5;S.profile.heuresMensuelles=151.67;S.excInfo={"2026-11-12":{m:"greve",g:"j"}};S.conges["2026-11-12"]="absent";S.bulletins={};'
+    + 'var N=calcPayeMois(2026,10).greveRet,D=calcPayeMois(2026,11),mt=D.greveRet.toFixed(2).replace(".",","),o=_bulParse(["PERIODE DE PAIE DU 01/12/2026 AU 31/12/2026","RAP 202611 ABSENCE NON REMUNEREE 30 1,00 "+mt+" -"+mt,"**TOTAL BRUT PAYE 3000,00"]);'
+    + 'var c=_bulCompare(o),f=c.fixed.filter(function(x){return x.lbl==="Absence non rémunérée";})[0],L=c.late.filter(function(x){return /ABSENCE/.test(x.lbl);}).length;'
+    + 'var r=JSON.stringify([N,D.greveRet>80,D.greveDays.length,f&&f.ok,L]);var z=JSON.parse(sv);S.profile=z[0];S.excInfo=z[1]||undefined;S.conges=z[2];S.bulletins=z[3]||{};return r;})()'),
+    JSON.stringify([0, true, 1, true, 0]));
+  eq('Bulletin : rappel d’HS à deux nombres et réductions PFA / NAO « RAP » lus', a.run('(function(){var o=_bulParse(["PERIODE DE PAIE DU 01/12/2026 AU 31/12/2026","RAP 202606 HEURES SUP 125% 8,00 155,20","RAP 202611 P.F.A NAC MENS -9,04","P.F.A NAC MENS 190,00","RAP 202611 MESURE NAO CDI 2023 -6,00","MESURE NAO CDI 2023 130,00","RAP 202611 MESURE NAO CDI 2024 -2,50","MESURE NAO CDI 2024 55,00","RAP 202611 ABSENCE NON REMUNEREE 30 1,00 83,62 -83,62","**TOTAL BRUT PAYE 3000,00"]);'
+    + 'var h=o.rap.filter(function(r){return r.k==="hsLow";})[0];return JSON.stringify([h&&h.ym,h&&h.q,h&&h.mt,o.pfa,o.pfaRap,o.nao,o.naoRap]);})()'),
+    JSON.stringify([YM(2026, 6), 8, 155.2, 190, -9.04, { 'CDI 2023': 130, 'CDI 2024': 55 }, { 'CDI 2023': -6, 'CDI 2024': -2.5 }]));
+  eq('Grève : PFA et NAO réduites (lignes RAP) comptées comme dues à l’absence, pas comme un écart', a.run('(function(){var sv=JSON.stringify([S.profile,S.excInfo||null,S.conges,S.bulletins||null]);'
+    + 'S.profile.palierNum=22;S.profile.ancYears=7;S.profile.ancRefYM=' + YM(2025, 4) + ';S.profile.groupeClassif=5;S.profile.heuresMensuelles=151.67;S.excInfo={"2026-11-12":{m:"greve",g:"j"}};S.conges["2026-11-12"]="absent";S.bulletins={};'
+    + 'var D=calcPayeMois(2026,11),f2=function(x){return x.toFixed(2).replace(".",",");},nao=D.primesConv.reduce(function(t,p){return t+p.montant;},0);'
+    + 'var o=_bulParse(["PERIODE DE PAIE DU 01/12/2026 AU 31/12/2026","RAP 202611 P.F.A NAC MENS -9,04","P.F.A NAC MENS "+f2(D.pfa),"RAP 202611 MESURE NAO CDI 2023 -6,00","MESURE NAO CDI 2023 "+f2(nao),"RAP 202611 ABSENCE NON REMUNEREE 30 1,00 "+f2(D.greveRet)+" -"+f2(D.greveRet),"**TOTAL BRUT PAYE 3000,00"]);'
+    + 'var c=_bulCompare(o),g=function(l){return c.fixed.filter(function(x){return x.lbl===l;})[0]||{};};'
+    + 'var r=JSON.stringify([g("PFA").ok,g("PFA").red,g("Mesures NAO").ok,g("Mesures NAO").red]);var z=JSON.parse(sv);S.profile=z[0];S.excInfo=z[1]||undefined;S.conges=z[2];S.bulletins=z[3]||{};return r;})()'),
+    JSON.stringify([true, true, true, true]));
+  eq('Férié : part d’une vacation après minuit comptée pour le lendemain', a.run('JSON.stringify([_ferAfterMid({deb:"16h15",fin:"0h15"},480),_ferAfterMid({deb:"12h00",fin:"21h00"},540),_ferAfterMid({deb:"22h00",fin:"6h00"},420)])'), JSON.stringify([15, 0, 360]));
   // Découpage du PDF en lignes : libellé et montant à 1 pt d'écart réunis, mention verticale de la marge écartée
   eq('PDF : lignes reconstituées, texte pivoté écarté', a.run('JSON.stringify(_pdfRows([{str:"MESURE NAO CDI 2023",transform:[1,0,0,1,90,500]},{str:"130,00",transform:[1,0,0,1,400,499]},{str:"V. 2022",transform:[0,1,-1,0,20,500]},{str:"P.F.A NAC MENS",transform:[1,0,0,1,90,508]},{str:"170,00",transform:[1,0,0,1,400,508.6]}]))'),
     JSON.stringify(['P.F.A NAC MENS 170,00', 'MESURE NAO CDI 2023 130,00']));
@@ -529,7 +546,8 @@ function situation(opts) {
   eq('Types de congés : choisis, sinon principaux d’abord ; le fractionnement ne compte que les principaux', a.run(`(function(){var sv=S.conges,st=S.cgT;S.conges={};S.cgT={};
     var K=['2026-09-21','2026-09-22','2026-09-23','2026-09-24','2026-09-25'];K.forEach(function(k){S.conges[k]='cg';});
     var f1=getFractionnes(2026).automne;S.cgT['2026-09-21']='anc';var f2=getFractionnes(2026).automne,t=cgTypeOf('2026-09-21'),t2=cgTypeOf('2026-09-22');S.conges=sv;S.cgT=st;
-    return [f1,f2,t,t2];})()`), [1, 0, 'anc', 'cpp']); }
+    return [f1,f2,t,t2];})()`), [1, 0, 'anc', 'cpp']);
+  eq('Comparaison paie : vacation décalée 0 en durée, 4h00 hors bornes ; « aucune » (collègue) ignorée', a.run('(function(){S.settings.hsRendu=false;S.settings.settingsHistory=[];S.profile.settingsMonthly={};S.profile.settingsMonthlyHistory=null;var g0=getActiveCycleGrid;getActiveCycleGrid=function(){return [["B1","B1","B1","B1","B1","RH","RH"]];};S.customVacs={B1:{deb:"07h45",fin:"15h15",dur:450},A1:{deb:"03h45",fin:"10h45",dur:420}};S.overrides={"2026-10-02":{vac:"A1"}};S.bulletins={};S.bulletins[2026*12+10]={ym:2026*12+10,rap:[],nao:{},brut:3000};var r=_hsMethRows(2026).map(function(x){return x.dur+"/"+x.hor;}).join();S.overrides["2026-10-02"].hsM="none";r+="|"+_hsMethRows(2026).length;getActiveCycleGrid=g0;S.customVacs={};S.overrides={};S.bulletins={};return r;})()'), '0/240|0'); }
 
 console.log('\n' + (count - fails) + '/' + count + ' contrôles réussis');
 if (fails) process.exit(1);

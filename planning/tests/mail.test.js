@@ -23,9 +23,9 @@ eq('d’octobre', a.run('_deMois(' + YM(2026, 10) + ')'), 'd’octobre');
 eq('de février', a.run('_deMois(' + YM(2026, 2) + ')'), 'de février');
 
 // 2. Heures : ce qui est noté / ce que j'ai fait, sans montant
-eq('HS : 9h15 notées, 9h30 faites', item(row('hsLow', true, 555, 570, 100, 104.85)), 'tu as noté 9h15 d’HS à 125 % alors que j’en ai fait 9h30');
-eq('Nuit : rien noté', item(row('nuit', true, 0, 60, 0, 6)), 'tu n’as rien noté en heures de nuit alors que j’en ai fait 1h00');
-eq('Nuit : notée sans en avoir fait', item(row('nuit', true, 60, 0, 6, 0)), 'tu as noté 1h00 d’heures de nuit alors que je n’en ai pas fait');
+eq('HS : 9h15 notées, 9h30 comptées', item(row('hsLow', true, 555, 570, 100, 104.85)), 'tu as noté 9h15 d’HS à 125 % alors que j’en compte 9h30');
+eq('Nuit : rien noté', item(row('nuit', true, 0, 60, 0, 6)), 'tu n’as rien noté en heures de nuit alors que j’en compte 1h00');
+eq('Nuit : notée sans en compter', item(row('nuit', true, 60, 0, 6, 0)), 'tu as noté 1h00 d’heures de nuit alors que je n’en compte pas');
 
 // 3. Nombres : singulier à 0 et 1
 eq('Aucun panier', item(row('panier', false, 0, 2, 0, 6)), 'tu n’as noté aucun panier alors que j’en compte 2');
@@ -84,7 +84,13 @@ eq('Mail : monétisation', a.run('_gmBuild([],null,[],[],["- 9h15 acquises en ma
 const m = a.run('_gmBuild(["- 18h00 acquises en juillet 2026, qui expirent fin octobre 2026"],null,["- bulletin d’août 2026 (variables de juillet) :\\n   • tu as noté 1 panier alors que j’en compte 2"])');
 eq('Objet', m.sub, 'Report d’heures qui vont expirer et corrections de paie');
 eq('Texte', m.body, 'Bonjour,\n\nPeux-tu m’accorder un report de mes heures de rendus qui vont expirer :\n- 18h00 acquises en juillet 2026, qui expirent fin octobre 2026\n\n'
-  + 'Sur mes bulletins de paie, je relève les écarts suivants :\n- bulletin d’août 2026 (variables de juillet) :\n   • tu as noté 1 panier alors que j’en compte 2\nPeux-tu les faire corriger ?\n\nMerci d’avance');
+  + 'Sur mes bulletins de paie, je relève les écarts suivants :\n- bulletin d’août 2026 (variables de juillet) :\n   • tu as noté 1 panier alors que j’en compte 2\nPeux-tu vérifier s’il te plaît ?\n\nMerci d’avance');
+
+// Détail des jours d'heures sup (mois de travail) sous la ligne des HS
+{ const r = a.run(`(function(){var sv=JSON.stringify([S.overrides||{},S.settings]);S.settings.hsRendu=false;S.settings.settingsHistory=[];var V=getVAC(),big=Object.keys(V).filter(function(x){return V[x].dur>=540&&!V[x].mixte;})[0],k=null;
+    for(var i=2;i<28;i++){var d=new Date(2026,6,i,12),g=getVac(d);if(g.vac&&g.vac!=="RH"&&!g.absent&&V[g.vac]&&V[g.vac].dur<540){k=dk(d);break;}}S.overrides=S.overrides||{};S.overrides[k]={vac:big,echange:false,hsM:"duree"};
+    var L=_gmHsDays(${YM(2026, 7)}),z=JSON.parse(sv);S.overrides=z[0];S.settings=z[1];return JSON.stringify(L.filter(function(l){return l.indexOf(" "+k.slice(8).replace(/^0/,"")+" juillet (")>=0;}).map(function(l){return l.indexOf('      – ')===0&&/ : [0-9]h[0-9][0-9] [(][0-9]h[0-9][0-9] faites pour [0-9]h[0-9][0-9] prévues[)]$/.test(l);;}));})()`);
+  eq('HS : jour détaillé (jour, vacation, heures comptées, faites et prévues)', r, '[true]'); }
 
 console.log('\n' + (count - fails) + '/' + count + ' contrôles réussis');
 if (fails) process.exit(1);

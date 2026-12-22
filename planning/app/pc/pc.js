@@ -8,7 +8,10 @@ window.addEventListener('resize',function(){if(innerWidth<=720)location.replace(
 function _pcFade(el,d){if(el&&el.animate)el.animate([{opacity:.25,transform:d?'translateX('+(d*22)+'px)':'scale(.985)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.25,.8,.25,1)'});}
 function _pcMonth(y,m,d){curY=y;curM=m;window._titleDir=d||0;_calNavDir=d||0;render();_pcFade(document.querySelector('#month-view .cal-wrap'),d);_pcPanelMonth();}
 // Rendus, Congés, Contrôle ouverts dans le panneau : ils suivent le mois du calendrier
-function _pcPanelMonth(){if(window._pcSyncing||!document.querySelector('#modal-root #rcc-wrap'))return;window._rgYM=null;var b=document.getElementById('pc-body'),y=b?b.scrollTop:0;
+function _pcPanelMonth(){if(window._pcSyncing)return;
+  // Variables du mois (Suivi) : rouvertes au mois du calendrier, sur le même onglet
+  if(document.querySelector('#modal-root #mtp-bar')){var b0=document.getElementById('pc-body'),y0=b0?b0.scrollTop:0;window._pcSyncing=1;try{openMergedMoisModal(curY*12+curM,window._mtShown||0);}finally{window._pcSyncing=0;}if(b0)b0.scrollTop=y0;return;}
+  if(!document.querySelector('#modal-root #rcc-wrap'))return;window._rgYM=null;var b=document.getElementById('pc-body'),y=b?b.scrollTop:0;
   window._pcSyncing=1;try{openMergedRenduCgModal(6,window._rcgShown!=null?window._rcgShown:0);}finally{window._pcSyncing=0;}if(b)b.scrollTop=y;}
 // … et leurs flèches de mois font suivre le calendrier
 (function(){var f=window._rgStep;if(typeof f!=='function')return;window._rgStep=function(d){f(d);var ym=window._rgYM;if(ym==null||ym===curY*12+curM)return;
@@ -44,7 +47,11 @@ function pcSync(){if(window._pcStash&&!document.querySelector('#modal-root #stc-
   if(ov)p=ov.querySelector('#rcc-wrap')?({2:'suivi',0:'rendus',1:'conges'}[window._rcgShown]||'suivi'):ov.querySelector('#stc-0')?'set':ov.querySelector('#sv-sal')?'paie':'';
   if(window._PM)p='pose';document.body.classList.toggle('pc-set',!!(ov&&ov.querySelector('#stc-0')));
   if(window._pcStash&&document.body.classList.contains('pc-set'))p=window._pcStash.t; // réglages ouverts par-dessus une page : son onglet reste allumé
-  document.querySelectorAll('#pc-tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.p===p);});}
+  document.querySelectorAll('#pc-tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.p===p);});
+  // onglet Paie et page Variables : pastilles des variables (primes, panier, heures sup, nuit) sur le calendrier
+  var pp=p==='paie'||!!(ov&&ov.querySelector('#mtp-bar'));if(pp!==document.body.classList.contains('pc-paie')){document.body.classList.toggle('pc-paie',pp);if(window._payPaint)_payPaint(pp,true);}
+  // onglet Congés : pastilles des congés et des rendus, comme en mode pose
+  var pg=p==='conges';if(pg!==document.body.classList.contains('pc-cg')){document.body.classList.toggle('pc-cg',pg);if(window._cgBdPaint)_cgBdPaint(pg,true);}}
 // Réglages : menu déroulant sous le bouton de l'en-tête (un second appui, Échap ou un clic à côté le ferme)
 // la page affichée (Paie, Contrôle…) est mise de côté pendant les réglages, puis remise telle quelle : l'onglet ne change pas
 // fermeture du menu : il se replie, puis la page dessous reprend sa place

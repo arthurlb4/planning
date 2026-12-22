@@ -461,6 +461,8 @@ function render(){
   setTimeout(_syncSideTop,0);
   // Mois/années voisins redessinés à l'avance (données à jour) pour le prochain glissement
   if(window._pgPrebuild){window._pgDropPre();window._pgPrebuild();}
+  if(document.body.classList.contains('pc-paie'))_payPaint(true);
+  if(document.body.classList.contains('pc-cg')&&!window._PM)_cgBdPaint(true);
   if(window._PM){_pmPaint();var _mt=document.getElementById('pm-mt');if(_mt)_mt.textContent=MC[curM]+' '+curY;}
 }
 
@@ -1118,27 +1120,11 @@ function openPaniersModal(){
   const ML2=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   const JOURS_L2=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
   const last=new Date(curY,curM+1,0).getDate();
-  const mym_p=curY*12+curM,seenW_p=new Set();
-  const paniers=[],pa=[],pr=[],pc=[],pm=[];
-  for(let dd=-6;dd<last;dd++){
-    const _dp=new Date(curY,curM,1+dd),mon=getMonday(_dp),mk=dk(mon);
-    if(seenW_p.has(mk))continue;seenW_p.add(mk);
-    const sun=new Date(mon);sun.setDate(mon.getDate()+6);
-    if(sun.getFullYear()*12+sun.getMonth()!==mym_p)continue;
-    for(let i=0;i<7;i++){
-      const date=new Date(mon);date.setDate(mon.getDate()+i);const key=dk(date);
-      if((S.conges||{})[key])continue;
-      const{vac,absent,echange,ecSelf}=getVac(date);
-      if(absent||!vac||vac==='RH'||(echange&&!ecSelf))continue;
-      const v=VAC[vac];if(!v)continue;
-      const jidx=date.getDay();
-      const lbl=JOURS_L2[jidx===0?6:jidx-1]+' '+date.getDate()+' '+ML2[date.getMonth()];
-      const entry={lbl,vac,wk:isoWeek(date)};
-      if(v.panier)paniers.push(entry);
-      if(v.deb&&_toMinApp(v.deb)<240)pm.push(entry);
-      if(v.primes){if(v.primes.antenne)pa.push(entry);if(v.primes.reel)pr.push(entry);if(v.primes.coord)pc.push(entry);}
-    }
-  }
+  // mêmes jours que le calcul (calcPaniersMois, calcPrimesMois)
+  const paniers=[],pa=[],pr=[],pc=[],pm=[],_pd={};calcPrimesMois(curY,curM,_pd);calcPaniersMois(curY,curM,_pd);
+  Object.keys(_pd).sort().forEach(function(k){var e=_pd[k],date=new Date(k+'T12:00:00'),jidx=date.getDay();
+    const entry={lbl:JOURS_L2[jidx===0?6:jidx-1]+' '+date.getDate()+' '+ML2[date.getMonth()],vac:e.vac?vLbl(e.vac,getVAC(date)):'',wk:isoWeek(date),k:k};
+    e.types.forEach(function(t){({Panier:paniers,Matin:pm,Antenne:pa,'Réal':pr,Coord:pc})[t].push(entry);});});
   let _pid2=0;
   function sec(title,entries){
     if(!entries.length)return'';
@@ -1294,6 +1280,22 @@ function _suiviFacts(c,o,E,raw){var L=[],RW=[],M=function(ym){return _deMois(ym)
   if(raw)return RW;
   return '<div class="hd-card" style="padding:4px 12px 2px;margin-bottom:8px">'+(L.length?L.join('').replace('border-top:0.5px solid var(--border2);',''):'<div style="display:flex;align-items:center;gap:10px;padding:10px 2px;font-size:13px;color:var(--green)"><i class="ti ti-circle-check" style="font-size:16px"></i>Tout est à jour</div>')+'</div>';}
 // Paie de l'année (calendrier des bulletins) : tous les mois de l'année, toucher un mois ouvre sa page Paie
+// Contrôle : heures sup comptées (année passée et en cours) comparées aux deux méthodes de l'app, pour les mois où un jour changé les fait différer
+function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).concat(_hsMethRows(y));}catch(e){}if(!R.length)return '';
+  var MY=function(W){return ML[W%12]+' '+String(Math.floor(W/12)).slice(2);},sm='font-size:12px;color:var(--text3);line-height:1.4',cw='width:56px;text-align:right;flex:none';
+  var nD=0,nH=0,tE=0,tH=0,c=function(v,p){var ok=Math.abs(v-p)<1;return '<b style="'+cw+';'+(ok?'color:var(--green)':'color:var(--text2);font-weight:500')+'">'+fmtMin(v)+(ok?' ✓':'')+'</b>';};
+  // écart : « Hors bornes » − « Durée » (en heures de rendus, sinon en euros)
+  var rows=R.map(function(r){var dD=Math.abs(r.dur-r.paid),dH=Math.abs(r.hor-r.paid);if(dD<dH)nD++;else if(dH<dD)nH++;
+    var lo=r.gap?(r.rd?(tH+=r.gap,fmtMin(r.gap)):(tE+=r.eur,fmtEuro(r.eur))):'–';
+    return '<div class="sv-pr" style="cursor:default"><span class="l">'+MY(r.W)+(r.rd?' <span style="font-size:11px;color:var(--rend-text)">rendus</span>':'')+'</span><b style="'+cw+'">'+fmtMin(r.paid)+'</b>'+c(r.dur,r.paid)+c(r.hor,r.paid)
+      +'<b style="width:72px;text-align:right;flex:none;color:'+(r.gap>0?'var(--red)':'var(--text3)')+'">'+lo+'</b></div>';}).join('');
+  var v=nD>nH?'La paie et la gestion sont plus proches du calcul « Durée »':nH>nD?'La paie et la gestion sont plus proches du calcul « Hors bornes »':'Pas de tendance nette entre les deux calculs';
+  var tot=[tH?fmtMin(tH)+' rendus':'',tE?fmtEuro(Math.round(tE*100)/100):''].filter(Boolean).join(' + ');
+  return '<div class="hd-card" style="margin:0 0 14px"><div class="btit" style="margin:0 0 4px">Heures sup : calcul de la paie</div>'
+    +'<div style="'+sm+';margin-bottom:8px">Comptées : bulletin, ou tableau de gestion pour les rendus. Écart : Hors bornes − Durée.</div>'
+    +'<div class="sv-pr" style="cursor:default;font-size:11px;color:var(--text3)"><span class="l">variables de</span><span style="'+cw+'">comptées</span><span style="'+cw+'">Durée</span><span style="'+cw+'">Hors bornes</span><span style="width:72px;text-align:right;flex:none">écart</span></div>'
+    +rows+(tot?'<div class="sv-pr" style="cursor:default;border-top:0.5px solid var(--border2);margin-top:2px;padding-top:6px"><span class="l">Total des écarts</span><b style="color:var(--red)">'+tot+'</b></div>':'')
+    +'<div style="font-size:13px;color:var(--text2);margin-top:8px">'+v+' ('+R.length+' mois).</div></div>';}
 function openBulletinsCal(y){
   if(y==null)y=window._svYear||NOW.getFullYear();window._svYear=y;
   var arr='font-size:18px;padding:0 10px;color:var(--text2);cursor:pointer;user-select:none';
@@ -2203,14 +2205,27 @@ function gestMailSend(){
   var on=function(id){var e=document.getElementById(id);return !!(e&&e.checked&&!e.disabled);};
   var R=on('gm-rep')?_gmRep(window._gmRepYms):[],X=on('gm-lost')?_gmLost():[],Mo=on('gm-mon')?_gmMonet():[],H=on('gm-rh')?_gmRh():null,P=on('gm-paie')?_gmPaie():[];
   if(!R.length&&!X.length&&!Mo.length&&!H&&!P.length){alert('Rien à demander : cocher au moins un point.');return;}
-  var m=_gmBuild(R,H,P,X,Mo);_openMail(m.sub,m.body);
-  openMergedRenduCgModal(6,2);}
+  var m=_gmBuild(R,H,P,X,Mo);_gmCopyPage(m.sub,m.body);}
+// Mail rédigé : objet et texte affichés, chacun avec son bouton Copier (à coller dans la messagerie)
+function _gmCopyPage(sub,body){window._gmM={sub:sub,body:body};
+  var fs='width:100%;box-sizing:border-box;font:inherit;font-size:14px;color:var(--text);background:var(--bg2,rgba(255,255,255,.04));border:0.5px solid var(--border);border-radius:10px;padding:10px 12px';
+  var lb=function(t,w){return '<div style="display:flex;align-items:center;justify-content:space-between;margin:12px 2px 6px"><span style="font-size:12px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em">'+t+'</span><button class="mb" style="flex:none;padding:6px 14px;font-size:13px" onclick="_gmCopy(\''+w+'\',this)">Copier</button></div>';};
+  document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet"><div class="sh"></div><div class="st">Mail au gestionnaire</div>'
+    +'<div style="font-size:13px;color:var(--text2);line-height:1.4">Le texte est copié : collez-le dans votre messagerie. L’objet se copie à part.</div>'
+    +lb('Objet','sub')+'<input readonly id="gm-sub" style="'+fs+'" value="'+_h(sub)+'">'
+    +lb('Texte','body')+'<textarea readonly id="gm-body" style="'+fs+';height:46vh;resize:vertical;line-height:1.45">'+_h(body)+'</textarea>'
+    +'<div class="mbtns" style="margin-top:14px"><button class="mb" onclick="openGestMail(window._gmRepYms)">Retour</button><button class="mb pri" onclick="openMergedRenduCgModal(6,2)">Terminé</button></div></div></div>';
+  _gmCopy('body');}
+function _gmCopy(w,btn){var t=(window._gmM||{})[w]||'',ok=function(){_haptic&&_haptic();if(btn){btn.textContent='Copié ✓';setTimeout(function(){btn.textContent='Copier';},1600);}else{var b=document.querySelectorAll('#modal-root .mb')[1];if(b){b.textContent='Copié ✓';setTimeout(function(){b.textContent='Copier';},1600);}}};
+  var fb=function(){var e=document.getElementById(w==='sub'?'gm-sub':'gm-body');if(!e)return;e.removeAttribute('readonly');e.select();try{document.execCommand('copy');ok();}catch(x){}e.setAttribute('readonly','');try{window.getSelection().removeAllRanges();}catch(x){}};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb();}
 
 // Outlook sur iPhone / iPad (ms-outlook://), sinon la messagerie par défaut (mailto:, Outlook sur un poste qui l'a par défaut) ; destinataire saisi dans Outlook
 function _openMail(sub,body){
   var q='subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(body),mt='mailto:?'+q;
   var ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  if(!ios){location.href=mt;return;}
+  // ordinateur : nouvel onglet (messagerie web), l'app reste ouverte ; fenêtre bloquée → onglet actuel
+  if(!ios){var w=null;try{w=window.open(mt,'_blank');}catch(e){}if(!w)location.href=mt;return;}
   // Outlook pas installé : rien ne se passe, on se rabat sur Mail
   var gone=false,h=function(){if(document.hidden)gone=true;};document.addEventListener('visibilitychange',h);
   location.href='ms-outlook://compose?'+q;
@@ -2402,6 +2417,43 @@ function _pmAdd(P,R,old){var t=P.type;P.warn=null;if(t!=='cg'){R.forEach(functio
 function _pmCgSync(){var P=window._PM;if(!P)return;P.cgk=P.cgk||{};var S2=P.tmp||P.sel;Object.keys(S2).forEach(function(k){if(S2[k]==='cg'&&!P.cgk[k])P.cgk[k]=P.cgT;});Object.keys(P.cgk).forEach(function(k){if(S2[k]!=='cg'&&P.sel[k]!=='cg')delete P.cgk[k];});}
 var _CGS={cpp:'P',anc:'Anc',fra:'Fr',flo:'Fl'};
 // pastille : type des congés, heures des rendus (choisis ou déjà posés)
+// Onglet Paie (PC) : pastilles des variables du mois sur le calendrier — primes, panier, heures sup, nuit (mêmes calculs que la paie)
+function _payDayMap(y,m){var R={},put=function(k,t,c){(R[k]=R[k]||[]).push({t:t,c:c});},hh=function(n){return String(Math.round(n/60*100)/100).replace('.',',');};
+  var pd={};try{calcPrimesMois(y,m,pd);calcPaniersMois(y,m,pd);}catch(e){}
+  var SH={Panier:'P',Matin:'M',Antenne:'A','Réal':'R',Coord:'C'};
+  Object.keys(pd).forEach(function(k){pd[k].types.forEach(function(t){put(k,SH[t]||t,t==='Panier'?'pn':'pr');});});
+  // heures sup : comptées (demi-heure commencée) ; en rendus, heures de rendu acquises (8 premières heures de la semaine ×1,25, au-delà ×1,5)
+  var hsR=settingsForYM(y*12+m).hsRendu,seen={},last=new Date(y,m+1,0).getDate();for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==y*12+m)continue;
+    try{var cum=0;(calcHSWeek(mon).days||[]).slice().sort(function(a,b){return a.key<b.key?-1:1;}).forEach(function(x){if(x.worked<=x.base)return;var q=Math.ceil((x.worked-x.base)/30)*30;
+      if(hsR){var r=hsRenduFromSurplus(cum+q)-hsRenduFromSurplus(cum);cum+=q;put(x.key,'+'+hh(r)+'HS','rd');}else put(x.key,hh(q)+'HS','hs');});}catch(e){}}
+  for(var i=1;i<=new Date(y,m+1,0).getDate();i++){var d=new Date(y,m,i,12),k=dk(d),c=(S.conges||{})[k],g=getVac(d);if(c||g.absent||!g.vac||g.vac==='RH'||(g.echange&&!g.ecSelf))continue;var n=0;try{n=getNuitMinDay(d);}catch(e){}if(n>0)put(k,hh(n)+'N','nt');}
+  var mj={};try{calcDimRHFerMinsMois(y,m,mj);}catch(e){}Object.keys(mj).forEach(function(k){mj[k].forEach(function(x){put(k,(x.r?'+':'')+hh(x.min)+x.t,x.r?'rd':'mj');});});
+  var ORD={rd:0,hs:1,nt:2,mj:3,pr:4,pn:5};Object.keys(R).forEach(function(k){R[k].sort(function(a,b){return ORD[a.c]-ORD[b.c];});});
+  return R;}
+// anim : arrivée animée (onglet ouvert, autre mois) ; départ : les pastilles se replient avant d'être retirées
+function _payPaint(on,anim){var old=document.querySelectorAll('#cal .pay-bd');
+  if(!on){[].forEach.call(old,function(e){if(e.animate){var a=e.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.5)'}],{duration:160,easing:'ease-in'});a.onfinish=function(){e.remove();};}else e.remove();});window._payYM=null;return;}
+  [].forEach.call(old,function(e){e.remove();});var M=_payDayMap(curY,curM),n=0;if(anim==null)anim=window._payYM!==curY*12+curM;window._payYM=curY*12+curM;
+  [].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var L=M[e.getAttribute('data-key')];if(!L)return;var b=document.createElement('div');b.className='pay-bd';
+    b.innerHTML=L.map(function(x){return '<span class="pb-'+x.c+'">'+_h(x.t)+'</span>';}).join('');e.appendChild(b);
+    if(anim&&b.animate)b.animate([{opacity:0,transform:'translateY(4px) scale(.6)'},{opacity:1,transform:'none'}],{duration:260,delay:Math.min(n++*12,240),easing:'cubic-bezier(.3,1.4,.5,1)',fill:'backwards'});});
+  // semaine ramenée (7 h en heures sup, sur le mois où finit la semaine) : pastille sur son numéro de semaine
+  // après la mise en forme des numéros de semaine (_syncWknNow, différée, qui réécrit leur contenu ; elle les remet aussi)
+  setTimeout(function(){_payWk(anim);},20);}
+// Semaine ramenée (7 h en heures sup, sur le mois où finit la semaine) : pastille sur son numéro de semaine
+function _payWk(anim){if(!document.body.classList.contains('pc-paie'))return;var hsR=settingsForYM(curY*12+curM).hsRendu,lbl=hsR?'+'+String(Math.round(hsRenduFromSurplus(420)/60*100)/100).replace('.',',')+'HS':'7HS';
+  [].forEach.call(document.querySelectorAll('#cal td.wkn.wram'),function(td){if(td.querySelector('.pay-wk'))return;var c=td.parentNode&&td.parentNode.querySelector('.dci[data-key]');if(!c)return;
+    var mon=getMonday(new Date(c.getAttribute('data-key')+'T12:00:00')),sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==curY*12+curM)return;
+    var w;try{w=calcHSWeek(mon);}catch(e){return;}if(!w||!w.isRam)return;var b=document.createElement('div');b.className='pay-bd pay-wk';b.innerHTML='<span class="pb-'+(hsR?'rd':'hs')+'">'+lbl+'</span>';td.appendChild(b);
+    if(anim&&b.animate)b.animate([{opacity:0,transform:'translateY(4px) scale(.6)'},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.3,1.4,.5,1)',fill:'backwards'});});}
+// Onglet Congés (PC) : pastilles des congés (type) et des rendus (heures) sur le calendrier, comme en mode pose ; arrivée et départ animés
+function _cgBdPaint(on,anim){var C=S.conges||{},B=document.body;
+  if(!on){if(!anim){B.classList.remove('cg-out');[].forEach.call(document.querySelectorAll('#cal .dci[data-cgt]'),function(e){e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');});return;}
+    B.classList.add('cg-out');setTimeout(function(){B.classList.remove('cg-out');if(!B.classList.contains('pc-cg')&&!window._PM)_cgBdPaint(false);},170);return;}
+  B.classList.remove('cg-out');B.classList.toggle('cg-anim',!!anim);if(anim)setTimeout(function(){B.classList.remove('cg-anim');},700);
+  [].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e,i){var k=e.getAttribute('data-key'),c=C[k],ct=null,bd=null;
+    if(c==='cg'){ct=cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
+    if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);e.style.setProperty('--cgi',i%14);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}});}
 function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{},C=S.conges||{};if(!off)_pmCgSync();[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var k=e.getAttribute('data-key'),t=off?null:S2[k];
   var c=off||t==='del'||t==='absent'?null:t||C[k],ct=null,bd=null;if(c==='cg'){ct=t==='cg'?P.cgk&&P.cgk[k]:cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
   if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}
@@ -2519,7 +2571,7 @@ function _excPick(){var m=(document.getElementById('_exc-m')||{}).value,i=docume
   if(h)h.style.display=X&&X.half?'block':'none';var oo=document.getElementById('_exc-o');if(oo)oo.style.display=X&&X.opt?'block':'none';
   if(X&&X.opt){if(i)i.textContent='Ce que garde la journée, d’après la vacation prévue au cycle. Elle reste un repos pour les règles de repos.';return;}
   var gg=document.getElementById('_exc-g');if(gg)gg.style.display=X&&X.greve?'block':'none';
-  if(X&&X.greve){var G=getGreveConf();if(i)i.textContent='Retenue : 1/'+G.h+'ᵉ l’heure · 1/'+G.dj+'ᵉ la ½ journée · 1/'+G.j+'ᵉ la journée du salaire mensuel';return;}
+  if(X&&X.greve){var G=getGreveConf();if(i)i.textContent='Retenue : 1/'+G.h+'ᵉ l’heure · 1/'+G.dj+'ᵉ la ½ journée · 1/'+G.j+'ᵉ la journée du salaire mensuel, sur le bulletin du mois suivant';return;}
   if(i)i.textContent=X?((X.info||'')+(m!=='autre'?' · déjà pris en '+window._excYear+' : '+String(_excUsed(m,window._excYear)).replace('.',',')+' j':'')):'Ni congé ni rendu : la journée n’est pas comptée.';}
 
 
@@ -4114,7 +4166,7 @@ function openMergedRenduCgModal(limit,tab){
   const {total:dispoMois,stockActif,reserved,reservedMonths,afterStep1,reservedDetail,genSnapshot}=calcTrueDispo(_viewedYM);
   try{if(_histClean())saveState();}catch(e){}
   // Suivi : toujours aujourd'hui (année en cours), quel que soit le mois affiché
-  const recapRows=_suiviSimple(NOW.getFullYear())+_ctImports();
+  const recapRows=_suiviSimple(NOW.getFullYear())+_ctImports()+_hsMethHtml();
   const dispoColor=dispoMois<=0?'var(--red)':dispoMois<120?'var(--amber)':'var(--rend-text)';
   const _as1Map={};afterStep1.forEach(function(e){_as1Map[e.ym]=e.amount;});
   const _rdByYm={};reservedDetail.forEach(function(e){_rdByYm[e.poseYm]=(_rdByYm[e.poseYm]||0)+e.amount;});
@@ -4563,45 +4615,21 @@ function openMergedMoisModal(mym,tab){
   const JOURS_L=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
   const last=new Date(y,m+1,0).getDate();
 
-  // === Paniers & Primes ===
-  const paniers=[],pa=[],pr=[],pc=[],pm2=[];
-  const seenW_pm=new Set();
-  for(let dd=-6;dd<last;dd++){
-    const _dpm=new Date(y,m,1+dd),mon_pm=getMonday(_dpm),mk_pm=dk(mon_pm);
-    if(seenW_pm.has(mk_pm))continue;seenW_pm.add(mk_pm);
-    const sun_pm=new Date(mon_pm);sun_pm.setDate(mon_pm.getDate()+6);
-    if(sun_pm.getFullYear()*12+sun_pm.getMonth()!==mym)continue;
-    for(let i=0;i<7;i++){
-      const date=new Date(mon_pm);date.setDate(mon_pm.getDate()+i);const key=dk(date);
-      if((S.conges||{})[key])continue;
-      const{vac,absent,echange,ecSelf}=getVac(date);
-      if(absent||!vac||vac==='RH'||(echange&&!ecSelf))continue;
-      const v=VAC[vac];if(!v)continue;
-      const jidx=date.getDay();
-      const lbl=JOURS_L[jidx===0?6:jidx-1]+' '+date.getDate()+' '+MLf[date.getMonth()].toLowerCase();
-      const entry={lbl,vac,wk:isoWeek(date)};
-      if(v.panier)paniers.push(entry);
-      if(v.deb&&_toMinApp(v.deb)<240)pm2.push(entry);
-      if(v.primes){if(v.primes.antenne)pa.push(entry);if(v.primes.reel)pr.push(entry);if(v.primes.coord)pc.push(entry);}
-    }
-  }
-  // Subtotals by type
-  const _primesGroups=[['Paniers',paniers],['Prime matin',pm2],['Prime antenne',pa],['Prime réal',pr],['Prime coord',pc]].filter(g=>g[1].length);
-  const _primesTotal=paniers.length+pm2.length+pa.length+pr.length+pc.length;
+  // === Paniers & Primes === : jours et comptes du calcul lui-même (calcPaniersMois, calcPrimesMois)
+  const _pd={},_pp=calcPrimesMois(y,m,_pd),_pnN=calcPaniersMois(y,m,_pd);
+  const _primesGroups=[['Paniers',_pnN],['Prime matin',_pp.matin],['Prime antenne',_pp.antenne],['Prime réal',_pp.reel],['Prime coord',_pp.coord]].filter(g=>g[1]>0);
+  const _primesTotal=_pnN+_pp.matin+_pp.antenne+_pp.reel+_pp.coord;
   const _tabSpacer='<div style="padding:2px 0 4px;font-size:10px;visibility:hidden">x</div>';
   let _primesSubHTML='';
   if(_primesGroups.length){
     _primesSubHTML='<div class="ucard" style="margin:0;padding:8px 12px"><div style="display:flex;justify-content:space-between;padding:2px 0 4px"><span></span><span style="font-size:11px;color:var(--text3)">nombre</span></div>'
       +'<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;margin-bottom:4px"><span style="font-size:11px;color:var(--text3)">total</span><b style="font-size:15px;color:var(--amber)">'+_primesTotal+'</b></div>'
-      +'<div style="font-size:11px">'+_primesGroups.map(g=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0"><span style="color:var(--text3)">'+g[0]+'</span><b style="color:var(--amber)">'+g[1].length+'</b></div>').join('')+'</div></div>';
+      +'<div style="font-size:11px">'+_primesGroups.map(g=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0"><span style="color:var(--text3)">'+g[0]+'</span><b style="color:var(--amber)">'+g[1]+'</b></div>').join('')+'</div></div>';
   }
-  // Merged week detail (entries de-duplicated per day, types + vac listed)
-  const _dayPrimesMap={};
-  function _collectPrime(entries,typeLbl){entries.forEach(e=>{if(!_dayPrimesMap[e.lbl])_dayPrimesMap[e.lbl]={lbl:e.lbl,wk:e.wk,vac:e.vac,types:[]};if(!_dayPrimesMap[e.lbl].types.includes(typeLbl))_dayPrimesMap[e.lbl].types.push(typeLbl);});}
-  _collectPrime(paniers,'Panier');_collectPrime(pm2,'Matin');_collectPrime(pa,'Antenne');_collectPrime(pr,'Réal');_collectPrime(pc,'Coord');
   const _wkMap={},_wkOrder=[];
-  Object.values(_dayPrimesMap).forEach(e=>{if(!_wkMap[e.wk]){_wkMap[e.wk]=[];_wkOrder.push(e.wk);}_wkMap[e.wk].push(e);});
-  _wkOrder.sort((a,b)=>a-b);
+  Object.keys(_pd).sort().forEach(function(k){var e=_pd[k],date=new Date(k+'T12:00:00'),jidx=date.getDay(),wk=isoWeek(date);
+    e.lbl=JOURS_L[jidx===0?6:jidx-1]+' '+date.getDate()+' '+MLf[date.getMonth()].toLowerCase();e.vac=e.vac?vLbl(e.vac,getVAC(date)):'';
+    if(!_wkMap[wk]){_wkMap[wk]=[];_wkOrder.push(wk);}_wkMap[wk].push(e);});
   let _pid=0,_primesWeekHTML='';
   _wkOrder.forEach(function(wk){
     const days=_wkMap[wk],id='_pw'+(++_pid);
@@ -6223,7 +6251,7 @@ function _cvExTFill(){var W=window._cvW||{},V=W.exVac&&getVAC(new Date(_cvFKey()
   W.exT={deb:V.deb||'',fin:V.fin||'',pause:pz>=60?'60':pz>=45?'45':'0'};_cvExTSet();}
 function _cvExTSet(){var T=(window._cvW||{}).exT||{};[['cv-exd','deb'],['cv-exf','fin'],['cv-exp','pause']].forEach(function(a){var e=document.getElementById(a[0]);if(e)e.value=T[a[1]]||(a[1]==='pause'?'0':'');});}
 function _cvExTRead(){var W=window._cvW,g=function(id){var e=document.getElementById(id);return e?e.value:'';};if(W)W.exT={deb:g('cv-exd'),fin:g('cv-exf'),pause:g('cv-exp')};_cvSyncF();}
-function _cvExHr(on){var W=window._cvW;W.exHr=on;var f=document.getElementById('cv-exhr-f');if(f)f.style.display=on?'':'none';if(on&&!(W.exT&&W.exT.deb))_cvExTFill();_cvSyncF();}
+function _cvExHr(on){var W=window._cvW;W.exHr=on;var f=document.getElementById('cv-exhr-f');if(f)f.style.display=on?'':'none';var nw=document.getElementById('cv-exn-w');if(nw)nw.style.display=on?'':'none';if(on&&!(W.exT&&W.exT.deb))_cvExTFill();_cvSyncF();}
 
 
 function _cvDraftSave(){var g=function(id){var e=document.getElementById(id);return e?e.value:null;};
@@ -6247,7 +6275,7 @@ function _cvPickExVac(b){var W=window._cvW;W.exVac=b.getAttribute('data-exv');_h
 // Vacation choisie dans la grille (et horaires différents) → champs cachés de saisie : le calcul et l'enregistrement s'en servent
 function _cvSyncF(){var W=window._cvW;if(!W||!pendingKey||!document.getElementById('cv-exg')||_cvNamed(window._cvMotif))return;var fk=_cvFKey(),VAC=getVAC(new Date(fk+'T12:00:00')),V=W.exVac&&VAC[W.exVac],T=W.exHr&&W.exT&&W.exT.deb&&W.exT.fin?W.exT:null;if(!V&&!T)return;
   var st=function(id,v){var e=document.getElementById(id);if(e&&v!=null)e.value=v;},pz='0';
-  if(V)st('custom-name',vLbl(W.exVac,VAC));
+  if(V||T)st('custom-name',T&&W.exName?W.exName:V?vLbl(W.exVac,VAC):null);
   if(T)pz=T.pause||'0';else{var t=parseHM(V.fin)-parseHM(V.deb);if(t<0)t+=1440;var q=t-(V.dur||0);pz=q>=60?'60':q>=45?'45':'0';}
   st('custom-deb',T?T.deb:V.deb);st('custom-fin',T?T.fin:V.fin);st('custom-pause',pz);
   var sel=document.getElementById('custom-prime');if(sel&&V&&sel.value!=='autre'&&!_cvPrimeLock(window._cvMotif)){var pr=V.primes||{};if(window._cvMotif==='autre'||window._cvMotif==='detache')sel.value=pr.antenne?'antenne':pr.reel?'reel':pr.coord?'coord':'';}
@@ -6256,7 +6284,7 @@ function _cvSyncF(){var W=window._cvW;if(!W||!pendingKey||!document.getElementBy
 function _cvSaveGrid(){var W=window._cvW||{},key=pendingKey,m=window._cvMotif||'autre';if(W.when==='other'||m==='echange'||_cvNamed(m)||!W.exVac)return false;
   var d=new Date(key+'T12:00:00'),VAC=getVAC(d),V=VAC[W.exVac],cyc=getCycleVac(d).cycleVac;if(!V)return false;
   // horaires modifiés ouverts mais laissés à ceux de la vacation choisie : la vacation telle quelle
-  if(W.exHr){var T=W.exT||{},t=parseHM(V.fin)-parseHM(V.deb);if(t<0)t+=1440;var q=t-(V.dur||0),pz=q>=60?'60':q>=45?'45':'0';if(T.deb!==V.deb||T.fin!==V.fin||String(T.pause||'0')!==pz)return false;}
+  if(W.exHr){var T=W.exT||{},t=parseHM(V.fin)-parseHM(V.deb);if(t<0)t+=1440;var q=t-(V.dur||0),pz=q>=60?'60':q>=45?'45':'0';if(T.deb!==V.deb||T.fin!==V.fin||String(T.pause||'0')!==pz||(W.exName&&W.exName!==vLbl(W.exVac,VAC)))return false;}
   var sel=document.getElementById('custom-prime'),pr=V.primes||{},pv=pr.antenne?'antenne':pr.reel?'reel':pr.coord?'coord':'';
   if((m==='autre'||m==='detache')&&sel&&sel.value!==pv)return false; // prime changée : vacation perso
   var amt=parseFloat(String((document.getElementById('cv-autre-amt')||{}).value||'').replace(/\s/g,'').replace(',','.'));
@@ -6288,7 +6316,7 @@ async function _cvSaveMove(){var W=window._cvW||{when:'day'},key=pendingKey,m=wi
   // Échange aux horaires différents : vacation perso aux horaires faits, primes de la vacation choisie
   var exB=null;if(ex&&W.exHr){var bv=VF[W.exVac]||{},T=W.exT||{};if(!T.deb||!T.fin){alert('Début et fin requis.');return;}
     var ea=parseHM(T.deb),eb=parseHM(T.fin),ed=eb-ea;if(ed<=0)ed+=1440;var ep=parseInt(T.pause)||0,epn=false;if(ep>=45)ed-=ep;else if(coversMealSlot(ea,eb))epn=true;if(bv.panier&&!coversMealSlot(parseHM(bv.deb),parseHM(bv.fin)))epn=true; /* panier forcé dans l'admin : gardé */if(ed<=0){alert('Horaires invalides');return;}
-    if(!(T.deb===bv.deb&&T.fin===bv.fin&&ed===bv.dur)){exB=W.exVac;nv={deb:T.deb,fin:T.fin,dur:ed,panier:epn,hidden:true,label:vLbl(W.exVac,VF),primes:Object.assign({},bv.primes||{})};}}
+    var xn=W.exName&&W.exName!==vLbl(W.exVac,VF)?W.exName:'';if(xn||!(T.deb===bv.deb&&T.fin===bv.fin&&ed===bv.dur)){exB=W.exVac;nv={deb:T.deb,fin:T.fin,dur:ed,panier:epn,hidden:true,label:xn||vLbl(W.exVac,VF),primes:Object.assign({},bv.primes||{})};}}
   var V=W.exVac;if(nv){V='_p_'+nv.label+'_'+Date.now();if(!S.customVacs)S.customVacs={};S.customVacs[V]=nv;}
   if(oKey!==fKey){if(S.conges&&S.conges[fKey])delete S.conges[fKey];S.overrides[oKey]={vac:oCyc,fromSV:false,echange:true,ecSelf:false,hs:false,pair:fKey};if(!ex)S.overrides[oKey].motif=m;}
   S.overrides[fKey]={vac:V,fromSV:!fCyc||fCyc==='RH',echange:true,ecSelf:true,hs:_cvHsM()==='hor',hsM:_cvHsM(),pair:oKey};if(exB)S.overrides[fKey].exBase=exB;if(!ex){S.overrides[fKey].motif=m;S.overrides[fKey].formation=m==='forme';}
@@ -7671,6 +7699,7 @@ function _syncWknNow(root){ // root : seulement ce calendrier (mois voisin prép
       td.style.background=cellBg;
       td.innerHTML='<div style="position:absolute;top:'+tdPad+'px;bottom:'+tdPad+'px;left:0;width:calc(100% - 4px);display:flex;align-items:center;justify-content:center;font-size:9px;border-radius:0 var(--r) var(--r) 0;background:'+bg+';color:'+color+';font-weight:'+fw+';z-index:1;box-sizing:border-box">'+num+'</div>';
     });
+    if(!root&&window._payWk)_payWk(false);
 }
 
 function gcalLoad(){
