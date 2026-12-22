@@ -2392,10 +2392,13 @@ function _payDayMap(y,m){var R={},put=function(k,t,c){(R[k]=R[k]||[]).push({t:t,
   var pd={};try{calcPrimesMois(y,m,pd);calcPaniersMois(y,m,pd);}catch(e){}
   var SH={Panier:'P',Matin:'M',Antenne:'A','Réal':'R',Coord:'C'};
   Object.keys(pd).forEach(function(k){pd[k].types.forEach(function(t){put(k,SH[t]||t,t==='Panier'?'pn':'pr');});});
-  if(!settingsForYM(y*12+m).hsRendu){var seen={},last=new Date(y,m+1,0).getDate();for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==y*12+m)continue;
-    try{(calcHSWeek(mon).days||[]).forEach(function(x){if(x.worked>x.base)put(x.key,hh(Math.ceil((x.worked-x.base)/30)*30)+'HS','hs');});}catch(e){}}}
+  // heures sup : comptées (demi-heure commencée) ; en rendus, heures de rendu acquises (8 premières heures de la semaine ×1,25, au-delà ×1,5)
+  var hsR=settingsForYM(y*12+m).hsRendu,seen={},last=new Date(y,m+1,0).getDate();for(var dd=-6;dd<last;dd++){var mon=getMonday(new Date(y,m,1+dd)),mk=dk(mon);if(seen[mk])continue;seen[mk]=1;var sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==y*12+m)continue;
+    try{var cum=0;(calcHSWeek(mon).days||[]).slice().sort(function(a,b){return a.key<b.key?-1:1;}).forEach(function(x){if(x.worked<=x.base)return;var q=Math.ceil((x.worked-x.base)/30)*30;
+      if(hsR){var r=hsRenduFromSurplus(cum+q)-hsRenduFromSurplus(cum);cum+=q;put(x.key,'+'+hh(r)+'HS','rd');}else put(x.key,hh(q)+'HS','hs');});}catch(e){}}
   for(var i=1;i<=new Date(y,m+1,0).getDate();i++){var d=new Date(y,m,i,12),k=dk(d),c=(S.conges||{})[k],g=getVac(d);if(c||g.absent||!g.vac||g.vac==='RH'||(g.echange&&!g.ecSelf))continue;var n=0;try{n=getNuitMinDay(d);}catch(e){}if(n>0)put(k,hh(n)+'N','nt');}
-  var mj={};try{calcDimRHFerMinsMois(y,m,mj);}catch(e){}Object.keys(mj).forEach(function(k){mj[k].forEach(function(x){put(k,hh(x.min)+x.t,'mj');});});
+  var mj={};try{calcDimRHFerMinsMois(y,m,mj);}catch(e){}Object.keys(mj).forEach(function(k){mj[k].forEach(function(x){put(k,(x.r?'+':'')+hh(x.min)+x.t,x.r?'rd':'mj');});});
+  var ORD={rd:0,hs:1,nt:2,mj:3,pr:4,pn:5};Object.keys(R).forEach(function(k){R[k].sort(function(a,b){return ORD[a.c]-ORD[b.c];});});
   return R;}
 // anim : arrivée animée (onglet ouvert, autre mois) ; départ : les pastilles se replient avant d'être retirées
 function _payPaint(on,anim){var old=document.querySelectorAll('#cal .pay-bd');
@@ -2403,7 +2406,16 @@ function _payPaint(on,anim){var old=document.querySelectorAll('#cal .pay-bd');
   [].forEach.call(old,function(e){e.remove();});var M=_payDayMap(curY,curM),n=0;if(anim==null)anim=window._payYM!==curY*12+curM;window._payYM=curY*12+curM;
   [].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var L=M[e.getAttribute('data-key')];if(!L)return;var b=document.createElement('div');b.className='pay-bd';
     b.innerHTML=L.map(function(x){return '<span class="pb-'+x.c+'">'+_h(x.t)+'</span>';}).join('');e.appendChild(b);
-    if(anim&&b.animate)b.animate([{opacity:0,transform:'translateY(4px) scale(.6)'},{opacity:1,transform:'none'}],{duration:260,delay:Math.min(n++*12,240),easing:'cubic-bezier(.3,1.4,.5,1)',fill:'backwards'});});}
+    if(anim&&b.animate)b.animate([{opacity:0,transform:'translateY(4px) scale(.6)'},{opacity:1,transform:'none'}],{duration:260,delay:Math.min(n++*12,240),easing:'cubic-bezier(.3,1.4,.5,1)',fill:'backwards'});});
+  // semaine ramenée (7 h en heures sup, sur le mois où finit la semaine) : pastille sur son numéro de semaine
+  // après la mise en forme des numéros de semaine (_syncWknNow, différée, qui réécrit leur contenu ; elle les remet aussi)
+  setTimeout(function(){_payWk(anim);},20);}
+// Semaine ramenée (7 h en heures sup, sur le mois où finit la semaine) : pastille sur son numéro de semaine
+function _payWk(anim){if(!document.body.classList.contains('pc-paie'))return;var hsR=settingsForYM(curY*12+curM).hsRendu,lbl=hsR?'+'+String(Math.round(hsRenduFromSurplus(420)/60*100)/100).replace('.',',')+'HS':'7HS';
+  [].forEach.call(document.querySelectorAll('#cal td.wkn.wram'),function(td){if(td.querySelector('.pay-wk'))return;var c=td.parentNode&&td.parentNode.querySelector('.dci[data-key]');if(!c)return;
+    var mon=getMonday(new Date(c.getAttribute('data-key')+'T12:00:00')),sun=new Date(mon);sun.setDate(mon.getDate()+6);if(sun.getFullYear()*12+sun.getMonth()!==curY*12+curM)return;
+    var w;try{w=calcHSWeek(mon);}catch(e){return;}if(!w||!w.isRam)return;var b=document.createElement('div');b.className='pay-bd pay-wk';b.innerHTML='<span class="pb-'+(hsR?'rd':'hs')+'">'+lbl+'</span>';td.appendChild(b);
+    if(anim&&b.animate)b.animate([{opacity:0,transform:'translateY(4px) scale(.6)'},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.3,1.4,.5,1)',fill:'backwards'});});}
 function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{},C=S.conges||{};if(!off)_pmCgSync();[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var k=e.getAttribute('data-key'),t=off?null:S2[k];
   var c=off||t==='del'||t==='absent'?null:t||C[k],ct=null,bd=null;if(c==='cg'){ct=t==='cg'?P.cgk&&P.cgk[k]:cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
   if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}
@@ -7649,6 +7661,7 @@ function _syncWknNow(root){ // root : seulement ce calendrier (mois voisin prép
       td.style.background=cellBg;
       td.innerHTML='<div style="position:absolute;top:'+tdPad+'px;bottom:'+tdPad+'px;left:0;width:calc(100% - 4px);display:flex;align-items:center;justify-content:center;font-size:9px;border-radius:0 var(--r) var(--r) 0;background:'+bg+';color:'+color+';font-weight:'+fw+';z-index:1;box-sizing:border-box">'+num+'</div>';
     });
+    if(!root&&window._payWk)_payWk(false);
 }
 
 function gcalLoad(){

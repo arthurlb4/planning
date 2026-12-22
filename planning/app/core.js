@@ -970,7 +970,9 @@ function calcDimRHFerMinsMois(y,m,out){
       // férié compté heure par heure : la part d'une vacation après minuit compte pour le lendemain (ex. veille du 15 août jusqu'à 0h15 → 0,25 h)
       if(!sett.ferRendu){var _ap=_ferAfterMid(VAC[_rawVac],dur),_n=new Date(d);_n.setDate(d.getDate()+1);if(isFer)fer+=dur-_ap;if(_ap&&FERIES.has(dk(_n)))fer+=_ap;if(out){var _fm=(isFer?dur-_ap:0)+(_ap&&FERIES.has(dk(_n))?_ap:0);if(_fm>0)(out[key]=out[key]||[]).push({t:'F',min:_fm});}}
       if(isDim&&!sett.dimRendu){dim+=dur;if(out)(out[key]=out[key]||[]).push({t:'D',min:dur});}
-      else if(isRH&&!echange&&!sett.rhRendu){rh+=dur;if(out)(out[key]=out[key]||[]).push({t:'RH',min:dur});}}}
+      else if(isRH&&!echange&&!sett.rhRendu){rh+=dur;if(out)(out[key]=out[key]||[]).push({t:'RH',min:dur});}
+      // majorations rendues (réglages en rendus) : heures de rendu acquises ce jour (férié ×2, dimanche et RH ×0,5), pour les pastilles
+      if(out){var _rp=function(t,f){(out[key]=out[key]||[]).push({t:t,min:Math.round(dur*f/60*100)/100*60,r:1});};if(isFer&&sett.ferRendu)_rp('F',2);if(isDim&&sett.dimRendu)_rp('D',0.5);else if(!isDim&&isRH&&!echange&&sett.rhRendu)_rp('RH',0.5);}}}
   return{dim,rh,fer};
 }
 function calcHSMinsMois(y,m){
