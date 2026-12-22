@@ -1279,11 +1279,11 @@ function _suiviFacts(c,o,E,raw){var L=[],RW=[],M=function(ym){return _deMois(ym)
   if(raw)return RW;
   return '<div class="hd-card" style="padding:4px 12px 2px;margin-bottom:8px">'+(L.length?L.join('').replace('border-top:0.5px solid var(--border2);',''):'<div style="display:flex;align-items:center;gap:10px;padding:10px 2px;font-size:13px;color:var(--green)"><i class="ti ti-circle-check" style="font-size:16px"></i>Tout est à jour</div>')+'</div>';}
 // Paie de l'année (calendrier des bulletins) : tous les mois de l'année, toucher un mois ouvre sa page Paie
-// Paie de l'année : heures sup payées comparées aux deux méthodes de l'app, pour les mois où un jour changé les fait différer
-function _hsMethHtml(y){var R=[];try{R=_hsMethRows(y);}catch(e){}if(!R.length)return '';
+// Contrôle : heures sup comptées (année passée et en cours) comparées aux deux méthodes de l'app, pour les mois où un jour changé les fait différer
+function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).concat(_hsMethRows(y));}catch(e){}if(!R.length)return '';
   var nD=0,nH=0,c=function(v,p){var ok=Math.abs(v-p)<1;return '<b style="width:62px;text-align:right;'+(ok?'color:var(--green)':'color:var(--text2);font-weight:500')+'">'+fmtMin(v)+(ok?' ✓':'')+'</b>';};
   var rows=R.map(function(r){var dD=Math.abs(r.dur-r.paid),dH=Math.abs(r.hor-r.paid);if(dD<dH)nD++;else if(dH<dD)nH++;
-    return '<div class="sv-pr" style="cursor:default"><span class="l">'+ML[r.W%12]+(r.rd?' <span style="font-size:11px;color:var(--rend-text)">rendus</span>':'')+'</span><b style="width:62px;text-align:right">'+fmtMin(r.paid)+'</b>'+c(r.dur,r.paid)+c(r.hor,r.paid)+'</div>';}).join('');
+    return '<div class="sv-pr" style="cursor:default"><span class="l">'+ML[r.W%12]+' '+String(Math.floor(r.W/12)).slice(2)+(r.rd?' <span style="font-size:11px;color:var(--rend-text)">rendus</span>':'')+'</span><b style="width:62px;text-align:right">'+fmtMin(r.paid)+'</b>'+c(r.dur,r.paid)+c(r.hor,r.paid)+'</div>';}).join('');
   var v=nD>nH?'La paie et la gestion sont plus proches du calcul « Durée »':nH>nD?'La paie et la gestion sont plus proches du calcul « Hors bornes »':'Pas de tendance nette entre les deux calculs';
   return '<div class="hd-card" style="margin:0 0 14px"><div class="btit" style="margin:0 0 4px">Heures sup : calcul de la paie</div>'
     +'<div style="font-size:12px;color:var(--text3);line-height:1.4;margin-bottom:8px">Mois où un jour changé par la direction donne un total différent selon la méthode. Comptées : heures sup payées sur le bulletin (rattrapages compris) ou, pour les mois en rendus, rendus d’heures sup du tableau de gestion (semaines ramenées comprises). Les échanges entre collègues ne comptent pas.</div>'
@@ -1298,7 +1298,6 @@ function openBulletinsCal(y){
     +'<div class="st" style="display:flex;align-items:center;justify-content:space-between"><span style="'+arr+'" onclick="_svYearGo('+(y-1)+')">‹</span><span>Paie '+y+'</span><span style="'+arr+'" onclick="_svYearGo('+(y+1)+')">›</span></div><div id="sv-sal" style="padding:0 12px">'+_svSalHtml(y)+'</div>'
     +'<div style="display:flex;gap:8px;margin:14px 12px 14px"><button onclick="window._bulFrom=\'recap\';importBulletins()" style="white-space:nowrap;font-size:11px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--btn);cursor:pointer;font-family:var(--font);color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>Importer des bulletins</button>'
       +'</div>'
-    +_hsMethHtml(y)
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
   _swipeNav(function(nd){window._svYear=y+nd;openBulletinsCal(y+nd);},_navBackFn()); // glisser : année voisine ; depuis le bord gauche : page précédente
 }
@@ -4140,7 +4139,7 @@ function openMergedRenduCgModal(limit,tab){
   const {total:dispoMois,stockActif,reserved,reservedMonths,afterStep1,reservedDetail,genSnapshot}=calcTrueDispo(_viewedYM);
   try{if(_histClean())saveState();}catch(e){}
   // Suivi : toujours aujourd'hui (année en cours), quel que soit le mois affiché
-  const recapRows=_suiviSimple(NOW.getFullYear())+_ctImports();
+  const recapRows=_suiviSimple(NOW.getFullYear())+_ctImports()+_hsMethHtml();
   const dispoColor=dispoMois<=0?'var(--red)':dispoMois<120?'var(--amber)':'var(--rend-text)';
   const _as1Map={};afterStep1.forEach(function(e){_as1Map[e.ym]=e.amount;});
   const _rdByYm={};reservedDetail.forEach(function(e){_rdByYm[e.poseYm]=(_rdByYm[e.poseYm]||0)+e.amount;});
