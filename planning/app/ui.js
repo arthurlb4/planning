@@ -1292,7 +1292,7 @@ function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).conca
   var v=nD>nH?'La paie et la gestion sont plus proches du calcul « Durée »':nH>nD?'La paie et la gestion sont plus proches du calcul « Hors bornes »':'Pas de tendance nette entre les deux calculs';
   var tot=[tH?fmtMin(tH)+' rendus':'',tE?fmtEuro(Math.round(tE*100)/100):''].filter(Boolean).join(' + ');
   return '<div class="hd-card" style="margin:0 0 14px"><div class="btit" style="margin:0 0 4px">Heures sup : calcul de la paie</div>'
-    +'<div style="'+sm+';margin-bottom:8px">Mois où un jour changé par la direction donne un total différent selon la méthode. Comptées : heures sup payées sur le bulletin (rattrapages compris) ou, pour les mois en rendus, rendus d’heures sup du tableau de gestion (semaines ramenées comprises). Écart : ce que « Hors bornes » donne de plus que « Durée », en heures pour les mois en rendus, en euros sinon. Les échanges entre collègues ne comptent pas.</div>'
+    +'<div style="'+sm+';margin-bottom:8px">Comptées : bulletin, ou tableau de gestion pour les rendus. Écart : Hors bornes − Durée.</div>'
     +'<div class="sv-pr" style="cursor:default;font-size:11px;color:var(--text3)"><span class="l">variables de</span><span style="'+cw+'">comptées</span><span style="'+cw+'">Durée</span><span style="'+cw+'">Hors bornes</span><span style="width:72px;text-align:right;flex:none">écart</span></div>'
     +rows+(tot?'<div class="sv-pr" style="cursor:default;border-top:0.5px solid var(--border2);margin-top:2px;padding-top:6px"><span class="l">Total des écarts</span><b style="color:var(--red)">'+tot+'</b></div>':'')
     +'<div style="font-size:13px;color:var(--text2);margin-top:8px">'+v+' ('+R.length+' mois).</div></div>';}
