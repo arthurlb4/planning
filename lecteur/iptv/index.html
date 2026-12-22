@@ -4244,10 +4244,14 @@ document.addEventListener('click', e => {
 }, true);
 function jfClick(e) {
   if (e.target.closest('[data-jflogin]')) {
-    const url = $('#jfUrl').value, user = $('#jfUser').value.trim(), pw = $('#jfPw').value; LS.set('dev.jfurl', url); LS.set('dev.jfrurl', ($('#jfRurl') || {}).value || '');
+    let url = $('#jfUrl').value.trim(); const user = $('#jfUser').value.trim(), pw = $('#jfPw').value, ru0 = (($('#jfRurl') || {}).value || '').trim();
+    if (!url && ru0) url = ru0;                      // seule l'adresse à distance remplie : c'est l'adresse du serveur
+    LS.set('dev.jfurl', url); LS.set('dev.jfrurl', ru0 && jfFix(ru0) !== jfFix(url) ? ru0 : '');
     $('#jfErr').textContent = 'Connexion…';
-    jfLogin(url, user, pw).catch(er => { const ru = jfFix(LS.get('dev.jfrurl', '')); if (!ru || er.message !== 'Failed to fetch') throw er;
-      return jfLogin(ru, user, pw).then(() => { const o = LS.get('dev.jf', null); if (o) { o.url = jfFix(url); o.rurl = ru; LS.set('dev.jf', o); JF.alt = true; } }); }).then(() => renderVod(), er => { $('#jfErr').textContent = 'Connexion impossible : ' + (er.message === 'Failed to fetch' ? 'serveur injoignable (adresse ? Jellyfin démarré ?)' : er.message); });
+    // erreur réseau (« Failed to fetch » sur Chrome, « Load failed » sur Safari, « NetworkError » sur Firefox) : adresse à distance
+    const netErr = er => er instanceof TypeError || /failed to fetch|load failed|networkerror/i.test(er && er.message || '');
+    jfLogin(url, user, pw).catch(er => { const ru = jfFix(LS.get('dev.jfrurl', '')); if (!ru || !netErr(er)) throw er;
+      return jfLogin(ru, user, pw).then(() => { const o = LS.get('dev.jf', null); if (o) { o.url = jfFix(url); o.rurl = ru; LS.set('dev.jf', o); JF.alt = true; } }); }).then(() => renderVod(), er => { $('#jfErr').textContent = 'Connexion impossible : ' + (netErr(er) ? 'serveur injoignable (adresse ? Jellyfin démarré ? hors de chez vous : Tailscale allumé ?)' : er.message); });
     return true;
   }
   if (e.target.closest('[data-jfout]')) { LS.set('dev.jf', null); renderVod(); return true; }
