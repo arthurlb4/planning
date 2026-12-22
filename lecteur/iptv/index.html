@@ -4261,7 +4261,11 @@ function jfClick(e) {
     // erreur réseau (« Failed to fetch » sur Chrome, « Load failed » sur Safari, « NetworkError » sur Firefox) : adresse à distance
     const netErr = er => er instanceof TypeError || /failed to fetch|load failed|networkerror/i.test(er && er.message || '');
     jfLogin(url, user, pw).catch(er => { const ru = jfFix(LS.get('dev.jfrurl', '')); if (!ru || !netErr(er)) throw er;
-      return jfLogin(ru, user, pw).then(() => { const o = LS.get('dev.jf', null); if (o) { o.url = jfFix(url); o.rurl = ru; LS.set('dev.jf', o); JF.alt = true; } }); }).then(() => renderVod(), er => { $('#jfErr').textContent = 'Connexion impossible : ' + (netErr(er) ? 'serveur injoignable (adresse ? Jellyfin démarré ? hors de chez vous : Tailscale allumé ?)' : er.message); });
+      return jfLogin(ru, user, pw).then(() => { const o = LS.get('dev.jf', null); if (o) { o.url = jfFix(url); o.rurl = ru; LS.set('dev.jf', o); JF.alt = true; } }); })
+      /* sur le PC de Jellyfin, son adresse Tailscale ne répond pas toujours (VPN) : Jellyfin du PC lui-même essayé, l'adresse
+         donnée gardée comme adresse à distance (utilisée hors de chez vous) */
+      .catch(er => { const loc = 'http://localhost:8096'; if (!netErr(er) || /localhost|127\.0\.0\.1/.test(url)) throw er;
+        return jfLogin(loc, user, pw).then(() => { const o = LS.get('dev.jf', null); if (o) { o.rurl = jfFix(url); LS.set('dev.jf', o); LS.set('dev.jfurl', loc); LS.set('dev.jfrurl', jfFix(url)); } }, () => { throw er; }); }).then(() => renderVod(), er => { $('#jfErr').textContent = 'Connexion impossible : ' + (netErr(er) ? 'serveur injoignable (adresse ? Jellyfin démarré ? hors de chez vous : Tailscale allumé ?)' : er.message); });
     return true;
   }
   if (e.target.closest('[data-jfout]')) { LS.set('dev.jf', null); renderVod(); return true; }
@@ -10040,12 +10044,16 @@ function setSolo(on, win) {
   if (window.desktop && window.desktop.natif && window.desktop.win) try { window.desktop.win.act(on && win ? 'ratio1' : 'ratio0'); } catch (e) {}   // pleine fenêtre : fenêtre aux proportions de la vidéo
   if (!on && S.soloMini != null) { const pg = S.soloMini; S.soloMini = null; setHomeView(true, true, pg); }
   const fs = document.fullscreenElement || document.webkitFullscreenElement;
-  if (on && !win && !fs && !window.PREFER_NATIVE && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-  if ((!on || win) && fs && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  /* iPhone (Safari) : pas de plein écran pour la page, seulement pour la vidéo (lecteur d'iOS) ; Safari plus ancien : préfixe webkit */
+  const de = document.documentElement, iosFs = () => { try { if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); } catch (e) {} };
+  if (on && !win && !fs && !window.PREFER_NATIVE) { if (de.requestFullscreen) de.requestFullscreen().catch(iosFs); else if (de.webkitRequestFullscreen) de.webkitRequestFullscreen(); else iosFs(); }
+  if ((!on || win) && fs) { if (document.exitFullscreen) document.exitFullscreen().catch(() => {}); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); }
 }
 const isFull = () => document.body.classList.contains('solo') && !document.body.classList.contains('solowin');
 const isWin = () => document.body.classList.contains('solowin');
 document.addEventListener('fullscreenchange', () => { natMove(); });
+video.addEventListener('webkitendfullscreen', () => { if (isFull()) setSolo(false); });   // iPhone : sortie du lecteur d'iOS
+document.addEventListener('webkitfullscreenchange', () => { if (!document.webkitFullscreenElement && isFull() && !document.fullscreenElement) setSolo(false); });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isFull()) { document.body.classList.remove('ui'); setSolo(false); } });
 try { video.controlsList.add('nofullscreen'); video.disablePictureInPicture = true; } catch (e) {}
 if (!NATIVE_CTRL()) video.controls = false;          // barre de l'appli : pas celle du navigateur, même à l'arrêt
