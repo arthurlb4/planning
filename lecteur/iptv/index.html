@@ -3032,6 +3032,21 @@ setInterval(() => {
   { const on = !!(vpnSt().on); if (vpnGuard.on != null && vpnGuard.on !== on && typeof DNSB !== 'undefined') { DNSB.m = {}; LS.set('dev.dnsblock', {}); } vpnGuard.on = on; }
   vpnGuard.was = off;
 }, 4000);
+/* « Vérifier » : site de l'indexeur ouvert dans le navigateur, recherche du titre déjà faite. Adresse de recherche réglable
+   (Paramètres › Services, %s = titre) ; sinon devinée d'après le premier indexeur actif de Prowlarr (moteur du site) */
+async function ixSiteUrl(q) {
+  const tpl = (LS.get('pref.ixsite', '') || '').trim(), enc = encodeURIComponent(q);
+  if (tpl) return tpl.includes('%s') ? tpl.replace('%s', enc) : tpl + enc;
+  const c = prwConf(); if (!c) return '';
+  const l = await fetch(c.url + '/api/v1/indexer', { headers: prwH(c) }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const x = (Array.isArray(l) ? l : []).find(z => z.enable && z.protocol !== 'usenet' && Array.isArray(z.indexerUrls) && z.indexerUrls[0]); if (!x) return '';
+  const b = String(x.indexerUrls[0]).replace(/\/+$/, ''), d = String(x.definitionName || x.implementation || '').toLowerCase();
+  if (/ygg/.test(d)) return b + '/engine/search?name=' + enc + '&do=search';
+  if (/gazelle|redacted|orpheus/.test(d)) return b + '/torrents.php?searchstr=' + enc;
+  return b + '/torrents?name=' + enc;                    // sites UNIT3D (le plus courant)
+}
+async function ixVerify(q) { const u = await ixSiteUrl(q); if (!u) { toast('Indexeur inconnu : réglez son adresse de recherche dans Paramètres › Services'); return; } window.open(u, '_blank', 'noopener'); }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ixver]'); if (!b) return; e.stopPropagation(); e.preventDefault(); ixVerify(b.dataset.ixver); }, true);
 // indexeurs actifs dans Prowlarr (diagnostic d'une recherche sans résultat)
 async function prwIndexers() {
   const c = prwConf(); if (!c || !vpnOk()) return null;
@@ -3574,7 +3589,7 @@ async function vodTorSeason(it, s) {
   const desc = x => [torQ(x), torMo(x.size), torSd(x)].filter(Boolean).join(' · ');
   const head = () => !R.done ? '<p class="hint tshead">Recherche…</p>'
     : R.bp ? '<span class="tshead"></span>'                // saison complète trouvée : rien à dire (choix possible dans le lecteur)
-    : `<p class="hint tshead">${Object.keys(R.epRel).length ? 'Pas de saison complète : épisodes seuls.' : 'Rien pour la saison ' + s + ' dans vos indexeurs.'}</p>`;
+    : `<p class="hint tshead">${Object.keys(R.epRel).length ? 'Pas de saison complète : épisodes seuls.' : 'Rien pour la saison ' + s + ' dans vos indexeurs. <button class="btn" data-ixver="' + esc(name) + '" style="margin-left:8px">Vérifier</button>'}</p>`;
   const src = n => !R.done ? '' : R.bp ? '' : R.epRel[n] ? desc(R.epRel[n]) : 'introuvable';   // (saison complète : rien d'écrit)
   const list = (eps && eps.length ? eps : []).slice().sort((a, b) => a.n - b.n);
   const SP = serProg(it), vu = n => SP.seen(s, n), cur = n => !vu(n) && SP.rp && SP.rp[0] === s && SP.rp[1] === n ? SP.pct : 0;
@@ -4144,9 +4159,11 @@ function prwSettings() {
     // liens vers les outils du PC (ouverts dans le navigateur) : même machine que Prowlarr, ports habituels
     + (() => { let h = 'localhost'; try { h = new URL((c && c.url) || LS.get('dev.prwurl', 'http://localhost:9696')).hostname || h; } catch (e) {}
       const L = [['Radarr', 7878], ['Sonarr', 8989], ['Prowlarr', 9696], ['qBittorrent', 8085]];
-      return srow('Outils', 'Ouvrir dans le navigateur (adresses habituelles)', L.map(([n, p]) => `<button class="btn" data-extopen="${esc('http://' + h + ':' + p)}">${n}</button>`).join(' ')); })()
+      return srow('Site de l\'indexeur', 'Bouton « Vérifier » d\'un titre introuvable : adresse de recherche du site, %s à la place du titre (vide : devinée d\'après Prowlarr)', '', `<input class="field" id="ixSite" value="${esc(LS.get('pref.ixsite', ''))}" placeholder="https://site/torrents?name=%s" style="margin:8px 0 0" spellcheck="false">`)
+        + srow('Outils', 'Ouvrir dans le navigateur (adresses habituelles)', L.map(([n, p]) => `<button class="btn" data-extopen="${esc('http://' + h + ':' + p)}">${n}</button>`).join(' ')); })()
     + (window.desktop.ytLogin ? srow('YouTube', 'Bandes-annonces : à faire si YouTube demande de se connecter (souvent à cause d\'un VPN)', '<button class="btn" data-ytlogin>Se connecter</button>') : '');
 }
+$('#prwBox') && $('#prwBox').addEventListener('change', e => { if (e.target.id === 'ixSite') { LS.set('pref.ixsite', e.target.value.trim()); toast('Adresse de recherche enregistrée'); } });
 $('#prwBox') && $('#prwBox').addEventListener('click', async e => {
   if (e.target.closest('[data-ytlogin]')) { window.desktop.ytLogin(); return; }
   { const x = e.target.closest('[data-extopen]'); if (x) { window.open(x.dataset.extopen, '_blank', 'noopener'); return; } }
@@ -8546,13 +8563,13 @@ async function openVod(it) {
     const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get(posK(url), 0) : 0;
     if (it.jfx) { JF.link = it.jfx; JF.for = it; const ud = it.jfx.UserData || {}, jp = ud.PlaybackPositionTicks ? ud.PlaybackPositionTicks / 1e7 : 0;
       h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-jfplay><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${jp > 60 ? 'Reprendre à ' + fmtDur(jp) : 'Lecture'}</button><span class="hint" style="align-self:center">Dans Ma médiathèque</span></div>`; }
-    else if (it.tor) h += `<div class="row${(() => { const c = ixGet()[ixIdOf(it)]; return c && !c.ok ? ' nada' : ''; })()}" id="torRow" style="margin-top:14px"><span class="hint nadat">Pas encore dans vos indexeurs</span><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Toutes les versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC, sans le regarder (qBittorrent, meilleure version de moins de 20 Go)') : ''}</div>`;
+    else if (it.tor) h += `<div class="row${(() => { const c = ixGet()[ixIdOf(it)]; return c && !c.ok ? ' nada' : ''; })()}" id="torRow" style="margin-top:14px"><span class="hint nadat">Pas encore dans vos indexeurs <button class="btn" data-ixver="${esc(it.name)}" style="margin-left:8px">Vérifier</button></span><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Toutes les versions"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC, sans le regarder (qBittorrent, meilleure version de moins de 20 Go)') : ''}</div>`;
     else if (vodSrc() === 'tor') h += `<div class="row" style="margin-top:14px"><span class="split"><button class="btn primary" data-tgo><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${torLast(it) && movResumable(it) ? 'Reprendre' : 'Lecture'}</button><button class="btn primary splitc" data-pmenu title="Toutes les versions (abonnement IPTV, torrent)"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span><button class="btn" data-vlc="${esc(url)}">VLC</button>${it.kind === 'movie' && torOk() ? dlIco(0, 'data-mdl', 'Télécharger ce film sur ce PC, sans le regarder (qBittorrent, meilleure version de moins de 20 Go)') : ''}</div>`;
     else h += `<div class="row" style="margin-top:14px"><button class="btn primary" data-pmenu><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${pos > 60 ? 'Reprendre à ' + fmtDur(pos) : 'Lecture'}<svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>${pos > 60 ? `<button class="btn" data-pm="${esc(url)}" data-zero>Depuis le début</button>` : ''}${listBtn}<button class="btn" data-vlc="${esc(url)}">VLC</button></div>`;
     if (!it.jfx) setTimeout(() => jfLink(it).catch(() => {}), 0);
   } else if (it.jfx && !(it.kind === 'series' && vodSrc() === 'tor' && it.tmdb)) { h += `<div class="fbrow">${fbButtons(it, 'fbb')}</div>`; fbDone = true; h += '<div id="vodJfS"><div class="spin" style="margin:16px 0"></div></div>'; setTimeout(() => jfSeriesFiche(it), 0); }
   else if (!flat.length) h += it.tor ? (torOk() && prwConf() ? (() => { const SP = serProg(it), rp = SP.rp || [1, 1];   // série torrent : reprendre l'épisode en cours, ou le suivant
-      return `<div class="row${(() => { const c = ixGet()[ixIdOf(it)]; return c && !c.ok ? ' nada' : ''; })()}" id="torRow" style="margin-top:14px"><span class="hint nadat">Pas encore dans vos indexeurs</span><button class="btn primary" data-tsres><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${SP.rp ? (SP.pct > 0 ? 'Reprendre ' : 'Regarder ') : 'Regarder '}S${rp[0]}E${rp[1]}</button></div>`; })() : '<p class="hint" id="jfAbs" style="margin-top:14px">Série absente de votre abonnement : pas d\'épisode à lire ici (les torrents se lisent dans l\'appli Windows).</p><div id="vodJfS"></div>' + (setTimeout(() => jfSerLink(it).catch(() => {}), 0), '')) : `<div class="row" style="margin-top:14px">${listBtn}</div><p class="hint" style="margin-top:14px">Aucun épisode trouvé.</p>`;
+      return `<div class="row${(() => { const c = ixGet()[ixIdOf(it)]; return c && !c.ok ? ' nada' : ''; })()}" id="torRow" style="margin-top:14px"><span class="hint nadat">Pas encore dans vos indexeurs <button class="btn" data-ixver="${esc(it.name)}" style="margin-left:8px">Vérifier</button></span><button class="btn primary" data-tsres><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>${SP.rp ? (SP.pct > 0 ? 'Reprendre ' : 'Regarder ') : 'Regarder '}S${rp[0]}E${rp[1]}</button></div>`; })() : '<p class="hint" id="jfAbs" style="margin-top:14px">Série absente de votre abonnement : pas d\'épisode à lire ici (les torrents se lisent dans l\'appli Windows).</p><div id="vodJfS"></div>' + (setTimeout(() => jfSerLink(it).catch(() => {}), 0), '')) : `<div class="row" style="margin-top:14px">${listBtn}</div><p class="hint" style="margin-top:14px">Aucun épisode trouvé.</p>`;
   else {
     // Reprendre l'épisode en cours (ou le suivant à voir), sinon le premier
     let k0 = resumeIdx(it, flat, hist); const started = k0 >= 0; if (k0 < 0) k0 = 0;
