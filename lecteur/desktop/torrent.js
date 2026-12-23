@@ -146,8 +146,22 @@ setInterval(rangeTick, 10 * 60e3);
    recréée à chaque connexion (qBittorrent lancé avant le VPN, ou VPN reconnecté depuis). Vu deux fois de suite : redémarré
    (5 min au moins entre deux), sans toucher à son réglage de carte réseau (jamais de téléchargement sans VPN) */
 const QW = { off: 0, at: 0 };
+/* Carte réseau de qBittorrent : toujours celle du VPN, telle qu'elle existe maintenant. CyberGhost la recrée à chaque
+   connexion (nouvel identifiant Windows) : qBittorrent restait relié à l'ancienne, disparue (pastille rouge, trackers
+   injoignables). Réglée aussi si qBittorrent est sur « n'importe quelle interface » (téléchargement possible hors VPN).
+   Jamais remise sur « n'importe quelle interface » */
+async function qbtBind() {
+  if (blocked || !VG.on) return;
+  const [L, P] = await Promise.all([qbt('/api/v2/app/networkInterfaceList').catch(() => null), qbt('/api/v2/app/preferences').catch(() => null)]);
+  if (!Array.isArray(L) || !P || typeof P !== 'object') return;
+  const re = vpnRe(), vpn = L.filter(x => x && x.value && re.test(String(x.name || '')));
+  if (!vpn.length || vpn.some(x => x.value === P.current_network_interface)) return;
+  await qbt('/api/v2/app/setPreferences', { method: 'POST', body: form({ json: JSON.stringify({ current_network_interface: vpn[0].value }) }) });
+  RG.log('qBittorrent relié à la carte du VPN : ' + vpn[0].name + (P.current_network_interface ? ' (l\'ancienne n\'existait plus)' : ' (il était sur « n\'importe quelle interface »)'));
+}
 async function qbtWatch(back) {
   if (blocked || !(await qbtUp(QBT))) { QW.off = 0; return; }
+  await qbtBind().catch(e => RG.log('qBittorrent, carte du VPN : ' + e.message));
   const i = await qbt('/api/v2/transfer/info').catch(() => null);
   if (!i || i.connection_status !== 'disconnected') { QW.off = 0; return; }
   // juste après le retour du VPN : sans attendre une seconde vérification (1 min au moins entre deux redémarrages)
@@ -157,7 +171,7 @@ async function qbtWatch(back) {
   for (let k = 0; k < 30 && await qbtUp(QBT); k++) await pause(1000);
   await qbtEnsure(QBT).catch(e => RG.log('qBittorrent pas relancé : ' + e.message));
 }
-setInterval(() => { qbtWatch().catch(() => {}); }, 60e3); setInterval(cleanup, 6 * 3600e3);
+setInterval(() => { qbtWatch().catch(() => {}); }, 60e3); setTimeout(() => qbtWatch().catch(() => {}), 15e3); setInterval(cleanup, 6 * 3600e3);
 // à la fermeture de l'appli : torrents fermés, fichiers gardés ; ceux assez avancés passent à qBittorrent au lancement suivant
 process.on('exit', () => { try { if (client) client.torrents.forEach(t => idxTouch(t, t._bg || worth(t) ? { bg: 1, w: [...(t._watched || [])] } : null)); } catch (e) {} try { if (client) client.destroy(); } catch (e) {} });
 
