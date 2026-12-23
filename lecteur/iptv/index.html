@@ -4190,6 +4190,7 @@ function jfPlay(x, fit) {
     : c.url + '/Videos/' + x.Id + '/master.m3u8?MediaSourceId=' + x.Id + '&VideoCodec=h264&AudioCodec=aac&TranscodingMaxAudioChannels=2&SegmentContainer=ts'
       + jfQs(LS.get('pref.jfq', '1080')) + '&ApiKey=' + c.token;
   const aud = (x.MediaStreams || []).filter(m => m.Type === 'Audio').map(m => ({ i: m.Index, lang: m.Language || '', name: m.DisplayTitle || m.Title || m.Language || ('Piste ' + m.Index), def: !!m.IsDefault }));
+  const subs = (x.MediaStreams || []).filter(m => m.Type === 'Subtitle').map(m => ({ i: m.Index, lang: m.Language || '', name: m.DisplayTitle || m.Title || m.Language || ('Piste ' + m.Index), txt: m.IsTextSubtitleStream !== false, forced: !!m.IsForced }));
   let ja = null;
   if (aud.length > 1) { const pl = String(LS.get('pref.audio', '') || '').toLowerCase(), hit = pl && aud.find(a => lang2(a.lang) === pl || a.name.toLowerCase().includes(pl)); ja = (hit || aud.find(a => a.def) || aud[0]).i; }
   if (ja != null && !(window.desktop && window.desktop.remux)) url += '&AudioStreamIndex=' + ja;
@@ -4202,8 +4203,10 @@ function jfPlay(x, fit) {
   let it = fit && (fit.kind === 'series') === !!ep ? fit : null;
   if (!it && !ep) it = tmOf(x) ? vi('m', x) : ji;
   if (!it) it = { kind: 'series', id: 'jf' + x.SeriesId, name: x.SeriesName || '', year: 0, cover: jfImg({}, x.SeriesId), cats: [], services: [] };
-  const cur = { name: ji.name, url, group: 'Ma médiathèque', logo: ji.cover, n: 0, chno: '', vod: true, key: '', jfId: x.Id, jfConv: !(window.desktop && window.desktop.remux), jfAud: aud, jfA: ja, it, ep };
-  play(cur);
+  const cur = { name: ji.name, url, group: 'Ma médiathèque', logo: ji.cover, n: 0, chno: '', vod: true, key: '', jfId: x.Id, jfConv: !(window.desktop && window.desktop.remux), jfAud: aud, jfA: ja, jfSubs: subs, jfS: null, it, ep };
+  // sous-titres de la langue choisie la dernière fois (texte seulement : chargés à côté de la vidéo, sans reconvertir)
+  { const pl = cur.jfConv && LS.get('pref.jfsub', ''); const hit = pl && subs.find(t => t.txt && !t.forced && lang2(t.lang) === pl); if (hit) cur.jfS = hit.i; }
+  const pr = play(cur); if (cur.jfConv && cur.jfS != null) Promise.resolve(pr).then(() => jfSubLoad(cur));
   // épisode lancé hors de la fiche de la série : la série retrouvée sur TMDB par Jellyfin, dès qu'il répond
   if (ep && !fit && x.SeriesId) jfGet('/Users/' + jfConf().uid + '/Items/' + x.SeriesId).then(s => { if (tmOf(s)) { const v = vi('s', s); if (S.current && S.current.jfId === x.Id) S.current.it = v; cur.it = v; } }).catch(() => {});
   jfPost('/Sessions/Playing', { ItemId: x.Id, PositionTicks: Math.round(pos * 1e7) });
@@ -4430,6 +4433,17 @@ async function jfLink(it) {
 // qualité de la conversion Jellyfin dans le navigateur (Paramètres › Services › Jellyfin)
 /* conversion par Jellyfin : nouvelle session à chaque changement (qualité, langue). Sans identifiant de session, Jellyfin
    reprenait la conversion déjà en cours (même langue, même qualité) ; l'ancienne est arrêtée */
+// sous-titres texte de Jellyfin (SRT, ASS…) convertis en WebVTT par Jellyfin, chargés comme un fichier .srt ajouté à la main
+async function jfSubLoad(c) {
+  const j = jfConf(), t = (c.jfSubs || []).find(x => x.i === c.jfS); if (!j || !t) return;
+  try {
+    const r = await fetch(j.url + '/Videos/' + c.jfId + '/' + c.jfId + '/Subtitles/' + t.i + '/0/Stream.vtt?ApiKey=' + j.token); if (!r.ok) throw new Error(r.status);
+    const cues = parseSubs((await r.text()).replace(/^\uFEFF/, '')); if (!cues.length) throw new Error('vide');
+    if (S.current !== c) return;
+    S.extCues = cues; S.extName = 'Jellyfin · ' + (LANGS[lang2(t.lang)] || t.name); S.extOfs = 0; S.extFor = c.url;
+    loadFileCues(); setSub('f'); toast('Sous-titres : ' + (LANGS[lang2(t.lang)] || t.name)); qualBtnUpdate(c);
+  } catch (e) { toast('Sous-titres indisponibles (' + (e.message || e) + ')'); }
+}
 function jfSess(url) {
   let dev = LS.get('dev.jfdev', ''); if (!dev) { dev = 'lecteur-' + Math.random().toString(36).slice(2, 12); LS.set('dev.jfdev', dev); }
   const old = /[?&]PlaySessionId=([^&]+)/.exec(url), c = jfConf();
@@ -4728,7 +4742,7 @@ function qualBtnUpdate(c) {
   if (c && c.vod && (c.torAlts || /^torrent:|\/torrent\//.test(c.url || ''))) { b.hidden = true; return; }
   // Ma médiathèque dans un navigateur (conversion par Jellyfin) : qualité choisie pendant la lecture (données mobiles)
   try { const o = $('#jfOpt'); if (o) { o.hidden = !(c && c.jfConv && NATIVE_CTRL()); if (!o.hidden) { const k = LS.get('pref.jfq', '1080'), a = (c.jfAud || []).find(x => x.i === c.jfA);
-    o.textContent = (k === '2160' ? '4K' : k + 'p') + (a ? ' · ' + (LANGS[lang2(a.lang)] || a.lang || a.name) : '') + ' ▾'; } } } catch (e) {}
+    o.textContent = (k === '2160' ? '4K' : k + 'p') + (a ? ' · ' + (LANGS[lang2(a.lang)] || a.lang || a.name) : '') + (c.jfS != null ? ' · ST' : '') + ' ▾'; } } } catch (e) {}
   if (c && c.jfConv) { const k = LS.get('pref.jfq', '1080'); b.hidden = false; $('#qualLbl').textContent = k === '2160' ? '4K' : k + 'p'; b.classList.toggle('k4', k === '2160'); b.classList.remove('one'); return; }
   const fc = filmCur(c);
   if (fc) { const n = vodVars(c.it).length; b.hidden = false; $('#qualLbl').textContent = vodLbl(fc); b.classList.toggle('k4', vodVq(fc) === 4); b.classList.toggle('one', n < 2); return; }
@@ -4745,7 +4759,9 @@ $('#qualBtn').onclick = e => {
     const k0 = LS.get('pref.jfq', '1080'), gb = { 2160: '18 Go', 1080: '5,4 Go', 720: '2,3 Go', 480: '0,9 Go' };
     m.innerHTML = ['2160', '1080', '720', '480'].map(k => `<button data-jq="${k}"><span class="ck">${k === k0 ? '✓' : ''}</span><span class="q">${k === '2160' ? '4K' : k + 'p'}</span><span class="r">jusqu'à ${gb[k]} par heure${k === '720' ? ' · conseillé en 4G' : ''}</span></button>`).join('')
       + '<div class="r" style="padding:6px 10px 4px">Moins si le film est déjà plus léger. Gardé pour les prochains films.</div>'
-      + ((c.jfAud || []).length > 1 ? '<div class="r" style="padding:10px 10px 4px;font-weight:600">Langue</div>' + c.jfAud.map(a => `<button data-ja="${a.i}"><span class="ck">${a.i === c.jfA ? '✓' : ''}</span><span class="q" style="min-width:0">${esc(LANGS[lang2(a.lang)] || a.lang || 'Piste')}</span><span class="r">${esc(a.name)}</span></button>`).join('') : '');
+      + ((c.jfAud || []).length > 1 ? '<div class="r" style="padding:10px 10px 4px;font-weight:600">Langue</div>' + c.jfAud.map(a => `<button data-ja="${a.i}"><span class="ck">${a.i === c.jfA ? '✓' : ''}</span><span class="q" style="min-width:0">${esc(LANGS[lang2(a.lang)] || a.lang || 'Piste')}</span><span class="r">${esc(a.name)}</span></button>`).join('') : '')
+      + ((c.jfSubs || []).length ? '<div class="r" style="padding:10px 10px 4px;font-weight:600">Sous-titres</div>' + `<button data-js="-1"><span class="ck">${c.jfS == null ? '✓' : ''}</span><span class="q" style="min-width:0">Aucun</span><span class="r"></span></button>`
+        + c.jfSubs.map(t => `<button data-js="${t.i}"><span class="ck">${t.i === c.jfS ? '✓' : ''}</span><span class="q" style="min-width:0">${esc(LANGS[lang2(t.lang)] || t.lang || 'Piste')}</span><span class="r">${esc(t.name)}${t.txt ? '' : ' · incrustés (reconversion)'}</span></button>`).join('') : '');
     m.hidden = false;
   } else if (fc) {                                             // film : choix de la version, reprise au même endroit
     const fv = vodVars(c.it).slice().reverse();
@@ -4774,6 +4790,19 @@ $('#qualBtn').onclick = e => {
 };
 $('#jfOpt').addEventListener('click', e => { $('#qualMenu')._anchor = e.currentTarget; $('#qualBtn').onclick(e); });
 $('#qualMenu').addEventListener('click', e => {
+  const js = e.target.closest('[data-js]');
+  if (js) {   // Ma médiathèque dans un navigateur : sous-titres de Jellyfin
+    const c = S.current, i = +js.dataset.js; $('#qualMenu').hidden = true; if (!c || !c.jfConv) return;
+    const t = i < 0 ? null : (c.jfSubs || []).find(x => x.i === i), burnt = /&SubtitleMethod=Encode/.test(c.url);
+    LS.set('pref.jfsub', t ? lang2(t.lang) || '' : '');
+    if (t && t.txt && !burnt) { c.jfS = i; jfSubLoad(c); return; }
+    if (!t && !burnt) { c.jfS = null; S.extCues = null; clearCues(subT('f')); subT('f').mode = 'disabled'; toast('Sous-titres coupés'); qualBtnUpdate(c); return; }
+    // image (PGS, VobSub) : incrustés par Jellyfin, nouvelle conversion ; ou retour sans incrustation
+    let url = c.url.replace(/&(SubtitleStreamIndex|SubtitleMethod)=[^&]*/g, ''); if (t && !t.txt) url += '&SubtitleStreamIndex=' + i + '&SubtitleMethod=Encode';
+    url = jfSess(url); const pos = curPos(); if (pos > 10) LS.set(posK(url), Math.floor(pos));
+    const nc = Object.assign({}, c, { url, jfS: t ? i : null }); toast(t ? 'Sous-titres incrustés…' : 'Sous-titres coupés');
+    play(nc).then(() => { if (t && t.txt) jfSubLoad(nc); }); return;
+  }
   const ja = e.target.closest('[data-ja]');
   if (ja) {   // Ma médiathèque dans un navigateur : autre piste audio demandée à Jellyfin, reprise au même endroit, langue gardée
     const c = S.current, i = +ja.dataset.ja; $('#qualMenu').hidden = true; if (!c || !c.jfConv || i === c.jfA) return;
@@ -4781,7 +4810,7 @@ $('#qualMenu').addEventListener('click', e => {
     const url = jfSess(c.url.replace(/&AudioStreamIndex=\d+/, '') + '&AudioStreamIndex=' + i), pos = curPos();
     if (pos > 10) LS.set(posK(url), Math.floor(pos));
     toast('Langue : ' + (a ? LANGS[lang2(a.lang)] || a.name : i));
-    play(Object.assign({}, c, { url, jfA: i })); return;
+    { const nc = Object.assign({}, c, { url, jfA: i }); play(nc).then(() => { if (nc.jfS != null && !/&SubtitleMethod=Encode/.test(url)) jfSubLoad(nc); }); } return;
   }
   const jq = e.target.closest('[data-jq]');
   if (jq) {
@@ -4791,7 +4820,7 @@ $('#qualMenu').addEventListener('click', e => {
     const url = jfSess(c.url.replace(/&MaxStreamingBitrate=[^&]*&VideoBitrate=[^&]*&AudioBitrate=[^&]*&MaxWidth=[^&]*&MaxHeight=[^&]*/, jfQs(k))), pos = curPos();
     if (pos > 10) LS.set(posK(url), Math.floor(pos));
     toast('Qualité ' + (k === '2160' ? '4K' : k + 'p'));
-    play(Object.assign({}, c, { url })); return;
+    { const nc = Object.assign({}, c, { url }); play(nc).then(() => { if (nc.jfS != null && !/&SubtitleMethod=Encode/.test(url)) jfSubLoad(nc); }); } return;
   }
   const fb = e.target.closest('[data-fv]');
   if (fb) {
