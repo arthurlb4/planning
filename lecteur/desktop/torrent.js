@@ -617,6 +617,7 @@ async function finish() {
     if (worth(t)) { t._bg = true; bgSelect(t); idxTouch(t, { bg: 1, w: [...(t._watched || [])] }); } else { try { idxTouch(t); t.destroy({ destroyStore: false }); } catch (e) {} } });
   bgKick();
 }
+const QVF = new Map();   // empreinte → nom du fichier vidéo principal dans qBittorrent
 module.exports = function handleTorrent(req, res, u) {
   if (!u.pathname.startsWith('/torrent/')) return false;
   const json = (o, code) => { res.writeHead(code || 200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -694,7 +695,11 @@ module.exports = function handleTorrent(req, res, u) {
   if (u.pathname === '/torrent/list') { (async () => {
     const o = idxRead(), qh = Object.keys(o).filter(h => o[h].qbt), qp = {}, qs = {}, qx = {};
     let qOk = false;
-    if (qh.length && await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info?hashes=' + qh.join('|')).catch(() => null); if (Array.isArray(l)) { qOk = true; l.forEach(x => { qp[x.hash] = x.state === 'missingFiles' ? -1 : x.progress; if (/^(paused|stopped)/.test(x.state || '')) qs[x.hash] = 1; qx[x.hash] = { down: x.dlspeed || 0, eta: x.eta > 0 && x.eta < 8640000 ? x.eta : 0, peers: x.num_seeds || 0, stalled: /stalled|meta/i.test(x.state || '') }; }); } }
+    if (qh.length && await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info?hashes=' + qh.join('|')).catch(() => null); if (Array.isArray(l)) { qOk = true; l.forEach(x => { qp[x.hash] = x.state === 'missingFiles' ? -1 : x.progress; if (/^(paused|stopped)/.test(x.state || '')) qs[x.hash] = 1; qx[x.hash] = { name: x.name || '', size: x.size || x.total_size || 0, down: x.dlspeed || 0, eta: x.eta > 0 && x.eta < 8640000 ? x.eta : 0, peers: x.num_seeds || 0, stalled: /stalled|meta/i.test(x.state || '') }; }); } }
+    /* torrent de qBittorrent sans numéro d'épisode dans son nom : nom de son plus gros fichier vidéo, demandé une fois (gardé) */
+    if (qOk) await Promise.all(qh.filter(h => qx[h] && !QVF.has(h) && !/S\d{1,2}[ ._-]?E\d|\d{1,2}x\d{2}/i.test(qx[h].name)).slice(0, 10).map(async h => {
+      const f = await qbt('/api/v2/torrents/files?hash=' + h).catch(() => null);
+      if (Array.isArray(f)) { const v = f.filter(z => VIDEO.test(z.name || '')).sort((a, b) => b.size - a.size)[0]; QVF.set(h, v ? path.basename(v.name) : ''); } }));
     // fichiers supprimés à la main (explorateur Windows) : retirés de la liste (et de l'index, pour ceux gardés par l'appli)
     const gone = Object.keys(o).filter(h => !c.get(h) && (o[h].qbt ? qp[h] === -1 || (qOk && qp[h] == null) : o[h].name && !fs.existsSync(path.join(o[h].dir || DIR, o[h].name))));
     if (gone.length) { gone.forEach(h => delete o[h]); idxWrite(o); }
@@ -708,7 +713,9 @@ module.exports = function handleTorrent(req, res, u) {
       const st = t && t.ready ? (blocked ? 'vpn' : playing(t) ? 'play' : t._upause ? 'paused' : t._held ? 'held' : t._bg ? 'bg' : 'open') : e.qbt ? (qs[id] && (qp[id] || 0) < 0.999 ? 'paused' : 'qbt') : e.up ? 'paused' : e.bg ? 'wait' : 'kept';
       const hn = HN[id] || {};   // fiche du film ou de la série (titre montré à la place du nom du fichier)
       // qk : état lu dans qBittorrent (faux : qBittorrent n'a pas répondu à temps, état provisoire)
-      return { id, name: e.name, title: hn.title || '', year: hn.year || 0, kind: hn.kind || '', tmdb: hn.tmdb || 0, size: e.size || 0, at: e.at || 0, pct, qbt: !!e.qbt, qk: !e.qbt || qOk, ready: !!(t && t.ready), st, down: t && t.ready && !blocked ? t.downloadSpeed || 0 : (qx[id] || {}).down || 0, peers: t && t.ready ? t.numPeers : (qx[id] || {}).peers || 0, eta: (qx[id] || {}).eta || 0, stalled: !!(qx[id] || {}).stalled };
+      // vf : nom du fichier vidéo (numéro d'épisode quand le nom du torrent ne le dit pas) ; nom et taille de qBittorrent au besoin
+      const mf = t && t.ready ? mainFile(t) : null;
+      return { id, name: e.name || (qx[id] || {}).name || '', vf: (mf && mf.name) || QVF.get(id) || (e.qbt && (qx[id] || {}).name !== e.name ? (qx[id] || {}).name || '' : ''), title: hn.title || '', year: hn.year || 0, kind: hn.kind || '', tmdb: hn.tmdb || 0, size: e.size || (qx[id] || {}).size || 0, at: e.at || 0, pct, qbt: !!e.qbt, qk: !e.qbt || qOk, ready: !!(t && t.ready), st, down: t && t.ready && !blocked ? t.downloadSpeed || 0 : (qx[id] || {}).down || 0, peers: t && t.ready ? t.numPeers : (qx[id] || {}).peers || 0, eta: (qx[id] || {}).eta || 0, stalled: !!(qx[id] || {}).stalled };
     }).sort((a, b) => b.at - a.at);
     json(out); })().catch(e => json({ error: e.message }, 500)); return true;
   }
