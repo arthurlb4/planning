@@ -2994,6 +2994,8 @@ const vpnSt = () => { const n = Date.now(); if (!vpnSt.c || n - vpnSt.t > 2000) 
    « connecté » sans tunnel = coupé */
 const VPNR = { why: '' };
 const vpnOk = () => !vpnGuard() || (vpnSt().on && !VPNR.why);
+// raison exacte du blocage : VPN introuvable, ou VPN vu (sa carte) mais trafic hors du tunnel
+const vpnMsg = () => vpnSt().on && VPNR.why ? 'VPN « ' + (vpnSt().name || 'connecté') + ' » vu, mais ' + VPNR.why + ' : indexeur et torrents bloqués' : VPN_MSG;
 // VPN coupé en cours de route : torrents de l'appli mis en pause (connexions coupées), repris au retour du VPN
 setInterval(() => {
   if (!window.desktop || !window.desktop.vpn || !window.desktop.remux) return;
@@ -3046,7 +3048,7 @@ function prwFreshUi() {
 }
 async function prwSearch0(q, kind) {
   const c = prwConf(); if (!c) return null;
-  if (!vpnOk()) throw new Error(VPN_MSG);
+  if (!vpnOk()) throw new Error(vpnMsg());
   const cats = kind === 'movie' ? '&categories=2000' : kind === 'series' ? '&categories=5000' : '';
   // sans accents ni ponctuation : beaucoup d'indexeurs ne trouvent pas « deuxième » ou « L'Amour » tels quels
   q = String(q || '').replace(/\s*&\s*/g, ' and ').normalize('NFD')   // « & » : les publications écrivent « and »
@@ -3072,7 +3074,7 @@ function torRowHtml(x, i) {
     <div class="tac"><button class="btn primary sm" data-tpl="${i}"><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>Lire</button><button class="chip" data-tpa="${i}" data-c="${ser ? 'series' : 'films'}" title="Télécharger en entier avec qBittorrent et ranger dans Ma médiathèque">＋ ${ser ? 'Séries' : 'Films'}</button></div></div>`;
 }
 async function torQbt(x, cat, b) {
-  if (!vpnOk()) { toastLong(VPN_MSG); return false; }
+  if (!vpnOk()) { toastLong(vpnMsg()); return false; }
   if (b) { b.disabled = true; b.textContent = 'Envoi…'; }
   const j = await fetch(window.desktop.remux + '/torrent/qbt', { method: 'POST', body: JSON.stringify({ url: x.magnetUrl || x.downloadUrl, category: cat }) }).then(r => r.status === 404 ? { error: 'mettez à jour l\'appli Windows (1.21 et plus)' } : r.json()).catch(() => ({ error: 'module de l\'appli injoignable' }));
   toast(j.ok ? 'Envoyé à qBittorrent (' + (cat === 'films' ? 'Films' : 'Séries') + ') : rangé dans la médiathèque une fois téléchargé' : 'qBittorrent : ' + j.error);
@@ -3267,7 +3269,7 @@ async function torPlay(x, g, b, opts) {
       if (!y) { const m = torErrTxt(err); if (S.current && S.current.pending) setStatus('err', 'Torrent : ' + esc(m)); toastLong('Torrent : ' + m); return; }
       toast('Version indisponible chez l\'indexeur : essai d\'une autre'); torPlay(y, VT.g, b, Object.assign({}, o0, { _bad: bad, next: null, relink: 0 })); } }); }
   const src = x.magnetUrl || x.downloadUrl; if (!src || TOR.busyPlay) return;
-  if (!opts.local && !vpnOk()) { toastLong(VPN_MSG); return; }   // film complet sur le PC : rien à télécharger, pas besoin du VPN
+  if (!opts.local && !vpnOk()) { toastLong(vpnMsg()); return; }   // film complet sur le PC : rien à télécharger, pas besoin du VPN
   TOR.busyPlay = true; IX.hold = Date.now() + 60e3;   // Prowlarr libre pendant la mise en route
   const lab = b ? b.innerHTML : ''; if (b) { b.disabled = true; b.textContent = 'Connexion…'; }
   /* Le lecteur s'ouvre tout de suite (torrent choisi), l'attente des sources s'y affiche ; si on le quitte entre-temps,
@@ -10929,7 +10931,7 @@ function renderVpnBox() {
   if (window.desktop && window.desktop.vpn) {
     vpnSt.t = 0; const v = vpnSt();
     g = srow('Bloquer l\'indexeur et les torrents sans VPN', 'Aucune recherche dans Prowlarr ni torrent tant que le VPN n\'est pas connecté ; un torrent en cours se met en pause si le VPN tombe. '
-      + (v.on ? '<br>✓ VPN détecté : <code class="vh">' + esc(v.name) + '</code>' : '<br>✗ Aucun VPN détecté pour l\'instant. Cartes réseau actives : ' + (v.all && v.all.length ? chips(v.all) : 'aucune'))
+      + (v.on ? '<br>' + (VPNR.why ? '✗ VPN vu (<code class="vh">' + esc(v.name) + '</code>), mais ' + esc(VPNR.why) + ' : bloqué. Cartes réseau actives : ' + chips(v.all || []) : '✓ VPN détecté : <code class="vh">' + esc(v.name) + '</code>') : '<br>✗ Aucun VPN détecté pour l\'instant. Cartes réseau actives : ' + (v.all && v.all.length ? chips(v.all) : 'aucune'))
       + '<br>Carte du VPN (si elle n\'est pas reconnue, son nom ou une partie) : <input id="vpnIf" class="field" style="width:180px;margin:4px 0 0" placeholder="automatique" value="' + esc(LS.get('pref.vpnif', '')) + '">',
       swi('id="vpnGuardChk"', LS.get('pref.vpnguard', true) !== false));
   }
