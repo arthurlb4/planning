@@ -3826,6 +3826,8 @@ async function upFill() {
 // titre hors abonnement (fiche TMDB) : « tor » marque qu'il ne vient pas du serveur IPTV
 function virtItem(id, m, tor) {
   let v = IX.virt.get(id);
+  // déjà créé sans la langue d'origine : le titre français (retenu, ou original d'un film français) remplace l'ancien nom
+  if (v && m) { const f = (LS.get('dev.frt', {}) || {})[id] || (m.l === 'fr' && m.o ? m.o : ''); if (f && v.name !== f) v.name = f; if (m.l && !v.ol) v.ol = m.l; }
   if (!v) { v = { kind: id[0] === 's' ? 'series' : 'movie', id: 't' + id.slice(1), tmdb: +id.slice(1), name: frT(id, m.t, m.o, m.l), year: m.y || 0, cover: m.p ? 'https://image.tmdb.org/t/p/w342' + m.p : '', ol: m.l || '', tor: tor || {}, services: [], cats: [], rating: 0, added: 0, orig: m.o || '' }; IX.virt.set(id, v); }
   return v;
 }
@@ -6461,6 +6463,7 @@ function posterHtml(it, i, rank, prog) {
   const lb = '';                                         // plus d'étiquette de langue (VO, VO ?) sur les affiches
   const pg = prog ? `${prog.pct > 0 ? `<span class="pgb"><i style="width:${Math.max(3, Math.min(100, prog.pct))}%"></i></span>` : ''}${prog.lab ? `<span class="pgl">${esc(prog.lab)}</span>` : ''}` : '';
   if (!coverOf(it)) setTimeout(() => coverWatch(i), 0);
+  if (it.tmdb && !it.jfx) { const f = frtMap()[(it.kind === 'series' ? 's' : 'm') + it.tmdb]; if (f && it.name !== f) it.name = f; else if (!f) setTimeout(() => frCheck(it), 1500); }
   return `<button class="poster" data-v="${i}"><div class="im">${esc(it.name)}${coverOf(it) ? `<img src="${esc(posterUrl(coverOf(it)))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="coverMiss(this)">` : ''}${r}${vfOnly(it) ? '<span class="vfo" title="Film étranger proposé seulement en français (pas de VO)">VF seule</span>' : ''}${pg}${lb}</div><div class="pt"><span class="ptn">${esc(it.name)}</span>${noteTxt(it) ? `<span class="pnt">${esc(noteTxt(it))}</span>` : ''}${vu ? vuIco() : ''}</div><div class="py"><span>${it.year || ''}</span>${provHtml(PROV.get(itemKey(it)))}</div></button>`;
 }
 // keep : rangée toujours complète (classement, rangée personnelle) ; sinon rangée de découverte, sans les titres déjà
@@ -7105,8 +7108,37 @@ async function scFind(kind, id, t, o, y, dir) {
 /* Titre français : celui de SensCritique quand TMDB n'en a pas (titre affiché = titre original, ou fiche retrouvée par son
    réalisateur) ; film français : son titre original. Retenu pour toujours (dev.frt) et repris partout (rangées, recherche) */
 const frT = (id, t, o, l) => (LS.get('dev.frt', {}) || {})[id] || (l === 'fr' && o ? o : t);
-function frTSet(id, t) { if (!t) return; const m = LS.get('dev.frt', {}) || {}; if (m[id] !== t) { m[id] = t; LS.set('dev.frt', m); } frTPaint(id, t); }
+// titres français retenus, lus une fois (affiches : sans relire le stockage à chacune)
+let FRTM = null; const frtMap = () => FRTM || (FRTM = LS.get('dev.frt', {}) || {});
+function frTSet(id, t) { if (!t) return; const m = LS.get('dev.frt', {}) || {}; if (m[id] !== t) { m[id] = t; LS.set('dev.frt', m); } FRTM = m; frTPaint(id, t); }
 // titre français arrivé : changé tout de suite sur les affiches déjà à l'écran
+/* titres affichés sous leur nom anglais (TMDB sans traduction française) : vérifiés une fois pour toutes, en fond, un à
+   la fois — film français : titre original ; autre langue (hors anglais) : titre de SensCritique */
+const FRQ = { q: [], on: false, seen: new Set() };
+function frCheck(it) {
+  if (!it || !it.tmdb || !LS.get('pref.tmdb', '')) return; const id = (it.kind === 'series' ? 's' : 'm') + it.tmdb;
+  if (FRQ.seen.has(id)) return; FRQ.seen.add(id); const D = LS.get('dev.frchk', {}) || {}; if (D[id]) return;
+  FRQ.q.push(id); if (!FRQ.on) frRun();
+}
+async function frRun() {
+  FRQ.on = true;
+  while (FRQ.q.length) {
+    const id = FRQ.q.shift(), sk = id[0], tm = id.slice(1);
+    try {
+      const d = await tmdb('/' + (sk === 's' ? 'tv' : 'movie') + '/' + tm).catch(() => null);
+      if (d) {
+        const t = d.title || d.name || '', o = d.original_title || d.original_name || '', l = d.original_language || '', y = +String(d.release_date || d.first_air_date || '').slice(0, 4) || 0;
+        const fr = (LS.get('dev.frt', {}) || {})[id];
+        if (!fr && l === 'fr' && o && scN(o) !== scN(t)) frTSet(id, o);
+        else if (!fr && l && l !== 'en' && l !== 'fr') { const f = await scLook(sk === 's' ? 'tv' : 'movie', tm, t, o, y, t).catch(() => null);
+          if (f && f.t && !(LS.get('dev.frt', {}) || {})[id] && !/[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(f.t) && scN(f.t) !== scN(t)) frTSet(id, f.t); }
+        const D = LS.get('dev.frchk', {}) || {}; D[id] = 1; const ks = Object.keys(D); if (ks.length > 3000) ks.slice(0, 500).forEach(k => delete D[k]); LS.set('dev.frchk', D);
+      }
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 250));
+  }
+  FRQ.on = false;
+}
 function frTPaint(id, t) {
   document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || !x.tmdb || (x.kind === 'series' ? 's' : 'm') + x.tmdb !== id || x.name === t) return;
     x.name = t; const n = p.querySelector('.ptn'); if (n) n.textContent = t; });
