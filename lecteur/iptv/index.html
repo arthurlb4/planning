@@ -322,6 +322,7 @@ body.mini #homeInner::after,body.mini #agendaInner::after,body.mini #vodInner::a
 body.homeview:not(.agenda):not(.vod) #home,body.homeview.agenda #agenda,body.homeview.vod #vod{display:block}
 /* VOD façon Netflix : rangées d'affiches */
 .vtop{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-6px -24px 4px;padding:12px 24px;position:sticky;top:-6px;z-index:6;background:var(--bg0);border-bottom:.5px solid var(--border)}
+.vtabs{display:contents}   /* onglets : groupés sur téléphone (une ligne) */
 .vtop::before{content:"";position:absolute;left:0;right:0;top:-6px;height:6px;background:var(--bg0)}   /* bande au-dessus de la barre collée (marge du défilement) : même fond, hauteur constante */
 .poster .lgb{position:absolute;right:7px;bottom:7px;z-index:1;font-size:10px;font-weight:600;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.7);color:var(--text3);letter-spacing:.02em}
 .poster .lgb.vo{background:#2e7d4f;color:#fff}
@@ -1245,10 +1246,10 @@ html.verre #tip{background:rgba(44,43,41,.82);-webkit-backdrop-filter:blur(18px)
   html .vd .row.playrow{flex-wrap:nowrap;gap:6px;clear:left;padding-top:6px}html .vd .playrow .fbsep{display:none}html .vd .playrow .fbrow{margin-top:0;gap:5px}
   html .vd .playrow .btn{height:34px;padding:0 12px}html .vd .playrow .split>.btn:first-child{padding-right:10px}html .vd .playrow .split>.btn:last-child{padding:0 9px}
   /* onglets Films & séries : plus petits, sur une ligne (glissés si besoin), recherche dessous */
-  html .vtop{flex-wrap:wrap;gap:5px;row-gap:8px}
-  html .vtop .chip{height:32px;padding:0 8px;font-size:13px;flex:none}html .vtop .chip[data-reload]{width:34px;height:34px;padding:0;order:4}
-  html .vtop .searchbar{flex:1 1 0;min-width:0;max-width:none;order:3}html .vtop .chip[data-reload]{margin-left:auto}
-  html .vtop > .chip:not([data-reload]){order:1}html .vtop::before{content:'';order:2;flex-basis:100%;height:0}
+  html .vtop{flex-wrap:wrap;gap:8px}
+  html .vtop .vtabs{display:flex;flex-wrap:nowrap;gap:4px;width:100%;overflow-x:auto;scrollbar-width:none}html .vtop .vtabs::-webkit-scrollbar{display:none}
+  html .vtop .chip,html.verre .vtop .chip{height:32px;padding:0 7px;font-size:12.5px;flex:none}html .vtop .vtabs .chip{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}html .vtop .chip[data-reload]{width:34px;height:34px;padding:0;order:2}
+  html .vtop .searchbar{flex:1 1 0;min-width:0;max-width:none;order:1}html .vtop .vtabs{order:0}
   html #vodModal .sheet,html.verre #vodModal .sheet{padding:16px;overflow-x:hidden}
   html.verre #vodModal .sheet.hastr #vodTrailer{margin:-16px -16px 14px}
   /* affiches un peu plus petites ; pas de défilement de côté de la page (les rangées d'affiches défilent toujours) */
@@ -4007,7 +4008,7 @@ function fbMerge() {
 function fbFit() { const r = $('#vodDetail .row.playrow'); if (!r || !r.offsetWidth) return;
   r.classList.remove('t1', 't2', 't3'); for (const c of ['t1', 't2', 't3']) { if (r.scrollWidth <= r.clientWidth + 1) return; r.classList.add(c); } }
 addEventListener('resize', () => { clearTimeout(fbFit.t); fbFit.t = setTimeout(fbFit, 80); });
-new MutationObserver(() => { fbMerge(); clearTimeout(fbFit.t); fbFit.t = setTimeout(fbFit, 30); clearTimeout(moreClamp.t); moreClamp.t = setTimeout(() => moreClamp($('#vodDetail')), 60); }).observe($('#vodDetail'), { childList: true, subtree: true });
+new MutationObserver(() => { fbMerge(); if (typeof rpcPut === 'function') rpcPut(); clearTimeout(fbFit.t); fbFit.t = setTimeout(fbFit, 30); clearTimeout(moreClamp.t); moreClamp.t = setTimeout(() => moreClamp($('#vodDetail')), 60); }).observe($('#vodDetail'), { childList: true, subtree: true });
 $('#vodDetail').addEventListener('click', e => { if (torClick(e)) e.stopPropagation(); }, true);
 $('#vodDetail').addEventListener('click', e => {
   const rs = e.target.closest('[data-tsres]'); if (rs && V.open) { e.stopPropagation(); torSerResume(V.open.it, true); return; }
@@ -4426,11 +4427,25 @@ function rpcWatch(it) {
     again(20e3);
   })();
 }
+// bouton « Télécharger sur le PC » (film) dans la ligne de lecture ; remis si la rangée Ma liste / J'aime… est redessinée
+function rpcPut() {
+  const it = V.open && V.open.it; if (!it || it.kind !== 'movie' || !rpcConf() || !$('#rpcRow')) return false;
+  const fr = $('#vodDetail .row.playrow .fbrow'); if (!fr) return false; if (fr.querySelector('[data-rpcm]')) return true;
+  const sent = !!(LS.get('rpc.dl', {}) || {})[rpcK(it)];
+  fr.insertAdjacentHTML('beforeend', sent ? '<button class="fbb on" data-rpcm disabled title="Envoyé au PC"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Envoyé</span></button>'
+    : '<button class="fbb" data-rpcm title="Télécharger sur le PC"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Sur le PC</span></button>');
+  return true;
+}
 function rpcFiche(it) {
   const box = $('#rpcRow'); if (!box || !rpcConf() || !it || !(it.kind === 'movie' || it.kind === 'series')) return;
   tmdbInfo(it).catch(() => null).then(() => rpcWatch(it));   // identifiant TMDB connu : envoi retrouvé
   const lab = '<svg viewBox="0 0 24 24" style="width:16px;height:16px;vertical-align:-3px;margin-right:6px;fill:none;stroke:currentColor;stroke-width:2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
-  if (it.kind === 'movie') { box.innerHTML = `<div class="row" style="margin-top:10px"><button class="btn" data-rpcm>${lab}Télécharger sur le PC</button><span class="hint" id="rpcMsg" style="align-self:center"></span></div>`; return; }
+  if (it.kind === 'movie') {
+    // dans la ligne de lecture (icône, comme Ma liste, J'aime…) ; sinon bouton à part
+    box.innerHTML = '<p class="hint" id="rpcMsg" style="margin:6px 0 0"></p>';
+    const put = rpcPut;
+    setTimeout(() => { if (!put()) setTimeout(() => { if (!put() && box.isConnected && !$('#vodDetail [data-rpcm]')) box.insertAdjacentHTML('afterbegin', `<div class="row" style="margin-top:10px"><button class="btn" data-rpcm>${lab}Télécharger sur le PC</button></div>`); }, 400); }, 60);
+    return; }
   tvSeasons(it).then(T => { if (!T || !T.ns || !box.isConnected) return;
     box.innerHTML = `<div style="margin-top:10px"><span class="hint">${lab}Télécharger sur le PC :</span> ${Array.from({ length: T.ns }, (_, k) => `<button class="chip" data-rpcs="${k + 1}">Saison ${k + 1}</button>`).join(' ')}<p class="hint" id="rpcMsg" style="margin:6px 0 0"></p></div>`; }).catch(() => {});
 }
@@ -4448,7 +4463,8 @@ document.addEventListener('click', async e => {
       msg('Envoi au PC…');
       const j = await rpcKeep({ src: x.magnetUrl || x.downloadUrl, h: x.infoHash || '', ep: null, cat: 'films', tmdb: (ti && ti.id) || it.tmdb || 0, title: name, orig, year });
       if (j.error) { msg('Erreur : ' + j.error); b.disabled = false; return; }
-      b.textContent = '✓ Envoyé au PC'; msg(''); rpcSave(it, [j.h], torQ(x) + ' · ' + torMo(x.size));
+      if (b.classList.contains('fbb')) { b.classList.add('on'); b.title = 'Envoyé au PC'; b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Envoyé</span>'; } else b.textContent = '✓ Envoyé au PC';
+      msg(''); rpcSave(it, [j.h], torQ(x) + ' · ' + torMo(x.size));
     } else {
       const sn = +b.dataset.rpcs, g = { kind: 'series', tm: { id: ti && ti.id, name: d.name || it.name, orig: d.original_name || '', poster: d.poster_path || '', lang: d.original_language || it.ol || '' } };
       const R0 = torSeasonR(it, g.tm, sn, g); await R0.p;
@@ -7098,10 +7114,10 @@ async function renderVod() {
   if (!vodOn()) return;
   const all = D.items.filter(it => langVisible(it) && qualVisible(it)), movies = all.filter(i => i.kind === 'movie'), series = all.filter(i => i.kind === 'series');
   const yr = new Date().getFullYear(), byAdded = (a, b) => b.added - a.added, byRate = (a, b) => b.rating - a.rating || b.added - a.added;
-  let h = `<div class="vtop">
+  let h = `<div class="vtop"><div class="vtabs">
     ${['home:Accueil', 'movie:Films', 'series:Séries', 'hist:Historique', 'jf:' + (innerWidth <= 700 ? 'Médiathèque' : 'Ma médiathèque')].map(t => { const [k, l] = t.split(':'); return `<button class="chip${V.tab === k && !V.q ? ' on' : ''}" data-tab="${k}">${l}</button>`; }).join('')}
     ${window.desktop && window.desktop.remux && typeof torOk === 'function' && torOk() ? `<button class="chip" data-dlw title="Téléchargements de l'appli : avancement, arrière-plan, partage">Téléchargements<span class="dlc">${(window.DLW && DLW.n) || ''}</span></button>${(setTimeout(() => typeof dlPoll === 'function' && dlPoll(), 0), '')}` : ''}
-    <button class="chip" data-reload title="Recharger les catalogues depuis le serveur">↻</button>
+    </div><button class="chip" data-reload title="Recharger les catalogues depuis le serveur">↻</button>
     <label class="searchbar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="vodQ" type="search" placeholder="Titre d'un film ou d'une série" value="${esc(V.q)}" autocomplete="off"></label></div>`;
   if (!all.length && !noSub) { box.innerHTML = h + '<div class="empty">Aucun film ni série en français trouvé sur ce serveur.</div>'; return; }
   if (noSub && !LS.get('pref.tmdb', '') && !['jf', 'hist'].includes(V.tab)) { box.innerHTML = h + '<div class="empty">' + (S.pl ? 'Cette liste n\'a pas de films ni de séries (pas de connexion Xtream).' : 'Pas encore de liste.') + '<br>Sans abonnement, les films et séries viennent de TMDB : activez-le dans Paramètres › Services pour voir les tops, les nouveautés et les fiches (lecture par torrent ou Ma médiathèque).</div>'; return; }
