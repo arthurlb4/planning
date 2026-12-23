@@ -43,17 +43,17 @@ eq('Écart sans ligne', item({ id: 'reste', d: -2.1 }), 'le brut diffère encore
 // 5. Écarts de paie regroupés par bulletin, avec le mois des variables ; écarts ignorés exclus
 a.run('S.bulletins={' + YM(2026, 9) + ':{ym:' + YM(2026, 9) + '}};_bulIgn=function(){return false;};'
   + '_bulCompare=function(){return{status:"ecart",items:[' + JSON.stringify(row('panier', false, 0, 2, 0, 6)) + ',{id:"x",lbl:"X",d:-1,ign:true}]};};');
-eq('Bulletin de septembre, variables d’août', a.run('_gmPaie()'), ['- bulletin de septembre 2026 (variables d’août) :\n   • tu n’as noté aucun panier alors que j’en compte 2']);
+eq('Bulletin de septembre, variables d’août', a.run('_gmPaie()'), ['- bulletin de septembre 2026 (variables d’août) :\n\n   • tu n’as noté aucun panier alors que j’en compte 2']);
 
 // 5 bis. Heures à payer mises en rendus par le bulletin (réglage gardé) : une seule ligne, sans répéter l'écart de la même ligne
 a.run('_bulPayDiffs=function(){return{keptList:[{ym:' + YM(2026, 8) + ',k:"dimRendu",h:450,v:1}]};};'
   + '_bulCompare=function(){return{status:"ecart",items:[{id:"r:dim",d:-50,row:' + JSON.stringify(row('dim', true, 0, 450, 0, 50).row) + '}]};};');
-eq('Dimanche mis en rendus à tort', a.run('_gmPaie()'), ['- bulletin de septembre 2026 (variables d’août) :\n   • génération de rendus : tu as mis 7h30 d’heures de dimanche en rendus alors qu’elles doivent être payées']);
+eq('Dimanche mis en rendus à tort', a.run('_gmPaie()'), ['- bulletin de septembre 2026 (variables d’août) :\n\n   • génération de rendus : tu as mis 7h30 d’heures de dimanche en rendus alors qu’elles doivent être payées']);
 // Réglage qui diffère encore du bulletin (non tranché) : signalé comme un problème de génération de rendus
 a.run('_bulPayDiffs=function(){return{keptList:[],paid:[{ym:' + YM(2026, 8) + ',k:"dimRendu",h:405,v:true}]};};');
-eq('Dimanche : réglage différent du bulletin', a.run('_gmPaie()'), ['- bulletin de septembre 2026 (variables d’août) :\n   • génération de rendus : tu as mis 6h45 d’heures de dimanche en rendus alors que je les compte payées']);
+eq('Dimanche : réglage différent du bulletin', a.run('_gmPaie()'), ['- bulletin de septembre 2026 (variables d’août) :\n\n   • génération de rendus : tu as mis 6h45 d’heures de dimanche en rendus alors que je les compte payées']);
 a.run('_bulPayDiffs=function(){return{keptList:[],paid:[{ym:' + YM(2026, 8) + ',k:"dimRendu",h:405,v:false}]};};');
-eq('Dimanche payé, compté en rendus', a.run('_gmPaie()'), ['- bulletin de septembre 2026 (variables d’août) :\n   • génération de rendus : tu as payé 6h45 d’heures de dimanche alors que je les compte en rendus']);
+eq('Dimanche payé, compté en rendus', a.run('_gmPaie()'), ['- bulletin de septembre 2026 (variables d’août) :\n\n   • génération de rendus : tu as payé 6h45 d’heures de dimanche alors que je les compte en rendus']);
 // … sauf si la ligne du bulletin est ignorée
 a.run('_bulCompare=function(){return{status:"ecart",items:[{id:"r:dim",d:-50,ign:true}]};};');
 eq('Génération de rendus ignorée : pas dans le mail', a.run('_gmPaie()'), []);
@@ -81,16 +81,16 @@ eq('Mail : monétisation', a.run('_gmBuild([],null,[],[],["- 9h15 acquises en ma
   { sub: 'Monétisation d’heures de rendus', body: 'Bonjour,\n\nJe n’ai pas pu poser ces heures de rendus. Peux-tu me les monétiser :\n- 9h15 acquises en mars 2026, qui expirent fin mars 2027\n\nMerci d’avance' });
 
 // 7. Objet et texte : tutoiement, sans signature
-const m = a.run('_gmBuild(["- 18h00 acquises en juillet 2026, qui expirent fin octobre 2026"],null,["- bulletin d’août 2026 (variables de juillet) :\\n   • tu as noté 1 panier alors que j’en compte 2"])');
+const m = a.run('_gmBuild(["- 18h00 acquises en juillet 2026, qui expirent fin octobre 2026"],null,["- bulletin d’août 2026 (variables de juillet) :\\n\\n   • tu as noté 1 panier alors que j’en compte 2"])');
 eq('Objet', m.sub, 'Report d’heures qui vont expirer et corrections de paie');
 eq('Texte', m.body, 'Bonjour,\n\nPeux-tu m’accorder un report de mes heures de rendus qui vont expirer :\n- 18h00 acquises en juillet 2026, qui expirent fin octobre 2026\n\n'
-  + 'Sur mes bulletins de paie, je relève les écarts suivants :\n- bulletin d’août 2026 (variables de juillet) :\n   • tu as noté 1 panier alors que j’en compte 2\nPeux-tu vérifier s’il te plaît ?\n\nMerci d’avance');
+  + 'Sur mon bulletin d’août 2026 (variables de juillet), j’ai trouvé ces anomalies :\n\n   • tu as noté 1 panier alors que j’en compte 2\n\nPeux-tu vérifier s’il te plaît ?\n\nMerci d’avance');
 
 // Détail des jours d'heures sup (mois de travail) sous la ligne des HS
 { const r = a.run(`(function(){var sv=JSON.stringify([S.overrides||{},S.settings]);S.settings.hsRendu=false;S.settings.settingsHistory=[];var V=getVAC(),big=Object.keys(V).filter(function(x){return V[x].dur>=540&&!V[x].mixte;})[0],k=null;
     for(var i=2;i<28;i++){var d=new Date(2026,6,i,12),g=getVac(d);if(g.vac&&g.vac!=="RH"&&!g.absent&&V[g.vac]&&V[g.vac].dur<540){k=dk(d);break;}}S.overrides=S.overrides||{};S.overrides[k]={vac:big,echange:false,hsM:"duree"};
-    var L=_gmHsDays(${YM(2026, 7)}),z=JSON.parse(sv);S.overrides=z[0];S.settings=z[1];return JSON.stringify(L.filter(function(l){return l.indexOf(" "+k.slice(8).replace(/^0/,"")+" juillet (")>=0;}).map(function(l){return l.indexOf('      – ')===0&&/ : [0-9]h[0-9][0-9] [(][0-9]h[0-9][0-9] faites pour [0-9]h[0-9][0-9] prévues[)]$/.test(l);;}));})()`);
-  eq('HS : jour détaillé (jour, vacation, heures comptées, faites et prévues)', r, '[true]'); }
+    var L=_gmHsDays(${YM(2026, 7)}),z=JSON.parse(sv);S.overrides=z[0];S.settings=z[1];return JSON.stringify(L.filter(function(l){return l.indexOf(" "+k.slice(8).replace(/^0/,"")+" juillet (")>=0;}).map(function(l){return l.indexOf('      – ')===0&&/ [(][^)]+[)] : [0-9]+h[0-9][0-9]$/.test(l);;}));})()`);
+  eq('HS : jour détaillé (jour, vacation, heures comptées)', r, '[true]'); }
 
 console.log('\n' + (count - fails) + '/' + count + ' contrôles réussis');
 if (fails) process.exit(1);
