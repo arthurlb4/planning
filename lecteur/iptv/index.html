@@ -1114,6 +1114,7 @@ body.hassrc #vbar .vsrc{display:inline-flex}
 .dli.full{background:var(--ring);color:var(--bg2);cursor:default}.dli.full::before{display:none}.dli.full:hover{transform:none}
 /* trois états : vide (pas sur le PC, cliquable pour le télécharger), bleu (commencé, pas fini), plein (téléchargé) ; pas d'anneau */
 .dli::before{background:var(--track)!important}.dli.full{pointer-events:none}
+#vodDetail :is([data-mdl],[data-dlgo]).dli.full{pointer-events:auto;cursor:pointer}#vodDetail .row [data-dlgo].dli{width:34px;height:34px;align-self:center;margin-left:6px}#vodDetail .row [data-dlgo].dli svg{width:16px;height:16px}
 .mdli{font-size:12px;color:var(--text2);white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:10px}.dli.busyq{cursor:default}
 /* commencé, pas fini : le contour du rond se remplit en bleu (même bleu que les barres de la fenêtre Téléchargements, fixe : le thème
    « verre » redéfinit --blue en blanc) */
@@ -4102,7 +4103,7 @@ document.addEventListener('click', e => {
 function fbMerge() {
   const fb = $('#vodDetail .fbrow'), r = fb && fb.previousElementSibling;
   if (!r || !r.classList.contains('row') || r.classList.contains('playrow') || !r.querySelector('.btn.primary')) return;
-  r.classList.add('playrow'); const sep = document.createElement('span'); sep.className = 'fbsep'; r.append(sep, fb); fbFit();
+  r.classList.add('playrow'); const sep = document.createElement('span'); sep.className = 'fbsep'; r.append(sep, fb); dlFicheMark(); if (Date.now() - (DLW.at || 0) > 10e3) dlPoll(); fbFit();
 }
 /* tout sur une ligne : faute de place, les boutons d'avis perdent leur texte (icône seule, nom au survol), d'abord
    « Ne pas recommander » et « Déjà vu », puis « J'aime », puis « Ma liste » */
@@ -8441,7 +8442,7 @@ async function openVod(it) {
   let h = `<div class="vd"><div>${cover ? `<img class="cv" src="${esc(cover)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : '<div class="cv"></div>'}</div><div>
     <h3>${esc(it.name)}</h3><div class="mt" id="vodMeta">${esc(meta)}</div>${it.kind === 'movie' ? `<div class="mt" id="vodHdr">${hdrLine(it)}</div>` : ''}
     <div class="plot"></div>
-    <div id="vodCrew">${info.cast || info.actors ? `<div class="cr">Avec : ${esc(info.cast || info.actors)}</div>` : ''}</div>${dlFicheBtn(it)}`;
+    <div id="vodCrew">${info.cast || info.actors ? `<div class="cr">Avec : ${esc(info.cast || info.actors)}</div>` : ''}</div>`;
   const listBtn = '';
   const flat = it.kind === 'series' ? epFlat(eps) : []; let fbDone = false;   // boutons Ma liste, Vu… déjà placés (séries : au-dessus des saisons)
   if (it.kind === 'movie') {
@@ -8715,6 +8716,7 @@ $('#vodDetail').addEventListener('click', e => {
 }, true);
 $('#vodDetail').addEventListener('click', e => {
   const md = e.target.closest('#vodDetail [data-mdl]');
+  if (md && (+md.dataset.dlhas || md.classList.contains('full') || md.classList.contains('busyq'))) { e.stopPropagation(); e.preventDefault(); dlGo(); return; }   // déjà sur le PC ou en cours : la page Téléchargements
   if (md) { e.stopPropagation(); e.preventDefault(); if (md.classList.contains('full') || md.classList.contains('wait') || md.classList.contains('busyq') || !V.open) return; md.classList.add('wait');   // déjà en cours : rien à faire
     movKeep(V.open.it).finally(() => setTimeout(() => { md.classList.remove('wait'); MVH.at = 0; movDli(); }, 1500)); return; }
   const fd = e.target.closest('#vodTorS [data-fepdl], #vodTorS [data-fssdl]');
@@ -10798,14 +10800,23 @@ function dlItem(id) {
   const it = virtItem(sk + tm, { t: m.n || x.title || x.name || '', y: m.y || x.year || 0 }); if (!it.cover && m.p) it.cover = m.p; return it;
 }
 // fiche : bouton « Voir dans Téléchargements » quand ce film ou cette série a des téléchargements sur ce PC
-function dlFicheBtn(it) {
-  if (!window.desktop || !window.desktop.remux || !it || !it.tmdb) return '';
+// téléchargements de ce titre sur le PC (lancés depuis l'appli, encore présents)
+function dlCount(it) {
+  if (!window.desktop || !window.desktop.remux || !it || !it.tmdb) return 0;
   const M = LS.get('vod.tordl', {}) || {}, ids = new Set((DLW.l || []).map(x => x.id)), sk = it.kind === 'series' ? 'series' : 'movie';
-  const n = Object.keys(M).filter(h => ids.has(h) && +M[h].tmdb === +it.tmdb && (M[h].kind || 'movie') === sk).length; if (!n) return '';
-  return `<div class="row" style="margin-top:10px"><button class="btn" data-dlgo><svg class="pli" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Voir dans Téléchargements${n > 1 ? ' (' + n + ')' : ''}</button></div>`;
+  return Object.keys(M).filter(h => ids.has(h) && +M[h].tmdb === +it.tmdb && (M[h].kind || 'movie') === sk).length;
 }
-document.addEventListener('click', e => { if (!e.target.closest || !e.target.closest('[data-dlgo]')) return;
-  closeModals(); V.tab = 'dl'; V.q = ''; V.cat = null; if (document.body.classList.contains('vod')) renderVod(); else setHomeView(true, true, 'vod'); });
+/* fiche : le rond de téléchargement mène à la page Téléchargements quand le titre y est (film : son rond habituel ;
+   série : un rond ajouté sur la ligne de lecture) */
+function dlFicheMark() {
+  const it = V.open && V.open.it; if (!it) return; const n = dlCount(it), md = $('#vodDetail [data-mdl]');
+  if (md) { md.dataset.dlhas = n; if (n) md.title = 'Voir dans Téléchargements'; return; }
+  const r = $('#vodDetail .row.playrow'), b = $('#vodDetail [data-dlgo]'); if (!n) { if (b) b.remove(); return; } if (b || !r) return;
+  const sep = r.querySelector('.fbsep'), e = document.createElement('span'); e.className = 'dli full'; e.dataset.dlgo = ''; e.title = 'Voir dans Téléchargements (' + n + ')'; e.innerHTML = DLI_SVG;
+  sep ? r.insertBefore(e, sep) : r.append(e);
+}
+const dlGo = () => { closeModals(); V.tab = 'dl'; V.q = ''; V.cat = null; if (document.body.classList.contains('vod')) renderVod(); else setHomeView(true, true, 'vod'); };
+document.addEventListener('click', e => { if (!e.target.closest || !e.target.closest('[data-dlgo]')) return; e.stopPropagation(); dlGo(); }, true);
 async function dlPoll() {
   if (!window.desktop || !window.desktop.remux || typeof torOk !== 'function' || !torOk()) return;
   const L = await fetch(window.desktop.remux + '/torrent/list').then(r => r.ok ? r.json() : null).catch(() => null); if (!Array.isArray(L)) return;
@@ -10813,7 +10824,7 @@ async function dlPoll() {
      au lieu d'afficher quelques secondes un état faux (« en pause », « 0 ko ») */
   const prev = new Map((DLW.l || []).map(x => [x.id, x]));
   L.forEach((x, i) => { const p = prev.get(x.id); if (p && ((x.qbt && x.qk === false) || (!x.qbt && x.ready === false && p.ready))) L[i] = p; });
-  DLW.l = L; DLW.at = Date.now(); const act = L.filter(x => ['play', 'bg', 'held', 'vpn', 'wait'].includes(x.st));
+  DLW.l = L; DLW.at = Date.now(); if (V.open) dlFicheMark(); const act = L.filter(x => ['play', 'bg', 'held', 'vpn', 'wait'].includes(x.st));
   DLW.n = act.length; if (+LS.get('dev.dlwn', 0) !== act.length) LS.set('dev.dlwn', act.length); document.querySelectorAll('[data-dlw] .dlc').forEach(x => { x.textContent = act.length || ''; });   // pastille : téléchargements en cours
   if ($('#dlModal').classList.contains('open') || document.querySelector('#vodInner .dlview')) dlPaint();
 }
