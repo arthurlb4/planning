@@ -42,7 +42,7 @@ const VG = (() => { try { return Object.assign({ on: true, pat: '', ifn: '' }, J
 const vgSave = () => { try { fs.mkdirSync(path.dirname(VGF), { recursive: true }); fs.writeFileSync(VGF, JSON.stringify(VG)); } catch (e) {} };
 /* ifn : nom de la carte reconnue par l'appli, qui lit aussi sa description (« CyberGhost… » sous un nom comme « Ethernet 3 ») :
    ce module ne voit que les noms, il reprend donc celui-là, à la lettre */
-const vpnRe = () => { let re = VPN_RE; if (VG.ifn) { try { return new RegExp(String(VG.ifn).split('\n').filter(Boolean).map(n => '^' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').concat(VPN_RE.source).join('|'), 'i'); } catch (e) {} } if (VG.pat) { try { re = new RegExp(String(VG.pat).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch (e) {} } return re; };
+const vpnRe = () => { let re = VPN_RE; if (VG.ifn) { try { return new RegExp(String(VG.ifn).split(/[\n\t]/).filter(Boolean).map(n => '^' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').concat(VPN_RE.source).join('|'), 'i'); } catch (e) {} } if (VG.pat) { try { re = new RegExp(String(VG.pat).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch (e) {} } return re; };
 function vpnUp() {
   if (!VG.on) return true;
   const re = vpnRe();
@@ -51,7 +51,7 @@ function vpnUp() {
 /* Vérification stricte : la carte du VPN allumée ne suffit pas (VPN « connecté » sans tunnel, ou autre logiciel qui reprend la
    main sur les routes). Adresse que Windows choisirait pour joindre Internet (socket UDP « connectée » : aucun paquet envoyé),
    en IPv4 et en IPv6 : elle doit être celle de la carte du VPN ; une IPv6 hors VPN est une fuite. Toutes les 4 s */
-const ROUTE = { why: '' };
+const ROUTE = { why: '', dev: '' };   // dev : carte par laquelle passe le trafic vers Internet
 function localFor(fam, ip) {
   return new Promise(r => { let s; try { s = require('dgram').createSocket(fam); } catch (e) { return r(''); }
     const end = v => { try { s.close(); } catch (e) {} r(v); };
@@ -71,7 +71,8 @@ async function routeCheck() {
   if (v6 && !/^fe80:/.test(v6) && !mine.has(v6)) v6leak = await new Promise(r => { const sk = require('net').connect({ host: '2606:4700:4700::1111', port: 443, family: 6, timeout: 3000 });
     const end = v => { try { sk.destroy(); } catch (e) {} r(v); }; sk.on('connect', () => end(true)); sk.on('timeout', () => end(false)); sk.on('error', () => end(false)); });
   // carte par laquelle passe vraiment le trafic (diagnostic : « Ethernet » = fuite, autre carte du VPN = à ajouter)
-  const via = v4 && !mine.has(v4) ? (Object.entries(os.networkInterfaces()).find(([, l]) => (l || []).some(a => String(a.address).toLowerCase() === v4)) || [''])[0] : '';
+  const dev = v4 ? (Object.entries(os.networkInterfaces()).find(([, l]) => (l || []).some(a => String(a.address).toLowerCase() === v4)) || [''])[0] : '';
+  ROUTE.dev = dev; const via = v4 && !mine.has(v4) ? dev : '';
   const why = v4 && !mine.has(v4) ? 'le trafic Internet ne passe pas par le VPN' + (via ? ' (il passe par « ' + via + ' »)' : '') : v6leak ? 'fuite IPv6 (désactivez IPv6 dans le VPN)' : '';
   if (why !== ROUTE.why) RG.log('VPN : ' + (why || 'trafic de nouveau dans le tunnel'));
   ROUTE.why = why;
@@ -154,10 +155,13 @@ async function qbtBind() {
   if (blocked || !VG.on) return;
   const [L, P] = await Promise.all([qbt('/api/v2/app/networkInterfaceList').catch(() => null), qbt('/api/v2/app/preferences').catch(() => null)]);
   if (!Array.isArray(L) || !P || typeof P !== 'object') return;
-  /* d'abord les cartes du VPN allumées en ce moment (noms et descriptions donnés par l'appli : « NordLynx »…), pas une carte
-     d'un ancien VPN restée installée (CyberGhost après le passage à NordVPN) ; sinon reconnues par leur nom */
-  const up = new Set(String(VG.ifn || '').split('\n').filter(Boolean).map(n => n.toLowerCase())), nm = x => String(x.name || '').toLowerCase();
-  let vpn = L.filter(x => x && x.value && up.has(nm(x)));
+  /* la carte par laquelle passe vraiment le trafic (NordLynx), pas une autre carte de VPN allumée sans servir (TAP-Windows
+     d'OpenVPN) : nom et description de chaque carte donnés par l'appli, carte du trafic vue ici */
+  const lines = String(VG.ifn || '').split('\n').filter(Boolean).map(l => l.split('\t').filter(Boolean).map(n => n.toLowerCase()));
+  const up = new Set([].concat(...lines)), nm = x => String(x.name || '').toLowerCase();
+  const live = ROUTE.dev ? lines.find(l => l[0] === ROUTE.dev.toLowerCase()) : null;
+  let vpn = live ? L.filter(x => x && x.value && live.includes(nm(x))) : [];
+  if (!vpn.length && !ROUTE.dev) vpn = L.filter(x => x && x.value && up.has(nm(x))).slice(0, lines.length === 1 ? 1 : 0);   // une seule carte : sans hésitation
   if (!vpn.length) { const re = vpnRe(), r = L.filter(x => x && x.value && re.test(String(x.name || ''))); if (!up.size || r.length === 1) vpn = r; }   // plusieurs candidates sans certitude : on ne touche à rien
   if (!vpn.length || vpn.some(x => x.value === P.current_network_interface)) return;
   await qbt('/api/v2/app/setPreferences', { method: 'POST', body: form({ json: JSON.stringify({ current_network_interface: vpn[0].value }) }) });
