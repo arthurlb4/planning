@@ -8803,7 +8803,7 @@ $('#vodDetail').addEventListener('click', e => {
 }, true);
 $('#vodDetail').addEventListener('click', e => {
   const md = e.target.closest('#vodDetail [data-mdl]');
-  if (md && (+md.dataset.dlhas || md.classList.contains('full') || md.classList.contains('busyq'))) { e.stopPropagation(); e.preventDefault(); dlGo(); return; }   // déjà sur le PC ou en cours : la page Téléchargements
+  if (md && (md.classList.contains('full') || md.classList.contains('busyq') || (+md.dataset.dlhas && !md.classList.contains('mid')))) { e.stopPropagation(); e.preventDefault(); dlGo(); return; }   // déjà sur le PC ou en cours : la page Téléchargements
   if (md) { e.stopPropagation(); e.preventDefault(); if (md.classList.contains('full') || md.classList.contains('wait') || md.classList.contains('busyq') || !V.open) return; md.classList.add('wait');   // déjà en cours : rien à faire
     movKeep(V.open.it).finally(() => setTimeout(() => { md.classList.remove('wait'); MVH.at = 0; movDli(); }, 1500)); return; }
   const fd = e.target.closest('#vodTorS [data-fepdl], #vodTorS [data-fssdl]');
@@ -10991,7 +10991,13 @@ document.addEventListener('click', async e => { if (!e.target.closest || !e.targ
       torEpPlay({ it, s: sn, g, eplist: eps.length ? eps : [{ n }], R: null }, tx, n, 0); return; }
     torPlayHave(it, x.id, null, false, true); return; }
   const pb = e.target.closest('[data-dlpause]');
-  if (pb) { pb.disabled = true; await fetch(window.desktop.remux + '/torrent/pause?id=' + pb.dataset.dlpause + '&on=' + pb.dataset.on, { method: 'POST' }).catch(() => {}); dlPoll(); return; }
+  if (pb) { pb.disabled = true; const id = pb.dataset.dlpause, on = pb.dataset.on === '1';
+    const j = await fetch(window.desktop.remux + '/torrent/pause?id=' + id + '&on=' + (on ? 1 : 0), { method: 'POST' }).then(r => r.json()).catch(() => null);
+    if (!j || j.error) { toast((on ? 'Pause' : 'Reprise') + ' impossible' + (j && j.error ? ' : ' + j.error : '')); pb.disabled = false; return; }
+    // état relu tout de suite, puis vérifié (qBittorrent met parfois quelques secondes) ; toujours en pause : dit
+    DLW.at = 0; await dlPoll();
+    if (!on) setTimeout(async () => { await dlPoll(); const x = (DLW.l || []).find(z => z.id === id); if (x && x.st === 'paused') toast('qBittorrent n\'a pas repris ce téléchargement'); }, 4000);
+    return; }
   const b = e.target.closest('[data-dldel]');
   // ligne (hors boutons) : la fiche du film ou de la série
   if (!b) { const fb = !e.target.closest('button') && e.target.closest('[data-dlfiche]'); if (fb) { const it = dlItem(fb.dataset.dlfiche); if (it) { $('#dlModal').classList.remove('open'); openVod(it); } } return; }

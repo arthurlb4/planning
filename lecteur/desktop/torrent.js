@@ -752,9 +752,11 @@ module.exports = function handleTorrent(req, res, u) {
       const h = String(u.searchParams.get('id') || '').toLowerCase(), on = u.searchParams.get('on') === '1'; if (!/^[0-9a-f]{40}$/.test(h)) return json({ error: 'id' }, 400);
       const o = idxRead(), e = o[h], t = c.get(h);
       if (t) { t._upause = on; idxTouch(t, { up: on ? 1 : 0, bg: t._bg ? 1 : undefined }); if (!on && t._held && !blocked) { t._held = false; try { t.resume(); } catch (er) {} if (t._bg) bgSelect(t); } bgKick(); }
-      else if (e && e.qbt) { if (await qbtUp(QBT)) { const b = () => new URLSearchParams({ hashes: h });
-        await qbt('/api/v2/torrents/' + (on ? 'stop' : 'start'), { method: 'POST', body: b() }).catch(() => qbt('/api/v2/torrents/' + (on ? 'pause' : 'resume'), { method: 'POST', body: b() })).catch(() => {}); QL.at = 0; } }
-      else if (e) { if (on) e.up = 1; else delete e.up; idxWrite(o); }
+      // dans qBittorrent (aussi quand l'appli l'a encore ouvert : film lu puis passé à qBittorrent)
+      if (e && e.qbt) { if (!(await qbtUp(QBT))) return json({ error: 'qBittorrent ne répond pas' }); const b = () => new URLSearchParams({ hashes: h });
+        let ok = true; await qbt('/api/v2/torrents/' + (on ? 'stop' : 'start'), { method: 'POST', body: b() }).catch(() => qbt('/api/v2/torrents/' + (on ? 'pause' : 'resume'), { method: 'POST', body: b() })).catch(() => { ok = false; }); QL.at = 0;
+        if (!ok) return json({ error: 'qBittorrent a refusé' }); }
+      else if (e && !t) { if (on) e.up = 1; else delete e.up; idxWrite(o); }
       json({ ok: true });
     })().catch(er => json({ error: er.message }, 500));
     return true;
