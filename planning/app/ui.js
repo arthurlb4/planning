@@ -2206,17 +2206,16 @@ function gestMailSend(){
   var R=on('gm-rep')?_gmRep(window._gmRepYms):[],X=on('gm-lost')?_gmLost():[],Mo=on('gm-mon')?_gmMonet():[],H=on('gm-rh')?_gmRh():null,P=on('gm-paie')?_gmPaie():[];
   if(!R.length&&!X.length&&!Mo.length&&!H&&!P.length){alert('Rien à demander : cocher au moins un point.');return;}
   var m=_gmBuild(R,H,P,X,Mo);_gmCopyPage(m.sub,m.body);}
-// Mail rédigé : objet et texte affichés, chacun avec son bouton Copier (à coller dans la messagerie)
+// Mail rédigé : texte affiché avec son bouton Copier (à coller dans la messagerie)
 function _gmCopyPage(sub,body){window._gmM={sub:sub,body:body};
   var fs='width:100%;box-sizing:border-box;font:inherit;font-size:14px;color:var(--text);background:var(--bg2,rgba(255,255,255,.04));border:0.5px solid var(--border);border-radius:10px;padding:10px 12px';
   var lb=function(t,w){return '<div style="display:flex;align-items:center;justify-content:space-between;margin:12px 2px 6px"><span style="font-size:12px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em">'+t+'</span><button class="mb" style="flex:none;padding:6px 14px;font-size:13px" onclick="_gmCopy(\''+w+'\',this)">Copier</button></div>';};
   document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet"><div class="sh"></div><div class="st">Mail au gestionnaire</div>'
-    +'<div style="font-size:13px;color:var(--text2);line-height:1.4">Le texte est copié : collez-le dans votre messagerie. L’objet se copie à part.</div>'
-    +lb('Objet','sub')+'<input readonly id="gm-sub" style="'+fs+'" value="'+_h(sub)+'">'
+    +'<div style="font-size:13px;color:var(--text2);line-height:1.4">Le texte est copié : collez-le dans votre messagerie.</div>'
     +lb('Texte','body')+'<textarea readonly id="gm-body" style="'+fs+';height:46vh;resize:vertical;line-height:1.45">'+_h(body)+'</textarea>'
     +'<div class="mbtns" style="margin-top:14px"><button class="mb" onclick="openGestMail(window._gmRepYms)">Retour</button><button class="mb pri" onclick="openMergedRenduCgModal(6,2)">Terminé</button></div></div></div>';
   _gmCopy('body');}
-function _gmCopy(w,btn){var t=(window._gmM||{})[w]||'',ok=function(){_haptic&&_haptic();if(btn){btn.textContent='Copié ✓';setTimeout(function(){btn.textContent='Copier';},1600);}else{var b=document.querySelectorAll('#modal-root .mb')[1];if(b){b.textContent='Copié ✓';setTimeout(function(){b.textContent='Copier';},1600);}}};
+function _gmCopy(w,btn){var t=(window._gmM||{})[w]||'',ok=function(){_haptic&&_haptic();if(btn){btn.textContent='Copié ✓';setTimeout(function(){btn.textContent='Copier';},1600);}else{var b=document.querySelectorAll('#modal-root .mb')[0];if(b){b.textContent='Copié ✓';setTimeout(function(){b.textContent='Copier';},1600);}}};
   var fb=function(){var e=document.getElementById(w==='sub'?'gm-sub':'gm-body');if(!e)return;e.removeAttribute('readonly');e.select();try{document.execCommand('copy');ok();}catch(x){}e.setAttribute('readonly','');try{window.getSelection().removeAllRanges();}catch(x){}};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb();}
 
