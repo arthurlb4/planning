@@ -2677,31 +2677,21 @@ async function _rhRenderOriginal(){var box=document.getElementById('rh-orig');if
       await _loadScript(_EXJS);var wb=new ExcelJS.Workbook();await wb.xlsx.load(u.buffer);window._rhOrig={at:at,html:_rhOrigHtml(wb)};}
     box=document.getElementById('rh-orig');if(box)box.innerHTML=window._rhOrig.html+'<div style="font-size:11px;color:var(--text3);margin:8px 2px 0">Le fichier tel qu’importé. Faire glisser pour le parcourir.</div>';}
   catch(e){box=document.getElementById('rh-orig');if(box)box.innerHTML=_rhSheetHtml((S.profile.rhTable||{}).cells||{})+'<div style="font-size:11px;color:var(--text3);margin:8px 2px 0;line-height:1.4">Fichier original '+(e.message==='absent'?'pas encore gardé : réimporter le tableau pour le voir avec sa mise en page':'injoignable')+'. Ici, la feuille recréée à partir des valeurs.</div>';}}
-function _rhView(mode){var rh=_rhStored();if(!rh){_infoToast('Aucun tableau gardé');return;}
-  if(mode==null)mode=window._rhViewMode||'sheet';window._rhViewMode=mode;
-  var o=S.profile.rhTable||{},ed=rh.edition,fd=function(d){return d?new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),12).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'2-digit'}):'';},
-    hm=function(v){return v?fmtMin(Math.round(v)):'—';},T=rh.tot||{},
-    tl=[['Stock au 31/12',T.stock2025],['Conso sur stock',T.consoStock],['Stock actualisé',T.stockAct],['Cumul acquisitions',T.cumAcq],['Cumul consommations',T.cumCons],['Cumul soldes',T.cumSol]].filter(function(x){return x[1]!=null;});
-  var th='padding:6px 6px;font-size:11px;font-weight:600;color:var(--text3);text-align:right;white-space:nowrap',td='padding:6px 6px;font-size:13px;text-align:right;white-space:nowrap;border-top:0.5px solid var(--border2)';
-  var rows=rh.lines.filter(function(l){return l.nature||l.acq||l.cons||l.solde||l.stock||l.com;}).map(function(l){
-    var v=l.rep?(l.validRep||l.valid):l.valid,vd=v?new Date(v.getUTCFullYear(),v.getUTCMonth(),v.getUTCDate(),12):null,al=l.solde>0&&vd&&vd<ed;
-    return '<tr'+(al?' style="background:rgba(200,128,72,.14)"':'')+'><td style="'+td+';text-align:left">'+_h(MCs[l.ym%12]+' '+String(Math.floor(l.ym/12)).slice(2))+'</td><td style="'+td+';text-align:left">'+_h(l.nature||(l.stock?'Stock':''))+'</td>'
-      +'<td style="'+td+'">'+hm(l.acq)+'</td><td style="'+td+'">'+hm(l.cons||l.stock)+'</td><td style="'+td+(l.solde>0?';font-weight:600':'')+'">'+hm(l.solde)+'</td>'
-      +'<td style="'+td+(al?';color:var(--orange)':'')+'">'+(v?fd(v):'')+(l.rep?' <span style="color:var(--text3)">(+'+l.rep*3+' m)</span>':'')+'</td></tr>'
-      +(l.com?'<tr'+(al?' style="background:rgba(200,128,72,.14)"':'')+'><td colspan="6" style="padding:0 6px 6px;font-size:11px;color:var(--text3);text-align:left;white-space:normal">'+_h(l.com)+'</td></tr>':'');}).join('');
-  document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet tabmod"><div class="sh"></div>'
-    +_navPage('gestion-t','Tableau',function(){_rhView(mode);})
-    +'<div class="st" style="text-align:center">Tableau du '+ed.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+'</div>'
-    +(o.name?'<div style="text-align:center;font-size:11px;color:var(--text3);margin:-6px 0 12px">'+_h(o.name)+'</div>':'')
-    +'<div style="display:flex;justify-content:center;margin:-2px 0 12px"><button class="adj-pill" style="width:auto;padding:0 14px;height:30px;font-size:13px" onclick="_rhOpenOriginal()"><i class="ti ti-file-spreadsheet" style="margin-right:5px"></i>Fichier original'+(S.profile.rhFile&&S.profile.rhFile.name===o.name?'':' (si gardé)')+'</button></div>'
-    +'<div class="vseg" style="display:flex;background:var(--btn);border-radius:999px;padding:3px;gap:2px;margin:0 0 12px">'+[['sheet','Feuille Excel'],['read','Lu par l’app']].map(function(x){return '<button onclick="_rhView(\''+x[0]+'\')" style="flex:1;border:none;font:inherit;font-size:13px;padding:7px 4px;border-radius:999px;cursor:pointer;background:'+(mode===x[0]?'var(--btn-a,rgba(255,250,243,.16))':'none')+';color:'+(mode===x[0]?'var(--text)':'var(--text2)')+';font-weight:'+(mode===x[0]?'600':'400')+'">'+x[1]+'</button>';}).join('')+'</div>'
-    +(mode==='sheet'?'<div id="rh-orig">'+(window._rhOrig&&S.profile.rhFile&&window._rhOrig.at===S.profile.rhFile.at?window._rhOrig.html:'<div style="padding:30px 0;text-align:center;font-size:13px;color:var(--text3)">Ouverture du fichier…</div>')+'</div>':'')
-    +(mode==='sheet'?'':(tl.length?'<div class="hd-card" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;padding:12px 14px;margin-bottom:10px">'+tl.map(function(x){return '<div style="font-size:11px;color:var(--text3)">'+x[0]+'<b style="display:block;font-size:15px;color:var(--text);font-weight:600">'+fmtMin(Math.round(x[1]))+'</b></div>';}).join('')+'</div>':'')
-    +'<div class="hd-card" style="padding:4px 4px 6px;overflow-x:auto"><table style="width:100%;border-collapse:collapse"><tr><th style="'+th+';text-align:left">Mois</th><th style="'+th+';text-align:left">Nature</th><th style="'+th+'">Acquis</th><th style="'+th+'">Conso</th><th style="'+th+'">Solde</th><th style="'+th+'">Validité</th></tr>'+rows+'</table></div>'
-    +'<div style="font-size:11px;color:var(--text3);margin:8px 2px 0;line-height:1.4">En orange : heures dont la validité est passée, encore comptées dans le solde (« Alerte » du gestionnaire).</div>')
-    +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
-  if(mode==='sheet')_rhRenderOriginal();
-}
+// Voir le tableau : la feuille Excel seule, en plein écran par-dessus l'app (toute la largeur) ; la page dessous reste telle quelle
+function _rhView(){var rh=_rhStored();if(!rh){_infoToast('Aucun tableau gardé');return;}_haptic();
+  var old=document.getElementById('rh-full');if(old)old.remove();var o=S.profile.rhTable||{},ed=rh.edition;
+  var L=document.createElement('div');L.id='rh-full';L.setAttribute('role','dialog');
+  L.style.cssText='position:fixed;inset:0;z-index:1200;background:var(--bg0);display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  L.innerHTML='<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:0.5px solid var(--border2)"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">Tableau du '+ed.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+'</div>'
+    +(o.name?'<div style="font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+_h(o.name)+'</div>':'')+'</div>'
+    +'<button onclick="_rhViewClose()" aria-label="Fermer" style="flex:none;width:34px;height:34px;border-radius:50%;border:none;background:var(--btn);color:var(--text);font-size:18px;cursor:pointer"><i class="ti ti-x"></i></button></div>'
+    +'<div id="rh-orig" style="flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 12px">'+(window._rhOrig&&S.profile.rhFile&&window._rhOrig.at===S.profile.rhFile.at?window._rhOrig.html:'<div style="padding:30px 0;text-align:center;font-size:13px;color:var(--text3)">Ouverture du fichier…</div>')+'</div>';
+  document.body.appendChild(L);document.body.classList.add('rh-full-on');
+  if(L.animate)L.animate([{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.9,.3,1)'});
+  window._rhEsc=function(e){if(e.key==='Escape'){e.stopPropagation();_rhViewClose();}};document.addEventListener('keydown',window._rhEsc,true);
+  _rhRenderOriginal();}
+function _rhViewClose(){var L=document.getElementById('rh-full');document.body.classList.remove('rh-full-on');if(window._rhEsc){document.removeEventListener('keydown',window._rhEsc,true);window._rhEsc=null;}if(!L)return;
+  if(!L.animate){L.remove();return;}var a=L.animate([{opacity:1},{opacity:0,transform:'translateY(16px)'}],{duration:160,easing:'ease'});a.onfinish=function(){L.remove();};}
 // Ligne d'un mois d'acquisition (Rendus, accueil) : son détail (rendus acquis par sorte et par semaine) se déplie dessous
 function _mmRendHtml(ym){window._mmRet=1;var h='';try{openMergedMoisModal(ym,0);h=typeof window._mmRet==='string'?window._mmRet:'';}finally{window._mmRet=0;}return h;}
 function _rdOpenMonth(ym,row){
