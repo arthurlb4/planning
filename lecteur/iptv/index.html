@@ -4567,6 +4567,20 @@ function rpcPut() {
     : '<button class="fbb" data-rpcm title="Télécharger sur le PC"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Sur le PC</span></button>');
   return true;
 }
+/* iPhone (PC à distance) : à l'ouverture de la fiche d'un film, recherche dans les indexeurs par le PC (une seule
+   recherche rapide) ; introuvable : bouton « Sur le PC » grisé et titre écarté de Notre sélection (comme dans l'appli) */
+async function rpcIxCheck(it) {
+  try {
+    const ti = await tmdbInfo(it).catch(() => null), d = (ti && ti.d) || {}, year = it.year || +String(d.release_date || '').slice(0, 4) || 0;
+    const rel = await torFindMovie([d.title || it.name, d.original_title || '', it.name], year, true);
+    if (!V.open || V.open.it !== it) return;
+    const ok = rel.some(y => (y.seeders || 0) >= 1 && !(y._t || torTags(y.title)).cam);
+    if (ok) return;
+    ixNone(it, d.release_date || '');
+    const b = $('#vodDetail [data-rpcm]'); if (b && !b.classList.contains('on')) { b.disabled = true; b.title = 'Pas encore dans vos indexeurs'; const sp = b.querySelector('span'); if (sp) sp.textContent = 'Introuvable'; b.style.opacity = '.45'; }
+    const m = $('#rpcMsg'); if (m) m.textContent = 'Pas encore dans vos indexeurs';
+  } catch (e) {}
+}
 function rpcFiche(it) {
   const box = $('#rpcRow'); if (!box || !rpcConf() || !it || !(it.kind === 'movie' || it.kind === 'series')) return;
   tmdbInfo(it).catch(() => null).then(() => rpcWatch(it));   // identifiant TMDB connu : envoi retrouvé
@@ -4574,6 +4588,7 @@ function rpcFiche(it) {
   if (it.kind === 'movie') {
     // dans la ligne de lecture (icône, comme Ma liste, J'aime…) ; sinon bouton à part
     box.innerHTML = '<p class="hint" id="rpcMsg" style="margin:6px 0 0"></p>';
+    if (!(LS.get('rpc.dl', {}) || {})[rpcK(it)]) rpcIxCheck(it);
     const put = rpcPut;
     setTimeout(() => { if (!put()) setTimeout(() => { if (!put() && box.isConnected && !$('#vodDetail [data-rpcm]')) box.insertAdjacentHTML('afterbegin', `<div class="row" style="margin-top:10px"><button class="btn" data-rpcm>${lab}Télécharger sur le PC</button></div>`); }, 400); }, 60);
     return; }
@@ -7453,7 +7468,7 @@ async function renderVod() {
         const pr = []; prix.forEach(p => p.l.slice(0, 12).forEach(it => { const y = p.y.get('m' + (it.tmdb || '')) || it.year || ''; pr.push([it, (SHORT[p.n] || p.n) + (y ? ' ' + y : '')]); }));
         /* vos goûts d'abord (2 titres « Pour vous » sur 3), et les grosses sorties (nouveautés VOD, cinéma, top 10 Netflix) :
            parmi elles, celles proches de vos goûts passent devant ; déjà vus, aimés ou commencés écartés */
-        const ok = it => !seen.has(itemKey(it)) && !mixHid(it) && !((f => f && (f.seen || f.no))(fbOf(it))) && !(vodSrc() === 'tor' && ixGone(it))   // absent des indexeurs : écarté, ck = (V.fy && V.fy.ck) || new Set(), tk = it => (it.kind === 'series' ? 's' : 'm') + (it.tmdb || '');
+        const ok = it => !seen.has(itemKey(it)) && !mixHid(it) && !((f => f && (f.seen || f.no))(fbOf(it))) && !((vodSrc() === 'tor' || rpcConf()) && ixGone(it))   // absent des indexeurs : écarté (iPhone : vu en ouvrant sa fiche), ck = (V.fy && V.fy.ck) || new Set(), tk = it => (it.kind === 'series' ? 's' : 'm') + (it.tmdb || '');
         const FYL = ((V.fy && V.fy.all) || []).filter(ok).map(it => [it, 'Pour vous']);
         const big = [], bseen = new Set();
         [[vNew, 'Nouveau en VOD'], [cin, 'Au cinéma'], [nfx, 'Top 10 Netflix']].forEach(([l, w]) => l.slice(0, 20).forEach((it, i) => { if (!ok(it) || bseen.has(it)) return; bseen.add(it); big.push({ it, w, sc: (ck.has(tk(it)) ? 2 : 0) + 1 - i / 20 }); }));
