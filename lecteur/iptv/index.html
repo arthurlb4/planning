@@ -3757,19 +3757,22 @@ const UPC = { data: null, run: false, at: 0 };
 async function upFill() {
   if (UPC.run || (UPC.data && Date.now() - UPC.at < 864e5) || !LS.get('pref.tmdb', '')) return; UPC.run = true;
   try {
-    const c = await DB.cacheGet('upc1').catch(() => null);
+    const c = await DB.cacheGet('upc2').catch(() => null);
     if (c && Date.now() - c.at < 864e5) { UPC.data = c.data; UPC.at = c.at; vodCacheClear(); ixRefresh(); }
     else {
       const d0 = new Date().toISOString().slice(0, 10), d1 = new Date(Date.now() + 183 * 864e5).toISOString().slice(0, 10), ids = [], meta = {};
       const get = (path, q) => tmdb(path, q).then(j => (j && j.results) || []).catch(() => []);
-      const [tv1, tv2, mv1, mv2] = await Promise.all([
+      const [tv1, tv2, tv3, mv1, mv2] = await Promise.all([
         get('/discover/tv', { 'first_air_date.gte': d0, 'first_air_date.lte': d1, sort_by: 'popularity.desc', page: 1 }), get('/discover/tv', { 'first_air_date.gte': d0, 'first_air_date.lte': d1, sort_by: 'popularity.desc', page: 2 }),
+        get('/discover/tv', { 'first_air_date.gte': d0, 'first_air_date.lte': d1, sort_by: 'popularity.desc', page: 3 }),
         get('/movie/upcoming', { region: 'FR', page: 1 }), get('/movie/upcoming', { region: 'FR', page: 2 })]);
       const add = (r, k) => { const dt = r.release_date || r.first_air_date || ''; if (!dt || dt < d0 || !r.poster_path) return; const id = k + r.id; if (meta[id]) return;
         meta[id] = { k, t: r.title || r.name || '', o: r.original_title || r.original_name || '', y: +dt.slice(0, 4) || 0, p: r.poster_path, l: r.original_language || '', d: dt, pp: +r.popularity || 0 }; ids.push(id); };
-      tv1.concat(tv2).sort((a, b) => b.popularity - a.popularity).slice(0, 20).forEach(r => add(r, 's'));
-      mv1.concat(mv2).sort((a, b) => b.popularity - a.popularity).slice(0, 20).forEach(r => add(r, 'm'));
-      UPC.data = { ids, meta }; UPC.at = Date.now(); if (ids.length) DB.cachePut({ id: 'upc1', at: UPC.at, data: UPC.data }).catch(() => {});
+      // animés asiatiques (dessin animé en japonais, chinois, coréen) écartés : ils remplissaient presque toute la rangée
+      const anime = r => (r.genre_ids || []).includes(16) && ['ja', 'zh', 'ko', 'cn'].includes(r.original_language);
+      tv1.concat(tv2, tv3).filter(r => !anime(r)).sort((a, b) => b.popularity - a.popularity).slice(0, 20).forEach(r => add(r, 's'));
+      mv1.concat(mv2).filter(r => !anime(r)).sort((a, b) => b.popularity - a.popularity).slice(0, 20).forEach(r => add(r, 'm'));
+      UPC.data = { ids, meta }; UPC.at = Date.now(); if (ids.length) DB.cachePut({ id: 'upc2', at: UPC.at, data: UPC.data }).catch(() => {});
       if (ids.length) { vodCacheClear(); ixRefresh(); }
     }
   } finally { UPC.run = false; }
