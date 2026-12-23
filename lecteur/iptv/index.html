@@ -8116,6 +8116,15 @@ function markSeen(it) {
   if (!cur.seen) { o[g] = Object.assign({}, cur, { seen: true, at: Date.now(), n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0 }); LS.set('vod.fb', o); }
   if (inMyList(it)) { const k = itemKey(it); LS.set('vod.mylist2', myListRaw().filter(x => x.k !== k && x.g !== g)); }
 }
+/* titre marqué « Déjà vu » : ses affiches retirées tout de suite des rangées de découverte (Notre sélection…), où qu'il ait
+   été cliqué (aperçu, fiche) ; les classements, Ma liste et l'historique le gardent */
+function dropSeen(it) {
+  let g = ''; try { g = gKey(it); } catch (e) {}
+  document.querySelectorAll('#vodInner .vrow .poster[data-v]').forEach(p => {
+    const x = V.shown[+p.dataset.v], row = p.closest('.vrow'); if (!x || !row || ['keep', 'rank', 'list'].includes(row.dataset.dd)) return;
+    let gx = ''; try { gx = gKey(x); } catch (e) {} if (x !== it && !(g && gx === g)) return;
+    p.style.transition = 'opacity .3s'; p.style.opacity = '0'; setTimeout(() => p.remove(), 300); });
+}
 function fbSet(it, k) {
   if (k === 'list') return toggleMyList(it);
   const o = fbAll(), g = gKey(it), cur = o[g] || {}, on = !cur[k], e = Object.assign({}, cur, { [k]: on, at: Date.now(), n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0 });
@@ -8124,6 +8133,7 @@ function fbSet(it, k) {
   const keys = Object.keys(o); if (keys.length > 800) keys.sort((a, b) => o[a].at - o[b].at).slice(0, keys.length - 800).forEach(x => delete o[x]);
   LS.set('vod.fb', o);
   if (k === 'seen' && on && !it.tor) seenPut(itemKey(it), '', true);
+  if (k === 'seen' && on) setTimeout(() => dropSeen(it), 350);   // retiré de Notre sélection et des autres rangées de découverte
   if (k === 'seen' && on && inMyList(it)) toggleMyList(it);          // vu : sorti de Ma liste
   if (k === 'seen' && on && it.kind === 'series') tvSeasons(it).then(T => { if (!T || !T.ns) return; const o2 = fbAll(); if (o2[g] && o2[g].seen) { o2[g].ns = T.ns; LS.set('vod.fb', o2); } }).catch(() => {});       // titre de l'abonnement : aussi dans l'historique des vus
 
