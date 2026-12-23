@@ -714,6 +714,23 @@ module.exports = function handleTorrent(req, res, u) {
   }
   /* Pause / reprise d'un téléchargement (fenêtre Téléchargements) : dans l'appli (retenue, même après un redémarrage) ou
      dans qBittorrent (stop/start, ou pause/resume selon sa version) */
+  /* Ouvrir le dossier d'un téléchargement (fenêtre Téléchargements) : l'Explorateur Windows, fichier sélectionné */
+  if (u.pathname === '/torrent/reveal' && req.method === 'POST') {
+    const o0 = String(req.headers.origin || '');
+    if (o0 && !/^https?:\/\/((www|tv\.lecteur)\.)?franceinfoplanning\.com(:\d+)?$/.test(o0)) { json({ error: 'refusé' }, 403); return true; }
+    (async () => {
+      const h = String(u.searchParams.get('id') || '').toLowerCase(); if (!/^[0-9a-f]{40}$/.test(h)) return json({ error: 'id' }, 400);
+      const e = idxRead()[h]; if (!e) return json({ error: 'inconnu' }, 404);
+      let p = '';
+      if (e.qbt && await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info?hashes=' + h).catch(() => null); const x = Array.isArray(l) && l[0]; if (x) p = x.content_path || (x.save_path && e.name ? path.join(x.save_path, e.name) : x.save_path || ''); }
+      if (!p && e.name) p = path.join(e.dir || DIR, e.name);
+      if (!p) return json({ error: 'dossier inconnu' }, 404);
+      const ex = fs.existsSync(p), dir = ex ? '' : path.dirname(p);
+      if (!ex && !fs.existsSync(dir)) return json({ error: 'dossier introuvable' }, 404);
+      require('child_process').spawn('explorer.exe', ex ? ['/select,', p] : [dir], { detached: true, stdio: 'ignore', windowsVerbatimArguments: false }).unref();
+      json({ ok: true });
+    })().catch(er => json({ error: er.message }, 500)); return true;
+  }
   if (u.pathname === '/torrent/pause' && req.method === 'POST') {
     const o0 = String(req.headers.origin || '');
     if (o0 && !/^https?:\/\/((www|tv\.lecteur)\.)?franceinfoplanning\.com(:\d+)?$/.test(o0)) { json({ error: 'refusé' }, 403); return true; }

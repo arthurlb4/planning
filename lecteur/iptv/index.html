@@ -10773,15 +10773,22 @@ function dlPaint() {
   // bouton pause / reprise : téléchargement pas fini (pas pendant sa lecture, ni VPN coupé)
   const pz = x => (x.pct || 0) < 0.999 && ['bg', 'held', 'wait', 'open', 'paused', 'qbt'].includes(x.st);
   // rond de téléchargement (le même que sur les fiches) à la place de la barre : contour bleu qui se remplit, plein une fois fini
+  // temps restant : donné par qBittorrent, sinon calculé avec la vitesse du moment
+  const eta = x => { if ((x.pct || 0) >= 0.999 || !(x.down > 0 || x.eta > 0)) return ''; const s = x.eta > 0 ? x.eta : (1 - (x.pct || 0)) * (x.size || 0) / x.down; if (!(s > 0) || s > 30 * 864e2 * 10) return '';
+    return s < 60 ? 'moins d\'1 min' : s < 3600 ? Math.round(s / 60) + ' min restantes' : s < 864e2 ? Math.floor(s / 3600) + ' h ' + String(Math.round(s % 3600 / 60)).padStart(2, '0') + ' restantes' : Math.round(s / 864e2) + ' j restants'; };
   const ring = x => { const p = Math.max(0, Math.min(1, x.pct || 0)), full = p >= 0.995; return `<span class="dli dwi${full ? ' full' : ' mid'}" style="--p:${p.toFixed(3)}">${DLI_SVG}</span>`; };
   const row = x => `<div class="dwr">${ring(x)}<div class="dwm"><div class="dwn" title="${esc(x.name || '')}">${esc(nm(x))}</div>
-    <div class="dws">${lab(x)} · ${Math.round((x.pct || 0) * 100)} %${x.size > 0 ? ' de ' + mo(x.size) : ''}${x.down > 0 ? ' · ' + mo(x.down) + '/s' : ''}${x.peers ? ' · ' + x.peers + ' source' + (x.peers > 1 ? 's' : '') : ''}</div></div>
+    <div class="dws">${lab(x)} · ${Math.round((x.pct || 0) * 100)} %${eta(x) ? ' · ' + eta(x) : ''}${x.size > 0 ? ' de ' + mo(x.size) : ''}${x.down > 0 ? ' · ' + mo(x.down) + '/s' : ''}${x.peers ? ' · ' + x.peers + ' source' + (x.peers > 1 ? 's' : '') : ''}</div></div>
     ${pz(x) ? `<button class="btn icon" data-dlpause="${x.id}" data-on="${x.st === 'paused' ? 0 : 1}" title="${x.st === 'paused' ? 'Reprendre' : 'Mettre en pause'}">${x.st === 'paused' ? '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></svg>'}</button>` : ''}
+    <button class="btn icon" data-dlopen="${x.id}" title="Ouvrir le dossier"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
     <button class="btn icon" data-dldel="${x.id}" title="Arrêter et supprimer les fichiers"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>`;
   $('#dlList').innerHTML = !L.length ? '<p class="hint">Aucun téléchargement.</p>'
     : (run.length ? sec('En cours', run.length) + run.map(row).join('') : '') + (done.length ? sec('Terminés', '7 derniers jours') + done.map(row).join('') : '');
 }
 $('#dlList').addEventListener('click', async e => {
+  const ob = e.target.closest('[data-dlopen]');
+  if (ob) { const j = await fetch(window.desktop.remux + '/torrent/reveal?id=' + ob.dataset.dlopen, { method: 'POST' }).then(r => r.json()).catch(() => null);
+    if (!j || j.error) toast('Dossier introuvable' + (j && j.error ? ' : ' + j.error : '') + (j ? '' : ' (mettez l\'appli à jour)')); return; }
   const pb = e.target.closest('[data-dlpause]');
   if (pb) { pb.disabled = true; await fetch(window.desktop.remux + '/torrent/pause?id=' + pb.dataset.dlpause + '&on=' + pb.dataset.on, { method: 'POST' }).catch(() => {}); dlPoll(); return; }
   const b = e.target.closest('[data-dldel]'); if (!b) return;
