@@ -2899,7 +2899,8 @@ function _cvWInit(key){var o=(S.overrides||{})[key]||{},d=new Date(key+'T12:00:0
   var cv=o.vac&&!o.echange?(S.customVacs||{})[o.vac]:null,perso=!!(cv&&cv.hidden),T=o.echange?_exTOf(o):perso?_exTOf({exBase:1,vac:o.vac}):null;
   var VC=c&&c!=='RH'?getVAC(d)[c]:null,cc=VC&&!VC.mixte?c:null; // mixte prévue : rien de pré-choisi, la vacation faite se choisit
   var xv=o.echange?_exBaseOf(o):o.vac?(perso?cc:o.vac):cc;
-  return{when:'day',role:c&&c!=='RH'?'give':'take',other:null,wOff:0,exVac:xv,exName:perso&&xv&&cv.label&&cv.label!==vLbl(xv,getVAC(d))?cv.label:'',exHsM:o.vac&&(o.hsM||_ovHsM(o)!=='duree')?_ovHsM(o):null,exHr:!!T,exT:T};}
+  return{when:'day',role:c&&c!=='RH'?'give':'take',other:null,wOff:0,exVac:xv,exName:perso&&xv&&cv.label&&cv.label!==vLbl(xv,getVAC(d))?cv.label:'',exHsM:o.vac&&(o.hsM||_ovHsM(o)!=='duree')?_ovHsM(o):null,exHr:!!T,exT:T,
+    exPr:perso?(function(p){p=p||{};return p.antenne?'antenne':p.reel?'reel':p.coord?'coord':'';})(cv.primes):null};} // vacation perso : sa prime enregistrée (pas celle de la vacation prévue)
 // Échange aux horaires différents : la vacation de base est gardée (exBase), les horaires faits sont une vacation perso
 function _exBaseOf(o){return o&&(o.exBase||o.vac)||null;}
 function _exTOf(o){var v=o&&o.exBase&&(S.customVacs||{})[o.vac];if(!v)return null;var t=parseHM(v.fin)-parseHM(v.deb);if(t<0)t+=1440;var pz=t-(v.dur||0);return{deb:v.deb,fin:v.fin,pause:pz>=60?'60':pz>=45?'45':'0'};}
