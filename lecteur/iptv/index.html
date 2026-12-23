@@ -1449,6 +1449,7 @@ html.verre #tip{background:rgba(44,43,41,.82);-webkit-backdrop-filter:blur(18px)
     <h2 class="ptt">Lecture</h2>
     <div id="normBox"></div>
     <h3>Catalogue des films et séries</h3>
+    <div id="noIptvBox" class="dlbox"></div>
     <div id="langBox" class="dlbox"></div>
     <h3>Chaînes</h3>
     <div class="dl"><span><b>Tester les chaînes de l'accueil</b><small>Chaque version de chaque chaîne est lue quelques secondes sans le son, pour mesurer sa vraie qualité ; les meilleures passent ensuite en premier. Les versions déjà vérifiées il y a moins de 7 jours sont passées.</small></span><button class="btn primary" onclick="qtHome()">Tester</button></div>
@@ -7111,7 +7112,10 @@ async function forYou(kinds) {
   return { all, because };
 }
 // catalogue venu de TMDB seulement (mode torrent, ou pas d'abonnement) : tous les titres TMDB sont montrés, pas seulement ceux du serveur
-const vodNoSub = () => !S.pl || !epgCtx() || (vodSrc() === 'tor' && !!LS.get('pref.tmdb', ''));
+// abonnement IPTV coupé pour les films et séries (Paramètres › Lecture) : même chose que sans abonnement, catalogue TMDB,
+// lecture par Ma médiathèque (Jellyfin), le PC à distance ou les torrents
+const vodNoIptv = () => LS.get('pref.vodnoiptv', false) === true && !!LS.get('pref.tmdb', '');
+const vodNoSub = () => !S.pl || !epgCtx() || vodNoIptv() || (vodSrc() === 'tor' && !!LS.get('pref.tmdb', ''));
 const mixHid = it => { const o = LS.get('vod.mixhide', {}) || {}, t = o[gKey(it)]; return !!t && Date.now() - t < 365 * 864e5; };
 function popList(idsArr, P, meta, kinds) { const seen = new Set(), out = []; for (const id of idsArr) { if (!kinds.includes(id[0])) continue; const it = popMatch(id, P, meta) || (((V.data && V.data.noSub) || vodNoSub()) && meta[id] && meta[id].t ? virtItem(id, meta[id]) : ixVirtual(id, meta[id])); if (it && !seen.has(it)) { seen.add(it); out.push(it); } } return out; }
 async function renderVod() {
@@ -11485,6 +11489,7 @@ function renderNormBox() {
   const b = $('#normBox'); if (!b) return;
   const src = torOk() && prwConf() ? srow('Films et séries : où lire', 'Torrent : tout le catalogue, à la maison avec le VPN. Abonnement : les titres de l\'abonnement, pour quand vous êtes ailleurs',
     `<select class="field" id="vodSrcSel" style="width:auto;margin:0;height:34px"><option value="tor"${vodSrc() === 'tor' ? ' selected' : ''}>Torrent</option><option value="iptv"${vodSrc() === 'iptv' ? ' selected' : ''}>Abonnement IPTV</option></select>`) : '';
+  const noip = S.pl && epgCtx() ? srow('Films et séries sans l\'abonnement IPTV', LS.get('pref.tmdb', '') ? 'Catalogue de TMDB, titres lus par Ma médiathèque' + (window.desktop ? ' ou en torrent' : ' ou téléchargés sur le PC') + '. Les chaînes TV restent sur l\'abonnement' : 'Il faut la clé TMDB (Services) pour le catalogue', swi('id="noIptvChk"' + (LS.get('pref.tmdb', '') ? '' : ' disabled'), vodNoIptv())) : '';
   const nat = window.desktop && window.desktop.mpv && window.desktop.setNative ? srow('Lecteur intégré (essai)', 'Films, séries et torrents lus par mpv sous la page. Redémarre l\'appli', swi('id="natChk"', !!window.desktop.native)) : '';
   const mp = NAT ? '' : window.desktop && window.desktop.mpv ? srow('Lire les films et séries avec mpv', 'Dans une fenêtre posée sur le lecteur : lit tout sans conversion (Dolby Vision, DTS…), mais sans mini-lecteur ni animations ni commandes de l\'appli. Désactivé : lecteur de l\'appli (image lue telle quelle, seul le son est converti)', swi('id="mpvChk"', LS.get('pref.mpvwin', false) === true)) : '';
   // torrents permis sur cet appareil (coupé : ni recherche, ni lecture, ni téléchargement, module torrent jamais démarré)
@@ -11506,6 +11511,8 @@ function renderNormBox() {
   const mv = $('#mpvVodChk'); if (mv) mv.onchange = e => { LS.set('pref.mpvvod', e.target.checked); toast(e.target.checked ? 'Films et séries lus par mpv' : 'Films et séries lus par le lecteur de la page (conversion par le serveur local)'); };
   const ml = $('#mpvLiveChk'); if (ml) ml.onchange = e => { LS.set('pref.mpvlive', e.target.checked); toast(e.target.checked ? 'Chaînes lues par mpv' : 'Chaînes lues par le lecteur de la page'); };
   const tc = $('#torChk'); if (tc) tc.onchange = e => { LS.set('dev.tor', e.target.checked); V.pop = null; IX.virt && IX.virt.clear && IX.virt.clear(); renderNormBox(); if (typeof prwSettings === 'function') prwSettings(); toast(e.target.checked ? 'Torrents permis sur cet appareil' : 'Torrents coupés sur cet appareil'); };
+  { const nb = $('#noIptvBox'); if (nb) { nb.innerHTML = noip; const c = $('#noIptvChk'); if (c) c.onchange = () => { LS.set('pref.vodnoiptv', c.checked); V.data = null; V.pop = null; IX.virt && IX.virt.clear && IX.virt.clear();
+    toast(c.checked ? 'Films et séries sans l\'abonnement IPTV' : 'Films et séries de l\'abonnement IPTV'); if (document.body.classList.contains('vod')) renderVod(); }; } }
   const vs = $('#vodSrcSel'); if (vs) vs.onchange = e => { LS.set('dev.vodsrc', e.target.value); V.pop = null; IX.virt && IX.virt.clear && IX.virt.clear(); toast(e.target.value === 'tor' ? 'Films et séries : torrent (catalogue complet)' : 'Films et séries : abonnement IPTV seulement'); };
   const nc = $('#natChk'); if (nc) nc.onchange = e => { if (confirm('L\'appli va redémarrer pour ' + (e.target.checked ? 'activer' : 'désactiver') + ' le lecteur intégré.')) window.desktop.setNative(e.target.checked); else e.target.checked = !e.target.checked; };
   const c = $('#normChk'); if (c) c.onchange = e => { LS.set('pref.norm', e.target.checked); normSetup(); normRoute(); normReset(S.current); };
@@ -11762,7 +11769,7 @@ setTimeout(() => { if (typeof torOk === 'function' && torOk()) fetch(window.desk
 setTimeout(async () => {
   try {
     if (window.TV_SIMPLE || !S.pl || !epgCtx() || (V.data && V.data.pl === S.pl)) return;   // appli télé : la TV seule, pas de films
-    if (vodSrc() !== 'tor' || !LS.get('pref.tmdb', '')) await loadVod();   // mode torrent : serveur IPTV pas interrogé
+    if ((vodSrc() !== 'tor' || !LS.get('pref.tmdb', '')) && !vodNoIptv()) await loadVod();   // mode torrent ou IPTV coupé : serveur pas interrogé
     if (LS.get('pref.tmdb', '')) { await loadPopular(false).catch(() => {}); nfxResolve().catch(() => {}); }
     if (document.body.classList.contains('vod') && document.body.classList.contains('homeview')) renderVod();
   } catch (e) {}
