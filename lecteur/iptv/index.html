@@ -8005,12 +8005,25 @@ function toggleMyList(it) {
   if (!on && typeof mlPre === 'function') setTimeout(() => mlPre().catch(() => {}), 0);
   return !on;
 }
+const MLFIX = new Set();
+async function mlTmdbFix(x, sk) {
+  const key = x.k; if (MLFIX.has(key)) return; MLFIX.add(key);
+  const r = await tmdb('/search/' + (sk === 's' ? 'tv' : 'movie'), { query: x.n }).catch(() => null), R = (r && r.results) || [];
+  const yy = v => +String(v.release_date || v.first_air_date || '').slice(0, 4) || 0, h = R.find(v => !x.y || !yy(v) || Math.abs(yy(v) - x.y) <= 1); if (!h) return;
+  const l = myListRaw(), e = l.find(z => z.k === key); if (!e || e.tmdb) return;
+  e.tmdb = h.id; if (!e.kind) e.kind = sk === 's' ? 'series' : 'movie'; if (!e.p && h.poster_path) e.p = 'https://image.tmdb.org/t/p/w342' + h.poster_path;
+  LS.set('vod.mylist2', l); vodCacheClear(); clearTimeout(mlTmdbFix.t); mlTmdbFix.t = setTimeout(() => { if (document.body.classList.contains('vod') && V.tab === 'home') renderVod(); }, 1500);
+}
 function myListItems(kinds) {
   const seen = new Set(), out = [];
   myListRaw().forEach(x => {
     let it = itemByKey(x.k);
     if (!it && x.g && V.data && V.data._gmap) it = V.data._gmap.get(x.g) || null;
-    if (!it && x.tmdb && vodVirt()) { it = virtItem((x.kind === 'series' ? 's' : 'm') + x.tmdb, { t: x.n, y: x.y }); if (!it.cover && x.p) it.cover = x.p; }
+    /* pas dans le catalogue de cet appareil (titre ajouté sur un autre, abonnement coupé pour les films…) : sa fiche TMDB,
+       identifiant pris dans l'entrée ou sa clé ; sans identifiant (titre de l'abonnement), recherché une fois sur TMDB */
+    const tm = x.tmdb || ((/^[ms]t(\d+)$/.exec(x.g || '') || [])[1]), sk = x.kind === 'series' || /^s/.test(x.g || '') ? 's' : 'm';
+    if (!it && tm && (vodVirt() || LS.get('pref.tmdb', ''))) { it = virtItem(sk + tm, { t: x.n, y: x.y }); if (!it.cover && x.p) it.cover = x.p; }
+    if (!it && !tm && x.n && LS.get('pref.tmdb', '')) mlTmdbFix(x, sk);
     if (!it || !kinds.includes(it.kind === 'series' ? 's' : 'm')) return;
     const g = gKey(it); if (seen.has(g)) return; seen.add(g); out.push(it);
   });
