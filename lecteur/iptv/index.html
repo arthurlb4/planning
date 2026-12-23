@@ -3754,6 +3754,24 @@ async function ixMetaFill() {
 /* Films et séries à venir (TMDB) pour Prochainement : séries dont la première diffusion est dans les 6 prochains mois, films
    à venir en France ; les plus attendus (popularité), relus une fois par jour */
 const UPC = { data: null, run: false, at: 0 };
+/* « Les films les plus attendus » et « Les séries les plus attendues » de SensCritique (année en cours et suivante) :
+   classements retrouvés par la recherche de SensCritique, lus comme les autres tops (gardés 7 jours) ; ajoutés à Prochainement */
+const SCS = { data: null, run: false };
+async function scSoonFill() {
+  if (SCS.run || SCS.data || !LS.get('pref.tmdb', '')) return; SCS.run = true;
+  try {
+    const yr = new Date().getFullYear(), ids = [], meta = {};
+    for (const [u, kind, w] of [['movie', 'movie', 'films_les_plus_attendus'], ['tvShow', 'tvshow', 'series_les_plus_attendues']]) {
+      const j = await fetch('https://apollo.senscritique.com/', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ query: 'query P($k:String!,$u:String){searchPolls(keywords:$k,limit:20,universe:$u){polls{id url}}}', variables: { k: 'plus attendus', u } }) }).then(r => r.json()).catch(() => null);
+      const P = ((j && j.data && j.data.searchPolls && j.data.searchPolls.polls) || []).map(p => ({ id: p.id, m: new RegExp('/top/resultats/(les_' + w + '_de_(\\d{4}))/' + p.id).exec(p.url || '') }))
+        .filter(p => p.m && +p.m[2] >= yr && +p.m[2] <= yr + 1);
+      for (const p of P) { const d = await scTopSc(kind, { id: p.id, s: p.m[1] }).catch(() => null); if (!d) continue;
+        d.ids.slice(0, 30).forEach(id => { if (meta[id]) return; meta[id] = Object.assign({}, d.meta[id], { y: d.meta[id].y || +p.m[2] }); ids.push(id); }); }
+    }
+    SCS.data = { ids, meta }; if (ids.length) vodCacheClear();
+  } finally { SCS.run = false; }
+}
 async function upFill() {
   if (UPC.run || (UPC.data && Date.now() - UPC.at < 864e5) || !LS.get('pref.tmdb', '')) return; UPC.run = true;
   try {
@@ -7294,7 +7312,7 @@ async function renderVod() {
     { const out = [], gs = new Set(), add = (it, at) => { if (!it) return; let g = ''; try { g = gKey(it); } catch (e) {} if (!g || gs.has(g)) return; gs.add(g); out.push({ it, at }); };
       const F = fbAll();
       seenAll().filter(e => e.f).forEach(e => add(itemOf(e), e.at || 0));
-      Object.entries(F).filter(([, f]) => f && f.seen).forEach(([g, f]) => add((V.data && V.data._gmap && V.data._gmap.get(g)) || (f.tmdb ? virtItem((f.kind === 'series' ? 's' : 'm') + f.tmdb, { t: f.n, y: f.y }) : null), f.at || 0));
+      Object.entries(F).filter(([, f]) => f && (f.seen || f.like)).forEach(([g, f]) => add((V.data && V.data._gmap && V.data._gmap.get(g)) || (f.tmdb ? virtItem((f.kind === 'series' ? 's' : 'm') + f.tmdb, { t: f.n, y: f.y }) : null), f.at || 0));
       out.sort((a, b) => b.at - a.at);
       if (out.length) vh += `<div class="vrow" data-dd="keep" style="margin-top:28px"><h3>Vus<small>${out.length} titre${out.length > 1 ? 's' : ''} · vus en entier ou marqués « Déjà vu »</small></h3><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${out.slice(0, 200).map(x => posterHtml(x.it, V.shown.push(x.it) - 1)).join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>`; }
     // Historique : regroupé par jour, le plus récent d'abord
@@ -7493,7 +7511,7 @@ async function renderVod() {
   /* Prochainement (sous Ma liste) : titres récents (sortis depuis un an ou à venir) cherchés mais pas encore trouvés dans les
      indexeurs ; ils rejoignent les autres rangées dès qu'une recherche en coulisse les trouve */
   if (h.includes('<!--SOON-->')) {
-    upFill();
+    upFill(); scSoonFill();
     const ix = ixGet(), kd = V.tab === 'movie' ? 'm' : V.tab === 'series' ? 's' : 'ms', meta = (TM.data && TM.data.meta) || {};
     const y0 = new Date().getFullYear() - 1, since = Date.now() - 365 * 864e5, mlk = new Set(myListRaw().flatMap(x => [x.k, x.g]).filter(Boolean));
     const soon = Object.keys(ix).filter(id => kd.includes(id[0]) && ix[id] && !ix[id].ok).map(id => {
@@ -7509,6 +7527,10 @@ async function renderVod() {
     const have = new Set(soon.map(x => x.v));
     ((UPC.data && UPC.data.ids) || []).forEach(id => { if (!kd.includes(id[0])) return; const m = UPC.data.meta[id], v = IX.virt.get(id) || virtItem(id, m);
       const f = fbOf(v); if (have.has(v) || (f && (f.seen || f.no)) || mixHid(v)) return; have.add(v); soon.push({ v, k: Date.parse(m.d) || 4e12 }); });
+    // les plus attendus de SensCritique : date de sortie inconnue ici, rangés au 1er janvier de leur année
+    const y1 = new Date().getFullYear();
+    ((SCS.data && SCS.data.ids) || []).forEach(id => { if (!kd.includes(id[0])) return; const m = SCS.data.meta[id]; if (!m || (m.y && m.y < y1)) return; const v = IX.virt.get(id) || virtItem(id, m);
+      const f = fbOf(v); if (have.has(v) || (f && (f.seen || f.no)) || mixHid(v)) return; have.add(v); soon.push({ v, k: m.y ? Date.UTC(m.y, 0, 1) : 4e12 }); });
     // à venir d'abord (le plus proche en tête), puis sortis récemment (le plus récent en tête)
     const now0 = Date.now(); soon.sort((a, b) => (b.k > now0) - (a.k > now0) || (a.k > now0 ? a.k - b.k : b.k - a.k));
     soon.splice(0, soon.length, ...soon.map(x => x.v));
@@ -7952,7 +7974,8 @@ const seenAll = () => { const h = LS.get('vod.seen', []); return Array.isArray(h
    l'autre, et pour les titres hors abonnement), synchronisés (vod.fb). Servent à « Pour vous » (j'aime et déjà vu : points
    de départ ; ne pas recommander : écarté, et les titres qui lui ressemblent pénalisés) et aux rangées de l'accueil. */
 const fbAll = () => { const o = LS.get('vod.fb', {}); return o && typeof o === 'object' ? o : {}; };
-const fbOf = it => { try { return fbAll()[gKey(it)] || null; } catch (e) { return null; } };
+// 👍 j'aime compte aussi comme déjà vu (on n'aime que ce qu'on a vu) : retiré des rangées, dans « Vus »
+const fbOf = it => { try { const f = fbAll()[gKey(it)] || null; return f && f.like && !f.seen ? Object.assign({}, f, { seen: true }) : f; } catch (e) { return null; } };
 /* épisodes vus en entier, par série (fiche TMDB : valable d'une version à l'autre, synchronisé) : { gKey: ['S1E3', …] } */
 const epSeenAll = () => { const o = LS.get('vod.epseen', {}); return o && typeof o === 'object' ? o : {}; };
 const epSeenOf = it => { try { const o = epSeenAll(); return new Set([...(o[gKey(it)] || []), ...(o[nameKey(it)] || [])]); } catch (e) { return new Set(); } };
