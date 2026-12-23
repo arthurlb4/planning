@@ -7802,7 +7802,7 @@ $('#vodInner').addEventListener('click', e => {
   const sm = e.target.closest('[data-scmore]'); if (sm) { e.stopPropagation(); scMoreFill(+sm.dataset.scmore); return; }   // autre top SensCritique
   const hp = e.target.closest('[data-hplay]:not([data-hplay=""])'); if (hp) { e.stopPropagation(); resumeHist(hp.dataset.hplay); return; }   // ▶ au survol : lecture directe
   const hs = e.target.closest('[data-hist]'); if (hs) { const e0 = histAll().find(x => x.k === hs.dataset.hist), it = e0 && itemOf(e0); if (it) openVod(it); else resumeHist(hs.dataset.hist); return; }   // affiche : la fiche
-  if (e.target.closest('[data-dlw]')) { openModal('dlModal'); dlPaint(); dlPoll(); return; }   // fenêtre Téléchargements
+  if (e.target.closest('[data-dlw]')) { openModal('dlModal'); if (Date.now() - (DLW.at || 0) < 6000) dlPaint(); else $('#dlList').innerHTML = '<p class="hint">Chargement…</p>'; dlPoll(); return; }   // fenêtre Téléchargements
   const t = e.target.closest('[data-tab]'), c = e.target.closest('[data-cat]'), p = e.target.closest('[data-v]');
   // onglet : allumé tout de suite et contenu effacé, puis la page se prépare (sinon on attendait la fin de la préparation)
   if (t) vodTab(t);
@@ -10738,7 +10738,11 @@ const DL_ST = { paused: 'En pause', play: 'En lecture', bg: 'En arrière-plan', 
 async function dlPoll() {
   if (!window.desktop || !window.desktop.remux || typeof torOk !== 'function' || !torOk()) return;
   const L = await fetch(window.desktop.remux + '/torrent/list').then(r => r.ok ? r.json() : null).catch(() => null); if (!Array.isArray(L)) return;
-  DLW.l = L; const act = L.filter(x => ['play', 'bg', 'held', 'vpn', 'wait'].includes(x.st));
+  /* état provisoire (qBittorrent pas encore répondu, torrent de l'appli encore en ouverture) : le dernier état connu est gardé,
+     au lieu d'afficher quelques secondes un état faux (« en pause », « 0 ko ») */
+  const prev = new Map((DLW.l || []).map(x => [x.id, x]));
+  L.forEach((x, i) => { const p = prev.get(x.id); if (p && ((x.qbt && x.qk === false) || (!x.qbt && x.ready === false && p.ready))) L[i] = p; });
+  DLW.l = L; DLW.at = Date.now(); const act = L.filter(x => ['play', 'bg', 'held', 'vpn', 'wait'].includes(x.st));
   DLW.n = act.length; if (+LS.get('dev.dlwn', 0) !== act.length) LS.set('dev.dlwn', act.length); document.querySelectorAll('[data-dlw] .dlc').forEach(x => { x.textContent = act.length || ''; });   // pastille : téléchargements en cours
   if ($('#dlModal').classList.contains('open')) dlPaint();
 }

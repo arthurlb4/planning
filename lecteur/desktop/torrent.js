@@ -707,7 +707,8 @@ module.exports = function handleTorrent(req, res, u) {
       // état pour la fenêtre Téléchargements : lecture, arrière-plan, en pause (une lecture passe avant), VPN coupé, qBittorrent
       const st = t && t.ready ? (blocked ? 'vpn' : playing(t) ? 'play' : t._upause ? 'paused' : t._held ? 'held' : t._bg ? 'bg' : 'open') : e.qbt ? (qs[id] && (qp[id] || 0) < 0.999 ? 'paused' : 'qbt') : e.up ? 'paused' : e.bg ? 'wait' : 'kept';
       const hn = HN[id] || {};   // fiche du film ou de la série (titre montré à la place du nom du fichier)
-      return { id, name: e.name, title: hn.title || '', year: hn.year || 0, kind: hn.kind || '', tmdb: hn.tmdb || 0, size: e.size || 0, at: e.at || 0, pct, qbt: !!e.qbt, st, down: t && t.ready && !blocked ? t.downloadSpeed || 0 : (qx[id] || {}).down || 0, peers: t && t.ready ? t.numPeers : (qx[id] || {}).peers || 0, eta: (qx[id] || {}).eta || 0, stalled: !!(qx[id] || {}).stalled };
+      // qk : état lu dans qBittorrent (faux : qBittorrent n'a pas répondu à temps, état provisoire)
+      return { id, name: e.name, title: hn.title || '', year: hn.year || 0, kind: hn.kind || '', tmdb: hn.tmdb || 0, size: e.size || 0, at: e.at || 0, pct, qbt: !!e.qbt, qk: !e.qbt || qOk, ready: !!(t && t.ready), st, down: t && t.ready && !blocked ? t.downloadSpeed || 0 : (qx[id] || {}).down || 0, peers: t && t.ready ? t.numPeers : (qx[id] || {}).peers || 0, eta: (qx[id] || {}).eta || 0, stalled: !!(qx[id] || {}).stalled };
     }).sort((a, b) => b.at - a.at);
     json(out); })().catch(e => json({ error: e.message }, 500)); return true;
   }
