@@ -1120,8 +1120,9 @@ body.hassrc #vbar .vsrc{display:inline-flex}
    « verre » redéfinit --blue en blanc) */
 .dli.mid{color:#fff;background:rgba(255,255,255,.12)}.dli.mid::before{inset:-5px;background:conic-gradient(#3b82f6 calc(var(--p,0) * 1turn), rgba(255,255,255,.22) 0)!important}   /* rond de la taille du rond plein, contour autour, à l'extérieur */   /* contour qui se remplit */
 .dli.wait{animation:dlip 1.2s ease-in-out infinite}
-@property --p{syntax:'<number>';inherits:true;initial-value:0}
-.dwi{transition:--p 4.8s linear,transform .15s}
+/* --dp : progression animable des ronds de la page Téléchargements (pas --p, qui sert aussi en % aux barres du lecteur) */
+@property --dp{syntax:'<number>';inherits:true;initial-value:0}
+.dwi{--p:var(--dp);transition:--dp 4.8s linear,transform .15s}
 .dwi.act::before{animation:dwact 2.4s ease-in-out infinite}
 @keyframes dwact{50%{filter:brightness(1.35) drop-shadow(0 0 4px rgba(59,130,246,.6))}}
 /* fin du téléchargement : le rond grossit un instant, une onde bleue s'en échappe */
@@ -1273,6 +1274,7 @@ html.verre #tip{background:rgba(44,43,41,.82);-webkit-backdrop-filter:blur(18px)
 :is(#dlList,.dlview) .dwr{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
 :is(#dlList,.dlview) .dwr:first-child{border-top:0}
 :is(#dlList,.dlview) .dgh{margin:12px 0 0;padding:10px 0 4px;border-top:1px solid rgba(255,255,255,.08);font-weight:500;display:flex;gap:8px;align-items:baseline}
+:is(#dlList,.dlview) .dtog svg{transition:transform .2s}:is(#dlList,.dlview) .dtog.on svg{transform:rotate(180deg)}
 :is(#dlList,.dlview) .dgh small{color:var(--text3);font-weight:400;margin-left:auto}
 :is(#dlList,.dlview) .dwr.dsub{padding-left:14px;border-top-color:rgba(255,255,255,.04)}
 :is(#dlList,.dlview) .dwm{flex:1;min-width:0}
@@ -10861,7 +10863,7 @@ async function dlPoll() {
   DLW.n = act.length; if (+LS.get('dev.dlwn', 0) !== act.length) LS.set('dev.dlwn', act.length); document.querySelectorAll('[data-dlw] .dlc').forEach(x => { x.textContent = act.length || ''; });   // pastille : téléchargements en cours
   if ($('#dlModal').classList.contains('open') || document.querySelector('#vodInner .dlview')) dlPaint();
 }
-const DLP = {};   // dernière progression affichée de chaque téléchargement (départ de l'animation)
+const DLP = {}, DLX = new Set();   // DLX : saisons dépliées (épisodes montrés) dans la page Téléchargements   // dernière progression affichée de chaque téléchargement (départ de l'animation)
 function dlPaint() {
   const mo = n => n < 1e6 ? Math.round((n || 0) / 1e3) + ' ko' : n < 1e9 ? (n / 1e6).toFixed(0) + ' Mo' : (n / 1e9).toFixed(1).replace('.', ',') + ' Go';
   /* En cours (lecture, arrière-plan, en pause, ouvert, qBittorrent pas fini) en haut ; Terminés ensuite : tous (la page
@@ -10886,7 +10888,7 @@ function dlPaint() {
   /* progression animée : le rond repart de la valeur affichée la fois d'avant et glisse jusqu'à la nouvelle (pendant le
      temps qui sépare deux relevés) ; il respire doucement tant que ça télécharge */
   const ring = x => { const p = Math.max(0, Math.min(1, x.pct || 0)), full = p >= 0.995, p0 = DLP[x.id] != null && DLP[x.id] <= p ? DLP[x.id] : p; DLP[x.id] = p;
-    return `<span class="dli dwi${full ? ' full' : ' mid'}${!full && x.down > 0 ? ' act' : ''}" style="--p:${p0.toFixed(4)}" data-p="${p.toFixed(4)}">${DLI_SVG}</span>`; };
+    return `<span class="dli dwi${full ? ' full' : ' mid'}${!full && x.down > 0 ? ' act' : ''}" style="--dp:${p0.toFixed(4)}" data-p="${p.toFixed(4)}">${DLI_SVG}</span>`; };
   // série regroupée : sous son titre, chaque ligne ne montre que l'épisode
   const cvOf = x => { const m = M[x.id] || {}; if (m.p) return m.p; const tm = m.tmdb || x.tmdb, it = tm ? IX.virt.get(((m.kind || x.kind) === 'series' ? 's' : 'm') + tm) : null; if (it && it.cover) return it.cover;
     if (tm || x.title || m.n || x.name) dlCover(x); return ''; }, cvH = x => cvOf(x) ? `<img class="dcv" src="${esc(cvOf(x))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<span class="dcv"></span>';
@@ -10904,16 +10906,17 @@ function dlPaint() {
     l.forEach(x => { const k = sKey(x), g = k && by.get(k);
       if (!g || g.length < 2) { h += row(x); return; } if (shown.has(k)) return; shown.add(k);
       const m = M[x.id], t = (m && m.n) || x.title || x.name, y = (m && m.y) || x.year, sn = k.split('|')[2], p = g.reduce((a, z) => a + (z.pct || 0), 0) / g.length;
-      h += `<div class="dgh"${ficheOk(x) ? ` data-dlfiche="${x.id}" title="Ouvrir la fiche"` : ''}>${cvH(x)}<div class="dgt">${esc(t + (y ? ' (' + y + ')' : ''))}<small>Saison ${sn} · ${g.length} épisodes · ${Math.round(p * 100)} %</small></div></div>`
-        + g.slice().sort((a, b) => epOf(a).localeCompare(epOf(b))).map(z => row(z, true)).join(''); });
+      h += `<div class="dgh"${ficheOk(x) ? ` data-dlfiche="${x.id}" title="Ouvrir la fiche"` : ''}>${cvH(x)}<div class="dgt">${esc(t + (y ? ' (' + y + ')' : ''))}<small>Saison ${sn} · ${g.length} épisodes · ${Math.round(p * 100)} %</small></div><button class="btn icon dtog${DLX.has(k) ? ' on' : ''}" data-dltog="${esc(k)}" title="${DLX.has(k) ? 'Replier' : 'Voir les épisodes'}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>`
+        + (DLX.has(k) ? g.slice().sort((a, b) => epOf(a).localeCompare(epOf(b))).map(z => row(z, true)).join('') : ''); });
     return h; };
   const sp = run.reduce((a, x) => a + (x.down > 0 ? x.down : 0), 0);
   const html = !L.length ? '<p class="hint">Aucun téléchargement.</p>'
     : (run.length ? sec('En cours', run.length + (sp > 0 ? ' · ' + mo(sp) + '/s' : '')) + grp(run) : '') + (done.length ? sec('Terminés', done.length) + grp(done) : '');
   document.querySelectorAll('#dlList, #vodInner .dlview').forEach(el => { if (el._h === html) return; el._h = html; el.innerHTML = html;
-    requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('.dwi[data-p]').forEach(r => r.style.setProperty('--p', r.dataset.p)))); });
+    requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('.dwi[data-p]').forEach(r => r.style.setProperty('--dp', r.dataset.p)))); });
 }
 document.addEventListener('click', async e => { if (!e.target.closest || !e.target.closest('#dlList, #vodInner .dlview')) return;
+  const tg = e.target.closest('[data-dltog]'); if (tg) { const k = tg.dataset.dltog; DLX.has(k) ? DLX.delete(k) : DLX.add(k); dlPaint(); return; }
   const ob = e.target.closest('[data-dlopen]');
   if (ob) { const j = await fetch(window.desktop.remux + '/torrent/reveal?id=' + ob.dataset.dlopen, { method: 'POST' }).then(r => r.json()).catch(() => null);
     if (!j || j.error) toast('Dossier introuvable' + (j && j.error ? ' : ' + j.error : '') + (j ? '' : ' (mettez l\'appli à jour)')); return; }
@@ -10921,7 +10924,16 @@ document.addEventListener('click', async e => { if (!e.target.closest || !e.targ
   const lb = e.target.closest('[data-dlplay]');
   if (lb) { const x = (DLW.l || []).find(z => z.id === lb.dataset.dlplay); if (!x) return;
     const it = dlItem(x.id) || { kind: /S\d{1,2}[ ._-]?E\d/i.test(x.name || '') ? 'series' : 'movie', name: x.title || x.name || 'Torrent', year: x.year || 0, id: 'dl' + x.id, cover: '' };
-    $('#dlModal').classList.remove('open'); torPlayHave(it, x.id, null, false, true); return; }
+    $('#dlModal').classList.remove('open');
+    /* épisode de série : lu comme depuis la fiche (boutons Épisodes, épisode suivant) ; numéro lu dans le nom du torrent,
+       sinon dans celui de son fichier vidéo */
+    const M = LS.get('vod.tordl', {}) || {}, rx = /\bS(\d{1,2})[ ._-]?E(\d{1,3})\b/i, e1 = rx.exec(x.name || ''), e2 = e1 || rx.exec([x.vf, (M[x.id] || {}).f].filter(Boolean).join(' '));
+    if (it.kind === 'series' && it.tmdb && e2) {
+      const sn = +e2[1], n = +e2[2], eps = (await tmdbSeason(it.tmdb, sn).catch(() => null)) || [];
+      const g = { kind: 'series', tm: { id: it.tmdb, name: it.name, orig: '', poster: '', year: it.year || 0, lang: it.ol || '' } };
+      const tx = { magnetUrl: 'magnet:?xt=urn:btih:' + x.id, title: '', size: 0, seeders: 0, infoHash: x.id, _p: { season: sn, ep: e1 ? n : null } };
+      torEpPlay({ it, s: sn, g, eplist: eps.length ? eps : [{ n }], R: null }, tx, n, 0); return; }
+    torPlayHave(it, x.id, null, false, true); return; }
   const pb = e.target.closest('[data-dlpause]');
   if (pb) { pb.disabled = true; await fetch(window.desktop.remux + '/torrent/pause?id=' + pb.dataset.dlpause + '&on=' + pb.dataset.on, { method: 'POST' }).catch(() => {}); dlPoll(); return; }
   const b = e.target.closest('[data-dldel]');
