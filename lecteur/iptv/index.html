@@ -10935,12 +10935,28 @@ async function decEnc(E, pass) {
   const key = await C.deriveKey({ name: 'PBKDF2', salt: b64d(E.salt), iterations: 600000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   return new TextDecoder().decode(await C.decrypt({ name: 'AES-GCM', iv: b64d(E.iv) }, key, b64d(E.data)));
 }
+/* Adresse à distance de Ma médiathèque (Jellyfin par Tailscale), chiffrée avec le mot de passe de « Mon abonnement » : un
+   appareil où ce mot de passe est tapé la reçoit (formulaire de connexion prérempli). Rien en clair dans le dépôt */
+var JFR_ENC = null;   // var : lu par les Paramètres, quel que soit l'ordre de chargement
+async function jfrEnc(text, pass) {
+  if (!(window.crypto && crypto.subtle)) throw new Error('crypto');
+  if (!/^[0-9a-f]{32}$/i.test(String(await unlockTmdb(pass).catch(() => '')).trim())) throw new Error('mdp');   // même mot de passe que le reste
+  const C = crypto.subtle, salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), b64 = a => btoa(String.fromCharCode(...new Uint8Array(a)));
+  const base = await C.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  const key = await C.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  return JSON.stringify({ salt: b64(salt), iv: b64(iv), data: b64(await C.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text))) });
+}
+function jfrFromPass(pass) {
+  if (!JFR_ENC || !JFR_ENC.data) return;
+  decEnc(JFR_ENC, pass).then(u => { u = String(u || '').trim(); if (!/^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(u)) return;
+    LS.set('dev.jfrurl', u); const c = LS.get('dev.jf', null); if (c && !c.rurl) { c.rurl = u; LS.set('dev.jf', c); } }).catch(() => {});
+}
 async function useBuiltinTrakt(pass) { const k = (await decEnc(TRAKT_ENC, pass)).trim(); if (!/^[A-Za-z0-9_-]{20,80}$/.test(k)) throw new Error('clé'); LS.set('pref.trakt', k); return k; }
 async function useBuiltinBs(pass) { const k = (await decEnc(BS_ENC, pass)).trim(); if (!/^[A-Za-z0-9]{8,64}$/.test(k)) throw new Error('clé'); LS.set('pref.bs', k); return k; }
 async function useBuiltinOst(pass) { const k = (await decEnc(OST_ENC, pass)).trim(); if (!/^[A-Za-z0-9]{20,64}$/.test(k)) throw new Error('clé'); LS.set('pref.ost', k); return k; }
 const unlockTmdb = pass => decEnc(TMDB_ENC, pass);
 async function useBuiltinTmdb(pass) {
-  const k = (await unlockTmdb(pass)).trim(); if (!/^[0-9a-f]{32}$/i.test(k)) throw new Error('clé');
+  const k = (await unlockTmdb(pass)).trim(); if (!/^[0-9a-f]{32}$/i.test(k)) throw new Error('clé'); jfrFromPass(pass);
   LS.set('pref.tmdb', k); TM.data = null; TM.err = ''; V.force2 = true;
   if (!LS.get('pref.ost', '')) useBuiltinOst(pass).catch(() => {});
   if (!LS.get('pref.bs', '')) useBuiltinBs(pass).catch(() => {});
@@ -11077,6 +11093,7 @@ $('#bBtn').onclick = async () => {
     let url;
     try { url = await unlockBuiltin(pass); } catch (e) { throw new Error('Mot de passe incorrect.'); }
     if (!LS.get('pref.tmdb', '')) useBuiltinTmdb(pass).catch(() => {});      // popularité réelle (TMDB) activée du même coup
+    jfrFromPass(pass);                                                         // adresse à distance de Ma médiathèque
     b.textContent = 'Chargement de la liste…';
     const text = await fetchPlaylist(url);
     stopAll();
@@ -11604,7 +11621,7 @@ function renderSrcBox() {
     + srow('BetaSeries, Trakt, OpenSubtitles', sstate(!need, need ? 'À activer' : 'Activés') + ' · Les plus suivis en France, tendances mondiales, sous-titres français', need ? '<button class="btn primary" data-src="keys">Activer</button>' : '')
     + rpcRows()
     + '</div><h3>Ma médiathèque</h3><div class="dlbox">'
-    + srow('Jellyfin', sstate(!!jf, jf ? 'Relié · ' + esc(jf.user) + (JF.alt ? ' · par l\'adresse à distance' : '') : 'Non relié') + ' · Vos propres films et séries, à côté de l\'abonnement' + (jf ? '<br>À distance : ' + (jf.rurl ? esc(jf.rurl) : 'aucune adresse') : ''), jf ? `<select class="field" id="jfQ" title="Qualité dans le navigateur (Jellyfin convertit la vidéo) ; l'appli Windows lit le fichier tel quel" style="width:auto;margin:0">${Object.entries(JFQ).map(([k, q]) => `<option value="${k}"${k === String(LS.get('pref.jfq', '1080')) ? ' selected' : ''}>${q.l}</option>`).join('')}</select>` + '<button class="btn" data-src="jfr">Adresse à distance</button><button class="btn" data-src="jfout">Se déconnecter</button>' : '<button class="btn primary" data-src="jfgo">Relier</button>')
+    + srow('Jellyfin', sstate(!!jf, jf ? 'Relié · ' + esc(jf.user) + (JF.alt ? ' · par l\'adresse à distance' : '') : 'Non relié') + ' · Vos propres films et séries, à côté de l\'abonnement' + (jf ? '<br>À distance : ' + (jf.rurl ? esc(jf.rurl) : 'aucune adresse') : ''), jf ? `<select class="field" id="jfQ" title="Qualité dans le navigateur (Jellyfin convertit la vidéo) ; l'appli Windows lit le fichier tel quel" style="width:auto;margin:0">${Object.entries(JFQ).map(([k, q]) => `<option value="${k}"${k === String(LS.get('pref.jfq', '1080')) ? ' selected' : ''}>${q.l}</option>`).join('')}</select>` + '<button class="btn" data-src="jfr">Adresse à distance</button>' + (window.desktop && jf.rurl && !(JFR_ENC && JFR_ENC.data) ? '<button class="btn" data-src="jfrenc" title="Chiffrée avec le mot de passe de « Mon abonnement » : vos autres appareils la reçoivent en le tapant">Mettre dans Mon abonnement</button>' : '') + '<button class="btn" data-src="jfout">Se déconnecter</button>' : '<button class="btn primary" data-src="jfgo">Relier</button>')
     + '</div>';
 }
 $('#srcBox').addEventListener('click', e => {
@@ -11630,6 +11647,9 @@ $('#srcBox').addEventListener('click', e => {
     LS.set('dev.rpc', { url, key, ok: false }); toast('Vérification…');
     rpcFetch('/ping', { ms: 10000 }).then(r => r.status === 401 ? 'clé refusée' : r.ok ? r.json().then(() => '') : 'réponse ' + r.status, () => 'PC injoignable (allumé ? appli ouverte ? Tailscale allumé ici ?)').then(err => {
       LS.set('dev.rpc', { url, key, ok: !err }); done(err ? 'PC à distance : ' + err : 'PC relié : « Télécharger sur le PC » sur les fiches'); }); }
+  else if (k === 'jfrenc') askText('Mot de passe de « Mon abonnement »', { password: true }).then(async p => { const pw = (p || '').toLowerCase(), u = (LS.get('dev.jf', null) || {}).rurl || ''; if (!pw || !u) return;
+    try { const j = await jfrEnc(u, pw); (navigator.clipboard ? navigator.clipboard.writeText(j) : Promise.reject()).then(() => toastLong('Adresse chiffrée copiée : collez-la à Claude pour l\'ajouter à Mon abonnement'), () => prompt('Adresse chiffrée à envoyer à Claude :', j)); }
+    catch (er) { toast(er.message === 'mdp' ? 'Mot de passe incorrect' : 'Chiffrement impossible ici : depuis l\'appli Windows'); } });
   else if (k === 'jfr') askForm('Jellyfin à distance', [{ k: 'u', label: 'Adresse en https, utilisée quand celle de la maison ne répond pas (vide : retirée)', ph: 'https://mon-pc.xxx.ts.net', value: (LS.get('dev.jf', null) || {}).rurl || '' }], 'Enregistrer').then(r => { if (!r) return; const o = LS.get('dev.jf', null); if (!o) return;
     o.rurl = jfFix(r.u); LS.set('dev.jf', o); LS.set('dev.jfrurl', o.rurl); if (!o.rurl) JF.alt = false; done(o.rurl ? 'Adresse à distance enregistrée' : 'Adresse à distance retirée'); });
   else if (k === 'jfgo') { closeModals(); V.tab = 'jf'; V.q = ''; setHomeView(true, true, 'vod'); }
