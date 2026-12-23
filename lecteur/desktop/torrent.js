@@ -693,9 +693,16 @@ module.exports = function handleTorrent(req, res, u) {
   }
   // torrents gardés sur le PC (lus depuis moins d'une semaine) : nom, taille, part reçue, dernière lecture
   if (u.pathname === '/torrent/list') { (async () => {
-    const o = idxRead(), qh = Object.keys(o).filter(h => o[h].qbt), qp = {}, qs = {}, qx = {};
-    let qOk = false;
-    if (qh.length && await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info?hashes=' + qh.join('|')).catch(() => null); if (Array.isArray(l)) { qOk = true; l.forEach(x => { qp[x.hash] = x.state === 'missingFiles' ? -1 : x.progress; if (/^(paused|stopped)/.test(x.state || '')) qs[x.hash] = 1; qx[x.hash] = { name: x.name || '', size: x.size || x.total_size || 0, down: x.dlspeed || 0, eta: x.eta > 0 && x.eta < 8640000 ? x.eta : 0, peers: x.num_seeds || 0, stalled: /stalled|meta/i.test(x.state || '') }; }); } }
+    const o = idxRead(), qp = {}, qs = {}, qx = {};
+    let qOk = false, qh = Object.keys(o).filter(h => o[h].qbt);
+    /* tous les torrents de qBittorrent, y compris ceux ajoutés directement dedans : les films et séries (nom de fichier
+       vidéo ou de sortie vidéo) sont repris dans la liste de l'appli (ext : pas lancé par l'appli) */
+    if (await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info').catch(() => null); if (Array.isArray(l)) { qOk = true;
+      let add = false; l.forEach(x => { const h = String(x.hash || '').toLowerCase(); if (!/^[0-9a-f]{40}$/.test(h) || o[h] || x.state === 'missingFiles') return;
+        if (!(VIDEO.test(x.name || '') || /\b(2160p|1080p|720p|480p|x26[45]|h\.?26[45]|hevc|av1|web[ .-]?(dl|rip)?|blu-?ray|bdrip|brrip|dvdrip|hdtv|remux|french|truefrench|multi|vostfr|vff|s\d{1,2}e\d{1,3}|s\d{1,2}|saison)\b/i.test(x.name || ''))) return;
+        o[h] = { qbt: true, ext: 1, name: x.name || '', size: x.size || x.total_size || 0, at: ((x.completion_on > 0 ? x.completion_on : x.added_on) || 0) * 1000 }; add = true; });
+      if (add) idxWrite(o); qh = Object.keys(o).filter(h => o[h].qbt);
+      const set = new Set(qh); l.filter(x => set.has(String(x.hash || '').toLowerCase())).forEach(x => { qp[x.hash] = x.state === 'missingFiles' ? -1 : x.progress; if (/^(paused|stopped)/.test(x.state || '')) qs[x.hash] = 1; qx[x.hash] = { name: x.name || '', size: x.size || x.total_size || 0, down: x.dlspeed || 0, eta: x.eta > 0 && x.eta < 8640000 ? x.eta : 0, peers: x.num_seeds || 0, stalled: /stalled|meta/i.test(x.state || '') }; }); } }
     /* torrent de qBittorrent sans numéro d'épisode dans son nom : nom de son plus gros fichier vidéo, demandé une fois (gardé) */
     if (qOk) await Promise.all(qh.filter(h => qx[h] && !QVF.has(h) && !/S\d{1,2}[ ._-]?E\d|\d{1,2}x\d{2}/i.test(qx[h].name)).slice(0, 10).map(async h => {
       const f = await qbt('/api/v2/torrents/files?hash=' + h).catch(() => null);
