@@ -497,7 +497,7 @@ html.verre .split>.btn.primary{box-shadow:inset 0 .5px 0 #fff,inset 0 -2px 4px r
 .vtop .searchbar .sbx svg{width:15px;height:15px}
 .vrow{margin-top:22px}
 .vrow h3{font-size:17px;font-weight:500;margin:0 2px 10px;display:flex;align-items:baseline;gap:10px}
-.vrow h3 small{font-size:12px;color:var(--text3);font-weight:500}
+.vrow h3 small{font-size:12px;color:var(--text3);font-weight:500}#vod .vrow h3 small:not(.keep){display:none}   /* Films & séries : titres des rangées seuls, sans la ligne d'explication */
 .vscroll{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;padding:2px 2px 12px;scroll-snap-type:x proximity;cursor:grab}
 .vscroll.drag{cursor:grabbing;scroll-snap-type:none;user-select:none}
 @media (hover:hover) and (pointer:fine){.vscroll{scroll-snap-type:none}}
@@ -4224,7 +4224,8 @@ function jfPlay(x, fit) {
   const cur = { name: ji.name, url, group: 'Ma médiathèque', logo: ji.cover, n: 0, chno: '', vod: true, key: '', jfId: x.Id, jfConv: !(window.desktop && window.desktop.remux), jfAud: aud, jfA: ja, jfSubs: subs, jfS: null, it, ep };
   // sous-titres de la langue choisie la dernière fois (texte seulement : chargés à côté de la vidéo, sans reconvertir)
   { const pl = cur.jfConv && LS.get('pref.jfsub', ''); const hit = pl && subs.find(t => t.txt && !t.forced && lang2(t.lang) === pl); if (hit) cur.jfS = hit.i; }
-  const pr = play(cur); if (cur.jfConv && cur.jfS != null) Promise.resolve(pr).then(() => jfSubLoad(cur));
+  if (cur.jfConv && cur.jfS != null) { const t = subs.find(z => z.i === cur.jfS); cur.url = jfSess(cur.url + '&SubtitleStreamIndex=' + t.i + '&SubtitleMethod=' + (t.txt ? 'Hls' : 'Encode')); }
+  const pr = play(cur); if (cur.jfConv && cur.jfS != null) Promise.resolve(pr).then(() => jfSubOn(cur));
   // épisode lancé hors de la fiche de la série : la série retrouvée sur TMDB par Jellyfin, dès qu'il répond
   if (ep && !fit && x.SeriesId) jfGet('/Users/' + jfConf().uid + '/Items/' + x.SeriesId).then(s => { if (tmOf(s)) { const v = vi('s', s); if (S.current && S.current.jfId === x.Id) S.current.it = v; cur.it = v; } }).catch(() => {});
   jfPost('/Sessions/Playing', { ItemId: x.Id, PositionTicks: Math.round(pos * 1e7) });
@@ -4452,6 +4453,17 @@ async function jfLink(it) {
 /* conversion par Jellyfin : nouvelle session à chaque changement (qualité, langue). Sans identifiant de session, Jellyfin
    reprenait la conversion déjà en cours (même langue, même qualité) ; l'ancienne est arrêtée */
 // sous-titres texte de Jellyfin (SRT, ASS…) convertis en WebVTT par Jellyfin, chargés comme un fichier .srt ajouté à la main
+/* piste ajoutée au flux (méthode Hls) : allumée dès que le lecteur la voit (lecteur de l'iPhone ou hls.js) ; rien au bout de
+   8 s (ancien Jellyfin) : sous-titres chargés à côté, comme un fichier */
+function jfSubOn(c) {
+  const t = (c.jfSubs || []).find(x => x.i === c.jfS); if (!t || !t.txt) return;
+  let n = 0; const tick = () => {
+    if (S.current !== c) return;
+    if (S.engine === 'hls' && hls && hls.subtitleTracks && hls.subtitleTracks.length) { hls.subtitleDisplay = true; hls.subtitleTrack = 0; return; }
+    for (let j = 0; j < video.textTracks.length; j++) { const tt = video.textTracks[j]; if ((tt.kind === 'subtitles' || tt.kind === 'captions') && !/^__/.test(tt.label)) { tt.mode = 'showing'; return; } }
+    if (++n < 16) setTimeout(tick, 500); else jfSubLoad(c);
+  }; tick();
+}
 async function jfSubLoad(c) {
   const j = jfConf(), t = (c.jfSubs || []).find(x => x.i === c.jfS); if (!j || !t) return;
   try {
@@ -4811,15 +4823,15 @@ $('#qualMenu').addEventListener('click', e => {
   const js = e.target.closest('[data-js]');
   if (js) {   // Ma médiathèque dans un navigateur : sous-titres de Jellyfin
     const c = S.current, i = +js.dataset.js; $('#qualMenu').hidden = true; if (!c || !c.jfConv) return;
-    const t = i < 0 ? null : (c.jfSubs || []).find(x => x.i === i), burnt = /&SubtitleMethod=Encode/.test(c.url);
+    const t = i < 0 ? null : (c.jfSubs || []).find(x => x.i === i);
     LS.set('pref.jfsub', t ? lang2(t.lang) || '' : '');
-    if (t && t.txt && !burnt) { c.jfS = i; jfSubLoad(c); return; }
-    if (!t && !burnt) { c.jfS = null; S.extCues = null; clearCues(subT('f')); subT('f').mode = 'disabled'; toast('Sous-titres coupés'); qualBtnUpdate(c); return; }
-    // image (PGS, VobSub) : incrustés par Jellyfin, nouvelle conversion ; ou retour sans incrustation
-    let url = c.url.replace(/&(SubtitleStreamIndex|SubtitleMethod)=[^&]*/g, ''); if (t && !t.txt) url += '&SubtitleStreamIndex=' + i + '&SubtitleMethod=Encode';
+    /* texte : piste de sous-titres ajoutée au flux par Jellyfin (lue par le lecteur de l'iPhone, plein écran compris) ;
+       image (PGS, VobSub) : incrustés dans l'image. Nouvelle conversion dans les deux cas, reprise au même endroit */
+    S.extCues = null; clearCues(subT('f')); subT('f').mode = 'disabled';
+    let url = c.url.replace(/&(SubtitleStreamIndex|SubtitleMethod)=[^&]*/g, ''); if (t) url += '&SubtitleStreamIndex=' + i + '&SubtitleMethod=' + (t.txt ? 'Hls' : 'Encode');
     url = jfSess(url); const pos = curPos(); if (pos > 10) LS.set(posK(url), Math.floor(pos));
-    const nc = Object.assign({}, c, { url, jfS: t ? i : null }); toast(t ? 'Sous-titres incrustés…' : 'Sous-titres coupés');
-    play(nc).then(() => { if (t && t.txt) jfSubLoad(nc); }); return;
+    const nc = Object.assign({}, c, { url, jfS: t ? i : null }); toast(t ? 'Sous-titres : ' + (LANGS[lang2(t.lang)] || t.name) + '…' : 'Sous-titres coupés');
+    play(nc).then(() => { if (t) jfSubOn(nc); }); return;
   }
   const ja = e.target.closest('[data-ja]');
   if (ja) {   // Ma médiathèque dans un navigateur : autre piste audio demandée à Jellyfin, reprise au même endroit, langue gardée
@@ -4828,7 +4840,7 @@ $('#qualMenu').addEventListener('click', e => {
     const url = jfSess(c.url.replace(/&AudioStreamIndex=\d+/, '') + '&AudioStreamIndex=' + i), pos = curPos();
     if (pos > 10) LS.set(posK(url), Math.floor(pos));
     toast('Langue : ' + (a ? LANGS[lang2(a.lang)] || a.name : i));
-    { const nc = Object.assign({}, c, { url, jfA: i }); play(nc).then(() => { if (nc.jfS != null && !/&SubtitleMethod=Encode/.test(url)) jfSubLoad(nc); }); } return;
+    { const nc = Object.assign({}, c, { url, jfA: i }); play(nc).then(() => { if (nc.jfS != null) jfSubOn(nc); }); } return;
   }
   const jq = e.target.closest('[data-jq]');
   if (jq) {
@@ -4838,7 +4850,7 @@ $('#qualMenu').addEventListener('click', e => {
     const url = jfSess(c.url.replace(/&MaxStreamingBitrate=[^&]*&VideoBitrate=[^&]*&AudioBitrate=[^&]*&MaxWidth=[^&]*&MaxHeight=[^&]*/, jfQs(k))), pos = curPos();
     if (pos > 10) LS.set(posK(url), Math.floor(pos));
     toast('Qualité ' + (k === '2160' ? '4K' : k + 'p'));
-    { const nc = Object.assign({}, c, { url }); play(nc).then(() => { if (nc.jfS != null && !/&SubtitleMethod=Encode/.test(url)) jfSubLoad(nc); }); } return;
+    { const nc = Object.assign({}, c, { url }); play(nc).then(() => { if (nc.jfS != null) jfSubOn(nc); }); } return;
   }
   const fb = e.target.closest('[data-fv]');
   if (fb) {
@@ -6543,7 +6555,7 @@ async function medRow(kinds) {
     jc ? to(jfGet('/Users/' + jc.uid + '/Items?Recursive=true&Fields=' + JF_FIELDS + '&IncludeItemTypes=' + types + '&SortBy=DateCreated&SortOrder=Descending&Limit=20'), 2500, null) : null]);
   const pend = dl.filter(x => !set || !set.has(tmIdOf(x.it))), jfl = (jl && jl.Items) || [];
   if (!pend.length && !jfl.length) return '';
-  return `<div class="vrow" data-dd="keep"><h3>Ma médiathèque<small>${pend.length ? pend.length + ' en cours sur ce PC' + (jfl.length ? ' · puis les derniers arrivés' : '') : 'derniers arrivés'}</small></h3><div class="vwrap"><div class="vscroll">${pendPosters(pend)}${jfPosters(jfl)}</div></div></div>`;
+  return `<div class="vrow" data-dd="keep"><h3>Ma médiathèque<small class="keep">${pend.length ? pend.length + ' en cours sur ce PC' + (jfl.length ? ' · puis les derniers arrivés' : '') : 'derniers arrivés'}</small></h3><div class="vwrap"><div class="vscroll">${pendPosters(pend)}${jfPosters(jfl)}</div></div></div>`;
 }
 /* introuvables dans les indexeurs (vérifiés) écartés dès la construction de la page (avant : retirés juste après l'affichage,
    sous les yeux) ; pas dans Prochainement, Ma liste et Reprendre */
@@ -9351,6 +9363,8 @@ function setSub(i, remember) {
 }
 function applyTrackPrefs() {
   if (S.engine === 'remux') { renderTrackMenu(); return; }   // film converti : pistes choisies au lancement (voir playRemux)
+  // Ma médiathèque convertie par Jellyfin : langue et sous-titres choisis dans son menu (sinon « sous-titres coupés » les éteignait)
+  if (S.current && S.current.jfConv) { renderTrackMenu(); return; }
   const { A, T } = trackLists(), pa = LS.get('pref.audio', 'fr'), ps = LS.get('pref.sub', 'off');
   const ga = A.find(t => lang2(t.lang) === pa || t.name === pa);
   if (ga && !ga.on) setAudio(ga.i);
