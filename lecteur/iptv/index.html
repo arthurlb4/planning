@@ -8276,6 +8276,18 @@ function itMetaPut(it) {
   o[k] = e; const ks = Object.keys(o); if (ks.length > 600) ks.sort((a, b) => o[a].at - o[b].at).slice(0, ks.length - 600).forEach(x => delete o[x]);
   LS.set('vod.itmeta', o);
 }
+/* titre lu sans fiche TMDB (fichier ajouté directement dans qBittorrent…) : gardé dans l'historique mais invisible ; sa fiche
+   est cherchée une fois par son nom et son année, puis l'onglet est redessiné */
+const INM = new Set();
+async function itNameMiss(k, M) {
+  if (INM.has(k) || !LS.get('pref.tmdb', '')) return; INM.add(k);
+  const t = cleanTitle(String(M.n).replace(/[ ._(\[-](?:(?:19|20)\d{2}|2160p|1080p|720p|french|truefrench|multi|vostfr)(?=$|[ ._)\]-]).*$/i, '')), y = M.y || +((/(?:19|20)\d{2}/.exec(M.n) || [])[0] || 0);
+  const r = await tmdb('/search/' + (k[0] === 's' ? 'tv' : 'movie'), { query: t }).catch(() => null), l = (r && r.results) || [];
+  const x = l.find(z => !y || Math.abs((+String(z.release_date || z.first_air_date || '').slice(0, 4) || 0) - y) <= 1) || l[0]; if (!x) return;
+  const o = LS.get('vod.itmeta', {}) || {}; if (!o[k]) return;
+  Object.assign(o[k], { tm: x.id, n: x.title || x.name || o[k].n, y: +String(x.release_date || x.first_air_date || '').slice(0, 4) || o[k].y, c: o[k].c || (x.poster_path ? 'https://image.tmdb.org/t/p/w342' + x.poster_path : '') });
+  LS.set('vod.itmeta', o); clearTimeout(itNameMiss.t); itNameMiss.t = setTimeout(() => { if (document.body.classList.contains('vod') && V.tab === 'hist') renderVod(); }, 800);
+}
 // titres d'avant (sans nom gardé) : nom et affiche cherchés sur TMDB une fois, puis l'onglet est redessiné
 const IMM = { q: new Map(), busy: false, tried: new Set() };
 function itMetaMiss(k, kind, tm) {
@@ -8296,7 +8308,7 @@ function itMetaMiss(k, kind, tm) {
 function itemOf(e) {
   const it = itemByKey(e.k); if (it) return it;
   const M = (LS.get('vod.itmeta', {}) || {})[e.k] || {}, g = /^([ms])t(\d+)$/.exec(e.g || '') || /^([ms])t(\d+)$/.exec(e.k || ''), tm = M.tm || (g ? +g[2] : 0);
-  if (!tm) return null;
+  if (!tm) { if (M.n) itNameMiss(e.k, M); return null; }
   const meta = (TM.data && TM.data.meta && TM.data.meta[e.k[0] + tm]) || (M.n ? { t: M.n, y: M.y } : null);
   if (!meta || !meta.t) { itMetaMiss(e.k, e.k[0], tm); return null; }
   const v = virtItem(e.k[0] + tm, meta); if (!v.cover && M.c) v.cover = M.c; return v;
@@ -10919,8 +10931,8 @@ async function dlCover(x) {
     t = m.n || x.title || cleanTitle(String(x.name || '').split(/[ ._(\[-](?:(?:19|20)\d{2}|S\d{1,2}(?:E\d+)?|saison|2160p|1080p|720p|french|truefrench|multi|vostfr)(?=$|[ ._)\]-])/i)[0]), y = +(m.y || x.year || (ny && ny[1]) || 0);
   let d = tm ? await tmdb('/' + (ser ? 'tv' : 'movie') + '/' + tm).catch(() => null) : null;
   if (!d && t) { const r = await tmdb('/search/' + (ser ? 'tv' : 'movie'), Object.assign({ query: t }, y ? (ser ? { first_air_date_year: y } : { year: y }) : {})).catch(() => null); d = r && r.results && r.results[0]; }
-  if (!d || !d.poster_path) return;
-  const M = LS.get('vod.tordl', {}) || {}; M[id] = Object.assign({ kind: ser ? 'series' : 'movie', tmdb: d.id, n: t || d.title || d.name, y, at: Date.now(), ml: 1, auto: 1 }, M[id] || {}, { p: 'https://image.tmdb.org/t/p/w342' + d.poster_path });
+  if (!d || !d.id) return;
+  const M = LS.get('vod.tordl', {}) || {}; M[id] = Object.assign({ kind: ser ? 'series' : 'movie', tmdb: d.id, n: t || d.title || d.name, y, at: Date.now(), ml: 1, auto: 1 }, M[id] || {}, d.poster_path ? { p: 'https://image.tmdb.org/t/p/w342' + d.poster_path } : {});
   if (!M[id].tmdb) M[id].tmdb = d.id; LS.set('vod.tordl', M);
   clearTimeout(dlCover.t); dlCover.t = setTimeout(dlPaint, 300);
 }
@@ -11024,6 +11036,9 @@ document.addEventListener('click', async e => { if (!e.target.closest || !e.targ
   // Lire : fichier téléchargé lu depuis le disque (sa fiche si elle est connue : reprise, épisode suivant…)
   const lb = e.target.closest('[data-dlplay]');
   if (lb) { const x = (DLW.l || []).find(z => z.id === lb.dataset.dlplay); if (!x) return;
+    // fiche inconnue (ajouté directement dans qBittorrent) : retrouvée d'abord sur TMDB, pour que la lecture entre dans
+    // l'historique (sans fiche, le titre y était gardé mais pas montré)
+    if (!dlItem(x.id) && LS.get('pref.tmdb', '')) { DLCV.delete(x.id); await dlCover(x).catch(() => {}); }
     const it = dlItem(x.id) || { kind: /S\d{1,2}[ ._-]?E\d/i.test(x.name || '') ? 'series' : 'movie', name: x.title || x.name || 'Torrent', year: x.year || 0, id: 'dl' + x.id, cover: '' };
     $('#dlModal').classList.remove('open');
     /* épisode de série : lu comme depuis la fiche (boutons Épisodes, épisode suivant) ; numéro lu dans le nom du torrent,
