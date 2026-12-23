@@ -3376,8 +3376,11 @@ async function torFindSeason(titles, s, quick) {
     && (p.season === s || (p.s2 && s >= p.season && s <= p.s2) || p.full); });
   // titre seul aussi pour chaque saison (pas seulement la 1) : packs de plusieurs saisons et intégrales
   const Q = qs.map(t => t + ' S' + pad2(s)).concat(qs);
-  if (quick) { for (const q of Q) { add(await prwSearch(q, 'series').catch(() => null)); const r = ok(); if (r.length) return r; } return []; }
+  if (quick) { for (const q of Q) { add(await prwSearch(q, 'series').catch(() => null)); const r = ok(); if (r.length) return r; } add(await prwSearch(Q[0], 'any').catch(() => null)); return ok(); }
   (await Promise.all(Q.map(q => prwSearch(q, 'series').catch(() => null)))).forEach(add);
+  /* rien dans la catégorie Séries : refait sans catégorie (émissions, documentaires… rangés ailleurs par certains
+     indexeurs) ; les noms trouvés restent vérifiés (titre et saison) */
+  if (!ok().length) (await Promise.all(Q.map(q => prwSearch(q, 'any').catch(() => null)))).forEach(add);
   return ok();
 }
 // fichier de l'épisode n dans une saison complète : S01E05 / 1x05 / E05 dans le nom, sinon le n-ième par ordre de nom
@@ -3747,8 +3750,10 @@ async function torFindMovie(titles, year, quick) {
   const qs = [...new Set(titles.filter(Boolean).map(t => t.trim()).map(t => tnAlt(t) || t))].slice(0, 3), seen = new Set(), all = [];
   const keys = new Set(qs.map(tnK)), add = l => (l || []).forEach(x => { const k = (x.infoHash || x.title || '').toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push(x); } });
   const ok = () => all.filter(x => { const p = x._p = x._p || torParse(x.title); return !p.series && keys.has(tnK(p.title)) && (!year || !p.year || Math.abs(p.year - year) <= 1); });
-  if (quick) { for (const q of qs) { add(await prwSearch(q, 'movie').catch(() => null)); const r = ok(); if (r.length) return r; } return []; }
+  if (quick) { for (const q of qs) { add(await prwSearch(q, 'movie').catch(() => null)); const r = ok(); if (r.length) return r; } add(await prwSearch(qs[0], 'any').catch(() => null)); return ok(); }
   (await Promise.all(qs.map(q => prwSearch(q, 'movie').catch(() => null)))).forEach(add);
+  // rien dans la catégorie Films : refait sans catégorie (titre et année toujours vérifiés)
+  if (!ok().length) (await Promise.all(qs.map(q => prwSearch(q, 'any').catch(() => null)))).forEach(add);
   return ok();
 }
 /* Recommandations (Netflix, Wikipédia, BetaSeries, Trakt, TMDB…) : un film absent de l'abonnement est cherché dans les
