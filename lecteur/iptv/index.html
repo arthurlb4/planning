@@ -6678,8 +6678,9 @@ async function loadPopular(force) {
   if (!force && TM.data) return TM.data;
   if (TM.loading) return TM.loading;
   TM.loading = (async () => {
-    if (!force) { const c = await DB.cacheGet('tmdb9:fr'); if (c && Date.now() - c.at < 12 * 3600e3) return (TM.data = c.data); }
-    const meta = {}, ids = (res, kind) => (res.results || []).map(r => { const id = kind + r.id; meta[id] = { k: kind, t: r.title || r.name || '', o: r.original_title || r.original_name || '', y: +String(r.release_date || r.first_air_date || '').slice(0, 4) || 0, p: r.poster_path || '', l: r.original_language || '' }; return id; });
+    if (!force) { const c = await DB.cacheGet('tmdb10:fr'); if (c && Date.now() - c.at < 12 * 3600e3) return (TM.data = c.data); }
+    /* talk-shows et journaux (genres TMDB Talk, News) écartés des rangées ; la téléréalité (Top Chef…) reste */
+    const meta = {}, ids = (res, kind) => (res.results || []).filter(r => !(kind === 's' && (r.genre_ids || []).some(g => g === 10767 || g === 10763))).map(r => { const id = kind + r.id; meta[id] = { k: kind, t: r.title || r.name || '', o: r.original_title || r.original_name || '', y: +String(r.release_date || r.first_air_date || '').slice(0, 4) || 0, p: r.poster_path || '', l: r.original_language || '' }; return id; });
     const pages = async (path, kind, params, n) => { let out = []; for (let pg = 1; pg <= n; pg++) { try { out = out.concat(ids(await tmdb(path, Object.assign({ page: pg }, params)), kind)); } catch (e) { if (pg === 1) throw e; break; } } return out; };
     const data = { trend: [], svc: {}, svcNew: {}, meta, cinema: [] };
     // Films à l'affiche dans les salles françaises (sorties en France, les plus suivis d'abord)
@@ -6716,7 +6717,7 @@ async function loadPopular(force) {
         pages('/discover/tv', 's', Object.assign({ 'first_air_date.gte': d0, 'first_air_date.lte': d1 }, nm), 2).catch(() => [])]);
       data.svcNew[name] = { m: m2, s: t2 };
     }));
-    DB.cachePut({ id: 'tmdb9:fr', at: Date.now(), data });
+    DB.cachePut({ id: 'tmdb10:fr', at: Date.now(), data });
     return (TM.data = data);
   })();
   try { return await TM.loading; } catch (e) { TM.err = e.message; return null; } finally { TM.loading = null; }
@@ -7218,7 +7219,7 @@ function bigFill() {
     const c = await DB.cacheGet('big2').catch(() => null); if (c && Date.now() - c.at < 864e5) { BIGC.data = c.data; BIGC.at = c.at; bigScNotes(c.data); return c.data; }
     const d0 = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10), get = (p, q) => tmdb(p, q).then(j => (j && j.results) || []).catch(() => []);
     const mq = { 'primary_release_date.gte': d0, 'vote_average.gte': 6.3, 'vote_count.gte': 800, sort_by: 'popularity.desc', without_genres: '99,10770' };
-    const tq = { 'first_air_date.gte': d0, 'vote_average.gte': 6.8, 'vote_count.gte': 300, sort_by: 'popularity.desc', without_genres: '16,10762,10763,10764,10766,10767,99' };
+    const tq = { 'first_air_date.gte': d0, 'vote_average.gte': 6.8, 'vote_count.gte': 300, sort_by: 'popularity.desc', without_genres: '16,10762,10763,10766,10767,99' };
     const R = await Promise.all([1, 2, 3, 4].map(pg => get('/discover/movie', Object.assign({ page: pg }, mq))).concat([1, 2, 3].map(pg => get('/discover/tv', Object.assign({ page: pg }, tq)))));
     const list = [], meta = {};
     R.forEach((l, i) => l.forEach(r => { const k = (i < 4 ? 'm' : 's') + r.id; if (meta[k] || !r.poster_path) return; const dt = r.release_date || r.first_air_date || '';
@@ -8468,9 +8469,9 @@ async function openVod(it) {
     LCHK.busy = true; langProbe(it).then(() => { const l = $('#vodLangs'); if (l && V.open && V.open.it === it) l.textContent = langLine(it) || (langState(it) === 'fr' ? '' : 'Langues : non lues'); LCHK.dirty = true; }).finally(() => { LCHK.busy = false; });
   }
 }
-/* émissions de télévision (talk-shows, téléréalité, journaux : genres TMDB Talk, Reality, News) : écartées de la recherche ;
+/* émissions de télévision (talk-shows, journaux : genres TMDB Talk, News ; la téléréalité reste) : écartées de la recherche ;
    un acteur invité sur un plateau n'y fait plus apparaître l'émission */
-const tvShowG = new Set([10763, 10764, 10767]), notShow = x => !(x && (x.media_type === 'tv' || x.first_air_date != null) && (x.genre_ids || []).some(g => tvShowG.has(g)));
+const tvShowG = new Set([10763, 10767]), notShow = x => !(x && (x.media_type === 'tv' || x.first_air_date != null) && (x.genre_ids || []).some(g => tvShowG.has(g)));
 // Recherche enrichie (clé TMDB) : films d'un acteur ou d'un réalisateur, titres connus sous un autre nom, genres
 async function vodSearchMore(q0, already) {
   const box = $('#vodTm'); if (!box || !LS.get('pref.tmdb', '') || norm(q0).trim().length < 3) return;
