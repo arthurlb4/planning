@@ -7245,7 +7245,7 @@ async function forYou(kinds) {
     const l = popList(datas[i].recs.map(r => r.k), P, meta, kinds).filter(o => !seeds.has(itemKey(o)));
     if (l.length >= 4) because.push({ seed: x.it, sc: x.sc, items: l.slice(0, 20) });
   });
-  return { all, because };
+  return { all, because, ck: new Set([...cand.values()].filter(c => c.s > 0).map(c => c.k)) };   // ck : titres proches de vos goûts
 }
 // catalogue venu de TMDB seulement (mode torrent, ou pas d'abonnement) : tous les titres TMDB sont montrés, pas seulement ceux du serveur
 // abonnement IPTV coupé pour les films et séries (Paramètres › Lecture) : même chose que sans abonnement, catalogue TMDB,
@@ -7450,13 +7450,19 @@ async function renderVod() {
         const day = Math.floor(Date.now() / 864e5), rot = (l, n) => l.length ? l.slice(n % l.length).concat(l.slice(0, n % l.length)) : l;
         const SHORT = { "Palmes d'or": "Palme d'or", 'César du meilleur film': 'César', 'Oscars du meilleur film': 'Oscar', "Lions d'or de Venise": "Lion d'or", "Ours d'or de Berlin": "Ours d'or", 'Oscars du meilleur film international': 'Oscar international' };
         const pr = []; prix.forEach(p => p.l.slice(0, 12).forEach(it => { const y = p.y.get('m' + (it.tmdb || '')) || it.year || ''; pr.push([it, (SHORT[p.n] || p.n) + (y ? ' ' + y : '')]); }));
-        const SRC = [[V.fy ? V.fy.all : [], 'Pour vous'], [nfx, 'Top 10 Netflix'], [wTop, 'On en parle'], [vNew, 'Nouveau en VOD'], [rot(pr, day * 7), null], [bsl, 'Suivi sur BetaSeries'], [tkT, 'Tendance Trakt'], [cin, 'Au cinéma']]
-          .map(([l, w], si) => ({ l: (w === null ? l : rot(l.slice(0, 40), day * 3 + si)).map(x => Array.isArray(x) ? x : [x, w]).filter(([it]) => !seen.has(itemKey(it)) && !mixHid(it)), i: 0 })).filter(x => x.l.length);
-        const out = [], used = new Set(); let k = day % Math.max(1, SRC.length), guard = 0;
-        while (out.length < 30 && SRC.some(x => x.i < x.l.length) && guard++ < 1000) {
-          const S0 = SRC[k++ % SRC.length]; while (S0.i < S0.l.length) { const [it, w] = S0.l[S0.i++]; if (used.has(it)) continue; used.add(it); out.push([it, w]); break; }
+        /* vos goûts d'abord (2 titres « Pour vous » sur 3), et les grosses sorties (nouveautés VOD, cinéma, top 10 Netflix) :
+           parmi elles, celles proches de vos goûts passent devant ; déjà vus, aimés ou commencés écartés */
+        const ok = it => !seen.has(itemKey(it)) && !mixHid(it) && !((f => f && (f.seen || f.no))(fbOf(it))), ck = (V.fy && V.fy.ck) || new Set(), tk = it => (it.kind === 'series' ? 's' : 'm') + (it.tmdb || '');
+        const FYL = ((V.fy && V.fy.all) || []).filter(ok).map(it => [it, 'Pour vous']);
+        const big = [], bseen = new Set();
+        [[vNew, 'Nouveau en VOD'], [cin, 'Au cinéma'], [nfx, 'Top 10 Netflix']].forEach(([l, w]) => l.slice(0, 20).forEach((it, i) => { if (!ok(it) || bseen.has(it)) return; bseen.add(it); big.push({ it, w, sc: (ck.has(tk(it)) ? 2 : 0) + 1 - i / 20 }); }));
+        big.sort((a, b) => b.sc - a.sc); const BIG = rot(big.filter(x => x.sc >= 2), day).concat(rot(big.filter(x => x.sc < 2), day)).map(x => [x.it, ck.has(tk(x.it)) ? x.w + ' · pour vous' : x.w]);
+        const out = [], used = new Set(); let a = 0, b = 0, n = 0;
+        while (out.length < 30 && (a < FYL.length || b < BIG.length) && n++ < 200) {
+          const fromFy = (out.length % 3 !== 2 && a < FYL.length) || b >= BIG.length, L = fromFy ? FYL : BIG; const e = L[fromFy ? a++ : b++];
+          if (e && !used.has(e[0])) { used.add(e[0]); out.push(e); }
         }
-        const mix = out.length >= 6 ? `<div class="vrow" data-mix="1"><h3>Notre sélection<small>un peu de tout : nouveautés, primés, populaires, tendances, pour vous</small></h3><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${out.map(([it, w]) => posterHtml(it, V.shown.push(it) - 1).replace('<div class="im">', `<div class="im"><span class="why">${esc(w)}</span>`)).join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>` : '';
+        const mix = out.length >= 6 ? `<div class="vrow" data-mix="1"><h3>Notre sélection<small>d'après vos goûts, et les grosses sorties</small></h3><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${out.map(([it, w]) => posterHtml(it, V.shown.push(it) - 1).replace('<div class="im">', `<div class="im"><span class="why">${esc(w)}</span>`)).join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>` : '';
         h = h.replace('<!--MIX-->', mix);
       }
       // Rangées par genre : en alternance les sorties récentes du genre (TMDB), les derniers ajouts du catalogue dans ce
