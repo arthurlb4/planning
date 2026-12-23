@@ -460,8 +460,8 @@ function calcHSWeek(monday,mode){
 }
 function isSemaineRamenée(monday){
   let hasFérié=false,hasWork=false,allPosed=true,hasAbsent=false;
-  for(let i=0;i<7;i++){const d=new Date(monday);d.setDate(monday.getDate()+i);const key=dk(d),{vac,absent,echange,ecSelf}=getVac(d);if(FERIES.has(key))hasFérié=true;if(i<6){if(absent&&!_excAssim(key))hasAbsent=true;const isGivenAway=echange&&!ecSelf;if(vac&&vac!=='RH'&&!absent&&!isGivenAway){hasWork=true;const _p=(S.conges||{})[key];if(_p!=='cg'&&_p!=='absent')allPosed=false;}}}
-  // Semaine ramenée si: contient un férié, a des jours travaillés, pas tous posés (cg/rend/absent), et pas d'absent
+  for(let i=0;i<7;i++){const d=new Date(monday);d.setDate(monday.getDate()+i);const key=dk(d),{vac,absent,echange,ecSelf}=getVac(d);if(i<6&&FERIES.has(key))hasFérié=true;if(i<6){if(absent&&!_excAssim(key))hasAbsent=true;const isGivenAway=echange&&!ecSelf;if(vac&&vac!=='RH'&&!absent&&!isGivenAway){hasWork=true;const _p=(S.conges||{})[key];if(_p!=='cg'&&_p!=='absent')allPosed=false;}}}
+  // Semaine ramenée si: férié du lundi au samedi (un dimanche férié ne ramène pas, accord VIII.4.1.5), jours travaillés, pas tous posés, pas d'absent
   return hasFérié&&hasWork&&!allPosed&&!hasAbsent;
 }
 function isWeekFullCG(monday){
@@ -1974,7 +1974,7 @@ function _gmHsDays(wym){var y=Math.floor(wym/12),m=wym%12,last=new Date(y,m+1,0)
     var w;try{w=calcHSWeek(mon);}catch(e){continue;}
     (w.days||[]).slice().sort(function(a,b){return a.key<b.key?-1:1;}).forEach(function(x){if(x.worked<=x.base)return;var d=new Date(x.key+'T12:00:00'),q=Math.ceil((x.worked-x.base)/30)*30;
       L.push('      – '+J[d.getDay()]+' '+dm(d)+(x.vac?' ('+vLbl(x.vac,getVAC(d))+')':'')+' : '+fmtMin(q)+(x.base?' ('+fmtMin(x.worked)+' faites pour '+fmtMin(x.base)+' prévues)':' (jour de repos)'));});
-    if(w.isRam){var f=null;for(var i=0;i<7;i++){var d2=new Date(mon);d2.setDate(mon.getDate()+i);if(FERIES.has(dk(d2))){f=d2;break;}}
+    if(w.isRam){var f=null;for(var i=0;i<6;i++){var d2=new Date(mon);d2.setDate(mon.getDate()+i);if(FERIES.has(dk(d2))){f=d2;break;}}
       L.push('      – semaine du '+dm(mon)+' au '+dm(sun)+', ramenée'+(f?' (férié du '+dm(f)+')':'')+' : 7h00');}}
   return L;}
 // Méthode des heures sup suivie par la paie et la gestion : pour chaque mois de travail, ce qui a été compté (bulletin si HS payées,
