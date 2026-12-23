@@ -10773,11 +10773,17 @@ var DLW = { l: [], n: +LS.get('dev.dlwn', 0) || 0 };   // var : lu par la barre 
 const DL_ST = { paused: 'En pause', play: 'En lecture', bg: 'En arrière-plan', held: 'En pause : une lecture passe avant', vpn: 'En pause : VPN coupé', wait: 'Reprendra au prochain lancement', qbt: 'Terminé : partagé par qBittorrent', open: 'Ouvert', kept: 'Aperçu gardé sur ce PC' };
 // affiche manquante d'un téléchargement (lancé avant que l'appli ne la garde) : demandée à TMDB une fois, gardée
 const DLCV = new Set();
-async function dlCover(id) {
-  if (DLCV.has(id) || !LS.get('pref.tmdb', '')) return; DLCV.add(id);
-  const M0 = LS.get('vod.tordl', {}) || {}, m = M0[id]; if (!m || !m.tmdb || m.p) return;
-  const d = await tmdb('/' + (m.kind === 'series' ? 'tv' : 'movie') + '/' + m.tmdb).catch(() => null); if (!d || !d.poster_path) return;
-  const M = LS.get('vod.tordl', {}) || {}; if (!M[id]) return; M[id].p = 'https://image.tmdb.org/t/p/w342' + d.poster_path; LS.set('vod.tordl', M);
+async function dlCover(x) {
+  const id = x.id; if (DLCV.has(id) || !LS.get('pref.tmdb', '')) return; DLCV.add(id);
+  const m = (LS.get('vod.tordl', {}) || {})[id] || {}; if (m.p) return;
+  /* identifiant TMDB retenu au lancement ou donné par le moteur ; sinon (téléchargement ajouté directement dans qBittorrent)
+     recherché par le titre et l'année que le moteur a lus dans le nom */
+  const ser = (m.kind || x.kind) === 'series' || /S\d{1,2}[ ._-]?E\d/i.test(x.name || ''), tm = +(m.tmdb || x.tmdb || 0), t = m.n || x.title || '', y = +(m.y || x.year || 0);
+  let d = tm ? await tmdb('/' + (ser ? 'tv' : 'movie') + '/' + tm).catch(() => null) : null;
+  if (!d && t) { const r = await tmdb('/search/' + (ser ? 'tv' : 'movie'), Object.assign({ query: t }, y ? (ser ? { first_air_date_year: y } : { year: y }) : {})).catch(() => null); d = r && r.results && r.results[0]; }
+  if (!d || !d.poster_path) return;
+  const M = LS.get('vod.tordl', {}) || {}; M[id] = Object.assign({ kind: ser ? 'series' : 'movie', tmdb: d.id, n: t || d.title || d.name, y, at: Date.now(), ml: 1, auto: 1 }, M[id] || {}, { p: 'https://image.tmdb.org/t/p/w342' + d.poster_path });
+  if (!M[id].tmdb) M[id].tmdb = d.id; LS.set('vod.tordl', M);
   clearTimeout(dlCover.t); dlCover.t = setTimeout(dlPaint, 300);
 }
 // fiche d'un téléchargement (titre, identifiant TMDB retenus au lancement, sinon donnés par le moteur)
@@ -10830,7 +10836,8 @@ function dlPaint() {
     return s < 60 ? 'moins d\'1 min' : s < 3600 ? Math.round(s / 60) + ' min restantes' : s < 864e2 ? Math.floor(s / 3600) + ' h ' + String(Math.round(s % 3600 / 60)).padStart(2, '0') + ' restantes' : Math.round(s / 864e2) + ' j restants'; };
   const ring = x => { const p = Math.max(0, Math.min(1, x.pct || 0)), full = p >= 0.995; return `<span class="dli dwi${full ? ' full' : ' mid'}" style="--p:${p.toFixed(3)}">${DLI_SVG}</span>`; };
   // série regroupée : sous son titre, chaque ligne ne montre que l'épisode
-  const cvOf = x => { const m = M[x.id]; if (m && m.p) return m.p; const it = m && m.tmdb ? IX.virt.get(((m.kind || x.kind) === 'series' ? 's' : 'm') + m.tmdb) : null; if (it && it.cover) return it.cover; if (m && m.tmdb) dlCover(x.id); return ''; }, cvH = x => cvOf(x) ? `<img class="dcv" src="${esc(cvOf(x))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<span class="dcv"></span>';
+  const cvOf = x => { const m = M[x.id] || {}; if (m.p) return m.p; const tm = m.tmdb || x.tmdb, it = tm ? IX.virt.get(((m.kind || x.kind) === 'series' ? 's' : 'm') + tm) : null; if (it && it.cover) return it.cover;
+    if (tm || x.title || m.n) dlCover(x); return ''; }, cvH = x => cvOf(x) ? `<img class="dcv" src="${esc(cvOf(x))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<span class="dcv"></span>';
   const ficheOk = x => !!((M[x.id] || {}).tmdb || x.tmdb);
   const row = (x, sub) => `<div class="dwr${sub ? ' dsub' : ''}"${ficheOk(x) ? ` data-dlfiche="${x.id}" title="Ouvrir la fiche"` : ''}>${sub ? '' : cvH(x)}${ring(x)}<div class="dwm"><div class="dwn" title="${esc(x.name || '')}">${esc(sub ? epOf(x) || nm(x) : nm(x))}</div>
     <div class="dws">${lab(x)} · ${Math.round((x.pct || 0) * 100)} %${x.size > 0 ? ' de ' + mo(x.size) : ''}${eta(x) ? ' · ' + eta(x) : ''}${x.down > 0 ? ' · ' + mo(x.down) + '/s' : ''}${x.peers ? ' · ' + x.peers + ' source' + (x.peers > 1 ? 's' : '') : ''}</div></div>
