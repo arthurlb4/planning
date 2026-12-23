@@ -7190,6 +7190,26 @@ async function recSeed(it) {
   DB.cachePut({ id, at: Date.now(), data });
   return data;
 }
+/* « Passés à côté » (Notre sélection) : films et séries des 3 dernières années, populaires (beaucoup de votes) et bien
+   notés sur TMDB ; gardés 1 jour. Classés ensuite d'après vos goûts (genres de vos titres aimés et vus) */
+const BIGC = { data: null, at: 0, run: null };
+function bigFill() {
+  if (BIGC.data && Date.now() - BIGC.at < 864e5) return Promise.resolve(BIGC.data);
+  if (BIGC.run) return BIGC.run;
+  return BIGC.run = (async () => {
+    const c = await DB.cacheGet('big1').catch(() => null); if (c && Date.now() - c.at < 864e5) { BIGC.data = c.data; BIGC.at = c.at; return c.data; }
+    const d0 = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10), get = (p, q) => tmdb(p, q).then(j => (j && j.results) || []).catch(() => []);
+    const mq = { 'primary_release_date.gte': d0, 'vote_average.gte': 7, 'vote_count.gte': 800, sort_by: 'popularity.desc', without_genres: '99,10770' };
+    const tq = { 'first_air_date.gte': d0, 'vote_average.gte': 7.5, 'vote_count.gte': 300, sort_by: 'popularity.desc', without_genres: '16,10762,10763,10764,10766,10767,99' };
+    const R = await Promise.all([1, 2, 3].map(pg => get('/discover/movie', Object.assign({ page: pg }, mq))).concat([1, 2].map(pg => get('/discover/tv', Object.assign({ page: pg }, tq)))));
+    const list = [], meta = {};
+    R.forEach((l, i) => l.forEach(r => { const k = (i < 3 ? 'm' : 's') + r.id; if (meta[k] || !r.poster_path) return; const dt = r.release_date || r.first_air_date || '';
+      meta[k] = { k: k[0], t: r.title || r.name || '', o: r.original_title || r.original_name || '', y: +dt.slice(0, 4) || 0, p: r.poster_path, l: r.original_language || '' };
+      list.push({ k, g: r.genre_ids || [], v: +r.vote_average || 0, n: +r.vote_count || 0, pp: +r.popularity || 0 }); }));
+    const data = { list, meta }; if (list.length) { DB.cachePut({ id: 'big1', at: Date.now(), data }).catch(() => {}); BIGC.data = data; BIGC.at = Date.now(); }
+    return data;
+  })().finally(() => { BIGC.run = null; });
+}
 async function forYou(kinds) {
   if (!V.data) return null;
   const now = Date.now(), seeds = new Map(), P0 = popIndex(V.data.items);
@@ -7261,7 +7281,7 @@ async function forYou(kinds) {
     const l = popList(datas[i].recs.map(r => r.k), P, meta, kinds).filter(o => !seeds.has(itemKey(o)));
     if (l.length >= 4) because.push({ seed: x.it, sc: x.sc, items: l.slice(0, 20) });
   });
-  return { all, because, ck: new Set([...cand.values()].filter(c => c.s > 0).map(c => c.k)) };   // ck : titres proches de vos goûts
+  return { all, because, ck: new Set([...cand.values()].filter(c => c.s > 0).map(c => c.k)), gw: Object.fromEntries(Object.entries(gw).map(([g, v]) => [g, v / gmax])) };   // ck : titres proches de vos goûts
 }
 // catalogue venu de TMDB seulement (mode torrent, ou pas d'abonnement) : tous les titres TMDB sont montrés, pas seulement ceux du serveur
 // abonnement IPTV coupé pour les films et séries (Paramètres › Lecture) : même chose que sans abonnement, catalogue TMDB,
@@ -7470,19 +7490,25 @@ async function renderVod() {
         const XMAS = /\b(no[eë]l|christmas|xmas|grinch|santa claus|p[eè]re no[eë]l|r[eé]veillon|weihnacht|navidad)\b/i;
         /* vos goûts d'abord (2 titres « Pour vous » sur 3), et les grosses sorties (nouveautés VOD, cinéma, top 10 Netflix) :
            parmi elles, celles proches de vos goûts passent devant ; déjà vus, aimés ou commencés écartés */
-        const ok = it => !seen.has(itemKey(it)) && !mixHid(it) && !((f => f && (f.seen || f.no))(fbOf(it))) && !((vodSrc() === 'tor' || rpcConf()) && ixGone(it)) && !XMAS.test((it.name || '') + ' ' + (it.orig || ''))   // absent des indexeurs : écarté (iPhone : vu en ouvrant sa fiche), ck = (V.fy && V.fy.ck) || new Set(), tk = it => (it.kind === 'series' ? 's' : 'm') + (it.tmdb || '');
+        const ok = it => !seen.has(itemKey(it)) && !mixHid(it) && !((f => f && (f.seen || f.no))(fbOf(it))) && !((vodSrc() === 'tor' || rpcConf()) && ixGone(it)) && !XMAS.test((it.name || '') + ' ' + (it.orig || '')), ck = (V.fy && V.fy.ck) || new Set(), tk = it => (it.kind === 'series' ? 's' : 'm') + (it.tmdb || '');
         const FYL = ((V.fy && V.fy.all) || []).filter(ok).map(it => [it, 'Pour vous']);
-        const big = [], bseen = new Set();
-        [[vNew, 'Nouveau en VOD'], [cin, 'Au cinéma'], [nfx, 'Top 10 Netflix']].forEach(([l, w]) => l.slice(0, 20).forEach((it, i) => { if (!ok(it) || bseen.has(it)) return; bseen.add(it); big.push({ it, w, sc: (ck.has(tk(it)) ? 2 : 0) + 1 - i / 20 }); }));
+        /* « passés à côté » : récents (3 ans), populaires, bien notés ; classés d'après vos genres (50 %), la note (30 %), la
+           popularité (20 %), et devant s'ils sont recommandés à partir de vos titres */
+        const big = [], bseen = new Set(), gwt = (V.fy && V.fy.gw) || {};
+        const BG = await Promise.race([bigFill().catch(() => null), new Promise(r => setTimeout(() => r(null), 2500))]);
+        if (BG) { const pmax = Math.max(1, ...BG.list.map(x => x.pp));
+          BG.list.filter(x => kinds.includes(x.k[0])).forEach(x => { const it = popList([x.k], P, BG.meta, kinds)[0]; if (!it || !ok(it) || bseen.has(it)) return; bseen.add(it);
+            const g = x.g.length ? x.g.reduce((a, id) => a + (gwt[id] || 0), 0) / x.g.length : 0, q = Math.min(1, (x.v - 6.5) / 2), pp = Math.sqrt(x.pp / pmax);
+            big.push({ it, w: 'À voir · ' + x.v.toFixed(1).replace('.', ','), sc: (ck.has(x.k) ? 2 : 0) + 0.5 * g + 0.3 * q + 0.2 * pp }); }); }
         // primés (Palme d'or, César, Oscar…) : en petite part, derrière les grosses sorties sauf s'ils sont proches de vos goûts
         rot(pr, day * 7).slice(0, 30).forEach(([it, w], i) => { if (!ok(it) || bseen.has(it)) return; bseen.add(it); big.push({ it, w, sc: (ck.has(tk(it)) ? 2 : 0) + 0.4 - i / 100 }); });
-        big.sort((a, b) => b.sc - a.sc); const BIG = rot(big.filter(x => x.sc >= 2), day).concat(big.filter(x => x.sc < 2)).map(x => [x.it, ck.has(tk(x.it)) ? x.w + ' · pour vous' : x.w]);
+        big.sort((a, b) => b.sc - a.sc); const BIG = big.map(x => [x.it, x.w]);
         const out = [], used = new Set(); let a = 0, b = 0, n = 0;
         while (out.length < 30 && (a < FYL.length || b < BIG.length) && n++ < 200) {
           const fromFy = (out.length % 3 !== 2 && a < FYL.length) || b >= BIG.length, L = fromFy ? FYL : BIG; const e = L[fromFy ? a++ : b++];
           if (e && !used.has(e[0])) { used.add(e[0]); out.push(e); }
         }
-        const mix = out.length >= 6 ? `<div class="vrow" data-mix="1"><h3>Notre sélection<small>d'après vos goûts, les grosses sorties et quelques films primés</small></h3><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${out.map(([it, w]) => posterHtml(it, V.shown.push(it) - 1).replace('<div class="im">', `<div class="im"><span class="why">${esc(w)}</span>`)).join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>` : '';
+        const mix = out.length >= 6 ? `<div class="vrow" data-mix="1"><h3>Notre sélection<small>d'après vos goûts : titres proches de ce que vous aimez, et films récents, populaires et bien notés que vous avez manqués</small></h3><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${out.map(([it, w]) => posterHtml(it, V.shown.push(it) - 1).replace('<div class="im">', `<div class="im"><span class="why">${esc(w)}</span>`)).join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>` : '';
         h = h.replace('<!--MIX-->', mix);
       }
       // Rangées par genre : en alternance les sorties récentes du genre (TMDB), les derniers ajouts du catalogue dans ce
