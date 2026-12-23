@@ -38,9 +38,11 @@ let client = null, clientErr = '', blocked = false;
    Réglages de la page (garde activée, nom de la carte) gardés sur le disque. Sans VPN : tout en pause, connexions coupées. */
 const VPN_RE = /cyberghost|wireguard|wintun|openvpn|tap-windows|\btap\b|\btun\b|vpn|nordlynx|proton|mullvad|surfshark/i;
 const VGF = path.join(os.tmpdir(), 'lecteur-iptv-torrents', '.vpn.json');
-const VG = (() => { try { return Object.assign({ on: true, pat: '' }, JSON.parse(fs.readFileSync(VGF, 'utf8'))); } catch (e) { return { on: true, pat: '' }; } })();
+const VG = (() => { try { return Object.assign({ on: true, pat: '', ifn: '' }, JSON.parse(fs.readFileSync(VGF, 'utf8'))); } catch (e) { return { on: true, pat: '' }; } })();
 const vgSave = () => { try { fs.mkdirSync(path.dirname(VGF), { recursive: true }); fs.writeFileSync(VGF, JSON.stringify(VG)); } catch (e) {} };
-const vpnRe = () => { let re = VPN_RE; if (VG.pat) { try { re = new RegExp(String(VG.pat).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch (e) {} } return re; };
+/* ifn : nom de la carte reconnue par l'appli, qui lit aussi sa description (« CyberGhost… » sous un nom comme « Ethernet 3 ») :
+   ce module ne voit que les noms, il reprend donc celui-là, à la lettre */
+const vpnRe = () => { let re = VPN_RE; if (VG.ifn) { try { return new RegExp('^' + String(VG.ifn).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$|' + VPN_RE.source, 'i'); } catch (e) {} } if (VG.pat) { try { re = new RegExp(String(VG.pat).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch (e) {} } return re; };
 function vpnUp() {
   if (!VG.on) return true;
   const re = vpnRe();
@@ -590,7 +592,7 @@ module.exports = function handleTorrent(req, res, u) {
   const json = (o, code) => { res.writeHead(code || 200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   // blocage sans VPN (décidé par la page) : torrents en pause, connexions coupées, aucun nouveau torrent
   if (u.pathname === '/torrent/guard') {
-    if (u.searchParams.has('g')) { VG.on = u.searchParams.get('g') === '1'; VG.pat = u.searchParams.get('pat') || ''; vgSave(); }
+    if (u.searchParams.has('g')) { VG.on = u.searchParams.get('g') === '1'; VG.pat = u.searchParams.get('pat') || ''; VG.ifn = u.searchParams.get('ifn') || ''; vgSave(); }
     setBlocked(u.searchParams.get('block') === '1' || !vpnUp());
     json({ ok: true, blocked, leak: ROUTE.why }); return true;
   }
