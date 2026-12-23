@@ -10936,7 +10936,8 @@ async function decEnc(E, pass) {
   return new TextDecoder().decode(await C.decrypt({ name: 'AES-GCM', iv: b64d(E.iv) }, key, b64d(E.data)));
 }
 /* Adresse à distance de Ma médiathèque (Jellyfin par Tailscale), chiffrée avec le mot de passe de « Mon abonnement » : un
-   appareil où ce mot de passe est tapé la reçoit (formulaire de connexion prérempli). Rien en clair dans le dépôt */
+   appareil où ce mot de passe est tapé la reçoit, avec les identifiants Jellyfin (connexion faite toute seule). Rien en clair
+   dans le dépôt */
 var JFR_ENC = null;   // var : lu par les Paramètres, quel que soit l'ordre de chargement
 async function jfrEnc(text, pass) {
   if (!(window.crypto && crypto.subtle)) throw new Error('crypto');
@@ -10948,8 +10949,15 @@ async function jfrEnc(text, pass) {
 }
 function jfrFromPass(pass) {
   if (!JFR_ENC || !JFR_ENC.data) return;
-  decEnc(JFR_ENC, pass).then(u => { u = String(u || '').trim(); if (!/^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(u)) return;
-    LS.set('dev.jfrurl', u); const c = LS.get('dev.jf', null); if (c && !c.rurl) { c.rurl = u; LS.set('dev.jf', c); } }).catch(() => {});
+  // { u : adresse à distance, n et p : identifiants Jellyfin } ; appareil pas encore relié : connexion faite tout de suite
+  // (le mot de passe Jellyfin n'est pas gardé sur l'appareil : seulement le jeton de session donné par Jellyfin)
+  decEnc(JFR_ENC, pass).then(async t => { let o; try { o = JSON.parse(t); } catch (e) { o = { u: t }; }
+    const u = String(o.u || '').trim(); if (!/^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(u)) return;
+    LS.set('dev.jfrurl', u); const c = LS.get('dev.jf', null); if (c && !c.rurl) { c.rurl = u; LS.set('dev.jf', c); }
+    if (!c && o.n) { const home = window.desktop ? 'http://localhost:8096' : u;
+      await jfLogin(home, o.n, o.p || '').catch(() => home !== u ? jfLogin(u, o.n, o.p || '') : Promise.reject()).then(() => {
+        const j = LS.get('dev.jf', null); if (j) { j.rurl = u; LS.set('dev.jf', j); } toast('Ma médiathèque reliée'); if (document.body.classList.contains('vod')) renderVod(); }).catch(() => {}); }
+  }).catch(() => {});
 }
 async function useBuiltinTrakt(pass) { const k = (await decEnc(TRAKT_ENC, pass)).trim(); if (!/^[A-Za-z0-9_-]{20,80}$/.test(k)) throw new Error('clé'); LS.set('pref.trakt', k); return k; }
 async function useBuiltinBs(pass) { const k = (await decEnc(BS_ENC, pass)).trim(); if (!/^[A-Za-z0-9]{8,64}$/.test(k)) throw new Error('clé'); LS.set('pref.bs', k); return k; }
@@ -11647,9 +11655,11 @@ $('#srcBox').addEventListener('click', e => {
     LS.set('dev.rpc', { url, key, ok: false }); toast('Vérification…');
     rpcFetch('/ping', { ms: 10000 }).then(r => r.status === 401 ? 'clé refusée' : r.ok ? r.json().then(() => '') : 'réponse ' + r.status, () => 'PC injoignable (allumé ? appli ouverte ? Tailscale allumé ici ?)').then(err => {
       LS.set('dev.rpc', { url, key, ok: !err }); done(err ? 'PC à distance : ' + err : 'PC relié : « Télécharger sur le PC » sur les fiches'); }); }
-  else if (k === 'jfrenc') askText('Mot de passe de « Mon abonnement »', { password: true }).then(async p => { const pw = (p || '').toLowerCase(), u = (LS.get('dev.jf', null) || {}).rurl || ''; if (!pw || !u) return;
-    try { const j = await jfrEnc(u, pw); (navigator.clipboard ? navigator.clipboard.writeText(j) : Promise.reject()).then(() => toastLong('Adresse chiffrée copiée : collez-la à Claude pour l\'ajouter à Mon abonnement'), () => prompt('Adresse chiffrée à envoyer à Claude :', j)); }
-    catch (er) { toast(er.message === 'mdp' ? 'Mot de passe incorrect' : 'Chiffrement impossible ici : depuis l\'appli Windows'); } });
+  else if (k === 'jfrenc') { const jf0 = LS.get('dev.jf', null) || {};
+    askForm('Mettre Ma médiathèque dans Mon abonnement', [{ k: 'n', label: 'Identifiant Jellyfin', value: jf0.user || '' }, { k: 'p', label: 'Mot de passe Jellyfin', password: true, hint: 'Vos autres appareils se connecteront tout seuls. Jellyfin n\'est joignable que par votre réseau Tailscale.' }, { k: 'a', label: 'Mot de passe de « Mon abonnement »', password: true }], 'Chiffrer').then(async f => {
+    const pw = ((f && f.a) || '').toLowerCase(), u = jf0.rurl || ''; if (!pw || !u || !f.n) return;
+    try { const j = await jfrEnc(JSON.stringify({ u, n: f.n, p: f.p || '' }), pw); (navigator.clipboard ? navigator.clipboard.writeText(j) : Promise.reject()).then(() => toastLong('Adresse chiffrée copiée : collez-la à Claude pour l\'ajouter à Mon abonnement'), () => prompt('Adresse chiffrée à envoyer à Claude :', j)); }
+    catch (er) { toast(er.message === 'mdp' ? 'Mot de passe incorrect' : 'Chiffrement impossible ici : depuis l\'appli Windows'); } }); }
   else if (k === 'jfr') askForm('Jellyfin à distance', [{ k: 'u', label: 'Adresse en https, utilisée quand celle de la maison ne répond pas (vide : retirée)', ph: 'https://mon-pc.xxx.ts.net', value: (LS.get('dev.jf', null) || {}).rurl || '' }], 'Enregistrer').then(r => { if (!r) return; const o = LS.get('dev.jf', null); if (!o) return;
     o.rurl = jfFix(r.u); LS.set('dev.jf', o); LS.set('dev.jfrurl', o.rurl); if (!o.rurl) JF.alt = false; done(o.rurl ? 'Adresse à distance enregistrée' : 'Adresse à distance retirée'); });
   else if (k === 'jfgo') { closeModals(); V.tab = 'jf'; V.q = ''; setHomeView(true, true, 'vod'); }
