@@ -65,11 +65,17 @@ async function routeCheck() {
   for (const [n, l] of Object.entries(os.networkInterfaces())) if (re.test(n)) (l || []).forEach(a => { if (!a.internal) { up = true; mine.add(String(a.address).replace(/%.*$/, '').toLowerCase()); } });
   if (!up) { ROUTE.why = ''; return; }                      // VPN coupé : déjà bloqué par ailleurs
   const v4 = (await localFor('udp4', '1.1.1.1')).toLowerCase(), v6 = (await localFor('udp6', '2606:4700:4700::1111')).replace(/%.*$/, '').toLowerCase();
-  const why = v4 && !mine.has(v4) ? 'le trafic Internet ne passe pas par le VPN' : v6 && !/^fe80:/.test(v6) && !mine.has(v6) ? 'fuite IPv6 (désactivez IPv6 dans le VPN)' : '';
+  /* IPv6 hors VPN : une fuite seulement si Internet répond vraiment par là (CyberGhost bloque souvent l'IPv6 par son pare-feu
+     sans retirer la route de la box : route présente, mais rien ne passe) ; essai de connexion de 3 s */
+  let v6leak = false;
+  if (v6 && !/^fe80:/.test(v6) && !mine.has(v6)) v6leak = await new Promise(r => { const sk = require('net').connect({ host: '2606:4700:4700::1111', port: 443, family: 6, timeout: 3000 });
+    const end = v => { try { sk.destroy(); } catch (e) {} r(v); }; sk.on('connect', () => end(true)); sk.on('timeout', () => end(false)); sk.on('error', () => end(false)); });
+  const why = v4 && !mine.has(v4) ? 'le trafic Internet ne passe pas par le VPN' : v6leak ? 'fuite IPv6 (désactivez IPv6 dans le VPN)' : '';
   if (why !== ROUTE.why) RG.log('VPN : ' + (why || 'trafic de nouveau dans le tunnel'));
   ROUTE.why = why;
 }
-setInterval(() => { routeCheck().catch(() => {}); }, 4000); setTimeout(() => routeCheck().catch(() => {}), 500);
+let routeRun = false; const routeTick = () => { if (routeRun) return; routeRun = true; routeCheck().catch(() => {}).finally(() => { routeRun = false; }); };
+setInterval(routeTick, 4000); setTimeout(routeTick, 500);
 function setBlocked(b) {
   if (b === blocked) return; blocked = b;
   if (client && !client.destroyed) client.torrents.forEach(t => { try { if (blocked) { t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } else if (!t._held && !t._upause) t.resume(); } catch (e) {} });

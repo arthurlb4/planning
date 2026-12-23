@@ -8029,10 +8029,11 @@ async function mlNameFix(x, sk, tm) {
   const key = x.k; if (MLFIX.has('n' + key)) return; MLFIX.add('n' + key);
   const id = sk + tm, d = await tmdb('/' + (sk === 's' ? 'tv' : 'movie') + '/' + tm).catch(() => null); if (!d) return;
   const t = d.title || d.name || '', o = d.original_title || d.original_name || '', y = +String(d.release_date || d.first_air_date || '').slice(0, 4) || x.y || 0;
-  await scLook(sk === 's' ? 'tv' : 'movie', tm, t, o, y, t).catch(() => null);
-  const nm = frT(id, t, o, d.original_language) || t || x.n;
+  const f = await scLook(sk === 's' ? 'tv' : 'movie', tm, t, o, y, t).catch(() => null);
+  // titre de SensCritique retenu aussi quand TMDB n'a que le titre anglais (« All of a Sudden » pour « Soudain »)
+  const nm = (LS.get('dev.frt', {}) || {})[id] || (f && f.t && d.original_language !== 'en' && !/[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(f.t) ? f.t : '') || frT(id, t, o, d.original_language) || t || x.n;
   const l = myListRaw(), e = l.find(z => z.k === key); if (!e) return;
-  e.fr = 1; const ch = nm && e.n !== nm; if (ch) e.n = nm; LS.set('vod.mylist2', l);
+  e.fr = 2; const ch = nm && e.n !== nm; if (ch) e.n = nm; LS.set('vod.mylist2', l);
   if (ch) { const v = IX.virt.get(id); if (v) v.name = nm; frTPaint(id, nm); vodCacheClear(); }
 }
 function myListItems(kinds) {
@@ -8045,7 +8046,9 @@ function myListItems(kinds) {
     const tm = x.tmdb || ((/^[ms]t(\d+)$/.exec(x.g || '') || [])[1]), sk = x.kind === 'series' || /^s/.test(x.g || '') ? 's' : 'm';
     if (!it && tm && (vodVirt() || LS.get('pref.tmdb', ''))) { it = virtItem(sk + tm, { t: x.n, y: x.y }); if (!it.cover && x.p) it.cover = x.p; }
     if (!it && !tm && x.n && LS.get('pref.tmdb', '')) mlTmdbFix(x, sk);
-    if (it && tm && !x.fr && it.id && String(it.id)[0] === 't' && LS.get('pref.tmdb', '')) mlNameFix(x, sk, tm);
+    if (it && tm && x.fr !== 2 && LS.get('pref.tmdb', '')) mlNameFix(x, sk, tm);
+    // titre français déjà connu (fiche ouverte : « Soudain » lu sur SensCritique), sur cet appareil ou gardé dans la liste
+    if (it && it.tmdb) { const f = (LS.get('dev.frt', {}) || {})[sk + it.tmdb] || (x.fr === 2 && x.n); if (f && it.name !== f) it.name = f; }
     if (!it || !kinds.includes(it.kind === 'series' ? 's' : 'm')) return;
     const g = gKey(it); if (seen.has(g)) return; seen.add(g); out.push(it);
   });
