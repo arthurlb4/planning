@@ -1276,6 +1276,7 @@ html.verre #tip{background:rgba(44,43,41,.82);-webkit-backdrop-filter:blur(18px)
 :is(#dlList,.dlview) .dwr{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
 :is(#dlList,.dlview) .dwr:first-child{border-top:0}
 :is(#dlList,.dlview) .dgh{margin:12px 0 0;padding:10px 0 4px;border-top:1px solid rgba(255,255,255,.08);font-weight:500;display:flex;gap:8px;align-items:baseline}
+:is(#dlList,.dlview) .dres{height:34px;font-size:13px;gap:6px}:is(#dlList,.dlview) .dres svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 :is(#dlList,.dlview) .dtog svg{transition:transform .2s}:is(#dlList,.dlview) .dtog.on svg{transform:rotate(180deg)}
 :is(#dlList,.dlview) .dgh small{color:var(--text3);font-weight:400;margin-left:auto}
 :is(#dlList,.dlview) .dwr.dsub{padding-left:14px;border-top-color:rgba(255,255,255,.04)}
@@ -10904,7 +10905,9 @@ function torRelease(c) {
 /* ---------- Fenêtre Téléchargements (appli Windows) : torrents de l'appli, avancement et état ; bouton en haut tant qu'un
    téléchargement est en cours ---------- */
 var DLW = { l: [], n: +LS.get('dev.dlwn', 0) || 0 };   // var : lu par la barre d'onglets, qui peut être dessinée avant cette ligne ; pastille du dernier relevé, tout de suite
-const DL_ST = { paused: 'En pause', play: 'En lecture', bg: 'En arrière-plan', held: 'En pause : une lecture passe avant', vpn: 'En pause : VPN coupé', wait: 'Reprendra au prochain lancement', qbt: 'Terminé : partagé par qBittorrent', open: 'Ouvert', kept: 'Aperçu gardé sur ce PC' };
+// reprise d'un téléchargement : bouton avec son nom (le ▶ seul se confondait avec « Lire »)
+const DLRES = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5"/></svg>';
+const DL_ST = { paused: 'En pause', play: 'En lecture', bg: 'En arrière-plan', held: 'En pause : une lecture passe avant', vpn: 'En pause : VPN coupé', wait: 'Reprendra au prochain lancement', qbt: 'Terminé : partagé par qBittorrent', open: 'Ouvert', kept: 'Arrêté' };
 // affiche manquante d'un téléchargement (lancé avant que l'appli ne la garde) : demandée à TMDB une fois, gardée
 const DLCV = new Set();
 async function dlCover(x) {
@@ -10963,6 +10966,8 @@ function dlPaint() {
   /* En cours (lecture, arrière-plan, en pause, ouvert, qBittorrent pas fini) en haut ; Terminés ensuite : tous (la page
      remplace qBittorrent : tout ce qui est sur le disque y reste visible) */
   const fin = x => x.st === 'qbt' && (x.pct || 0) >= 0.999;
+  // arrêtés : commencés (5 % au moins) puis laissés, jamais passés à qBittorrent — à reprendre (bouton ▶)
+  const stop = DLW.l.filter(x => x.st === 'kept' && (x.pct || 0) >= 0.05 && (x.pct || 0) < 0.999);
   const run = DLW.l.filter(x => x.st !== 'kept' && !fin(x)), done = DLW.l.filter(fin);   // tous, tant qu'ils sont sur le disque (supprimés ici ou à la main : retirés)
   const L = run.concat(done), sec = (t, n) => `<h4 class="vdh" style="margin:14px 0 2px">${t}${n ? ' <small>' + n + '</small>' : ''}</h4>`;
   // nom de la fiche (retenu au lancement par la page, sinon par le moteur pour le rangement) ; nom du fichier au survol
@@ -10989,7 +10994,8 @@ function dlPaint() {
   const ficheOk = x => !!((M[x.id] || {}).tmdb || x.tmdb);
   const row = (x, sub) => `<div class="dwr${sub ? ' dsub' : ''}"${ficheOk(x) ? ` data-dlfiche="${x.id}"` : ''}>${sub ? '' : cvH(x)}${ring(x)}<div class="dwm"><div class="dwn">${esc(sub ? epOf(x) || nm(x) : nm(x))}</div>
     <div class="dws">${lab(x)} · ${Math.round((x.pct || 0) * 100)} %${x.size > 0 ? ' de ' + mo(x.size) : ''}${eta(x) ? ' · ' + eta(x) : ''}${x.down > 0 ? ' · ' + mo(x.down) + '/s' : ''}${x.peers ? ' · ' + x.peers + ' source' + (x.peers > 1 ? 's' : '') : ''}</div></div>
-    ${pz(x) ? `<button class="btn icon" data-dlpause="${x.id}" data-on="${x.st === 'paused' ? 0 : 1}" title="${x.st === 'paused' ? 'Reprendre' : 'Mettre en pause'}">${x.st === 'paused' ? '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></svg>'}</button>` : ''}
+    ${!pz(x) && x.st === 'kept' && (x.pct || 0) < 0.999 ? `<button class="btn dres" data-dlkeep="${x.id}">${DLRES}Reprendre</button>` : ''}
+    ${pz(x) ? `${x.st === 'paused' ? `<button class="btn dres" data-dlpause="${x.id}" data-on="0">${DLRES}Reprendre</button>` : `<button class="btn icon" data-dlpause="${x.id}" data-on="1" title="Mettre en pause"><svg viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></svg></button>`}` : ''}
     ${(x.pct || 0) >= 0.995 ? `<button class="btn icon" data-dlplay="${x.id}" title="Lire"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/></svg></button>` : ''}
     <button class="btn icon" data-dlopen="${x.id}" title="Ouvrir le dossier"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
     <button class="btn icon" data-dldel="${x.id}" title="Arrêter et supprimer les fichiers"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>`;
@@ -11005,7 +11011,8 @@ function dlPaint() {
     return h; };
   const sp = run.reduce((a, x) => a + (x.down > 0 ? x.down : 0), 0);
   const html = !L.length ? '<p class="hint">Aucun téléchargement.</p>'
-    : (run.length ? sec('En cours', run.length + (sp > 0 ? ' · ' + mo(sp) + '/s' : '')) + grp(run) : '') + (done.length ? sec('Terminés', done.length) + grp(done) : '');
+    : (run.length ? sec('En cours', run.length + (sp > 0 ? ' · ' + mo(sp) + '/s' : '')) + grp(run) : '') + (done.length ? sec('Terminés', done.length) + grp(done) : '')
+      + (stop.length ? sec('Arrêtés', stop.length + ' · commencés, pas finis') + grp(stop) : '');
   document.querySelectorAll('#dlList, #vodInner .dlview').forEach(el => { if (el._h === html) return; el._h = html; el.innerHTML = html;
     requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('.dwi[data-p]').forEach(r => r.style.setProperty('--dp', r.dataset.p)))); });
 }
@@ -11028,6 +11035,11 @@ document.addEventListener('click', async e => { if (!e.target.closest || !e.targ
       const tx = { magnetUrl: 'magnet:?xt=urn:btih:' + x.id, title: '', size: 0, seeders: 0, infoHash: x.id, _p: { season: sn, ep: e1 ? n : null } };
       torEpPlay({ it, s: sn, g, eplist: eps.length ? eps : [{ n }], R: null }, tx, n, 0); return; }
     torPlayHave(it, x.id, null, false, true); return; }
+  // téléchargement arrêté (gardé par l'appli, jamais passé à qBittorrent) : repris et fini par qBittorrent
+  const kb = e.target.closest('[data-dlkeep]');
+  if (kb) { kb.disabled = true; const x = (DLW.l || []).find(z => z.id === kb.dataset.dlkeep) || {}, m = (LS.get('vod.tordl', {}) || {})[x.id] || {};
+    const j = await fetch(window.desktop.remux + '/torrent/keep', { method: 'POST', body: JSON.stringify({ h: x.id, cat: (m.kind || x.kind) === 'series' ? 'series' : 'movie', tmdb: m.tmdb || x.tmdb || 0, title: m.n || x.title || '', year: m.y || x.year || 0 }) }).then(r => r.json()).catch(() => null);
+    toast(!j || j.error ? 'Reprise impossible' + (j && j.error ? ' : ' + j.error : '') : 'Téléchargement repris (qBittorrent)'); DLW.at = 0; dlPoll(); return; }
   const pb = e.target.closest('[data-dlpause]');
   if (pb) { pb.disabled = true; const id = pb.dataset.dlpause, on = pb.dataset.on === '1';
     const j = await fetch(window.desktop.remux + '/torrent/pause?id=' + id + '&on=' + (on ? 1 : 0), { method: 'POST' }).then(r => r.json()).catch(() => null);
