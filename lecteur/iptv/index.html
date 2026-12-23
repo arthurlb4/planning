@@ -245,6 +245,8 @@ html.natifapp #now{padding-bottom:16px}html.natifapp body.solo #now{padding-bott
 /* flou d'arrière-plan : coûteux pour Safari sur iPhone (défilement saccadé) ; retiré des affiches partout, et de tout sur écran tactile */
 .poster .vub,.tvc .tch,.hbig.pic .hbtag{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 @media (pointer:coarse){*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+/* téléphone : rangées hors de l'écran ni mises en page ni dessinées avant d'en approcher (ouverture de Films & séries plus rapide) */
+@media (max-width:700px){#vod .vrow{content-visibility:auto;contain-intrinsic-size:auto 210px}}
 #jfOpt{position:absolute;top:10px;right:10px;z-index:7;height:30px;padding:0 12px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:13px;font-weight:500;border:.5px solid rgba(255,255,255,.2)}#jfOpt[hidden]{display:none}
 #qualMenu{position:fixed;z-index:60;min-width:220px;max-height:60vh;overflow:auto;background:rgba(22,22,21,.97);border:.5px solid var(--border);border-radius:14px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #qualMenu[hidden]{display:none}
@@ -4084,7 +4086,7 @@ const JF = { shown: [], cur: null, t: 0 };
 // position de lecture retenue sous l'adresse sans la clé d'accès (les positions sont synchronisées entre appareils)
 // clé d'une position de lecture : empreinte de l'adresse (synchronisée, l'adresse contient les identifiants de l'abonnement)
 // replay : position gardée sur l'appareil seulement (adresse propre à chaque lancement), effacée au démarrage suivant
-const posK = u => (/\/timeshift\//.test(u || '') ? 'dev.rpos.' : 'pos.') + urlH(String(u || '').replace(/[?&]api_?key=[^&]*/i, ''));
+const posK = u => (/\/timeshift\//.test(u || '') ? 'dev.rpos.' : 'pos.') + urlH(String(u || '').replace(/[?&]api_?key=[^&]*/i, '').replace(/&(PlaySessionId|DeviceId)=[^&]*/g, ''));   // session Jellyfin : même position
 try { Object.keys(localStorage).forEach(f => { if (/^iptv\.dev\.rpos\./.test(f)) localStorage.removeItem(f); }); } catch (e) {}
 /* Deux adresses : celle de la maison (url) et, facultative, celle « à distance » (rurl : Tailscale, tunnel…). La maison est
    essayée d'abord ; sans réponse, l'adresse à distance prend le relais jusqu'à la fin de la session (JF.alt) */
@@ -4191,6 +4193,7 @@ function jfPlay(x, fit) {
   let ja = null;
   if (aud.length > 1) { const pl = String(LS.get('pref.audio', '') || '').toLowerCase(), hit = pl && aud.find(a => lang2(a.lang) === pl || a.name.toLowerCase().includes(pl)); ja = (hit || aud.find(a => a.def) || aud[0]).i; }
   if (ja != null && !(window.desktop && window.desktop.remux)) url += '&AudioStreamIndex=' + ja;
+  if (!(window.desktop && window.desktop.remux)) url = jfSess(url);
   const pos = ((x.UserData || {}).PlaybackPositionTicks || 0) / 1e7; if (pos > 60) LS.set(posK(url), pos);
   const ji = jfItem(x), ep = x.Type === 'Episode' ? { s: x.ParentIndexNumber || 0, n: x.IndexNumber || 0 } : null;
   /* titre suivi dans l'historique, Reprendre et « Vus » comme une lecture par torrent ou abonnement : la fiche d'où vient la
@@ -4425,6 +4428,14 @@ async function jfLink(it) {
   JF.link = x; JF.lab = hJ ? QLBL[qOfHeight(hJ)] : ''; JF.for = it; pmRefresh();
 }
 // qualité de la conversion Jellyfin dans le navigateur (Paramètres › Services › Jellyfin)
+/* conversion par Jellyfin : nouvelle session à chaque changement (qualité, langue). Sans identifiant de session, Jellyfin
+   reprenait la conversion déjà en cours (même langue, même qualité) ; l'ancienne est arrêtée */
+function jfSess(url) {
+  let dev = LS.get('dev.jfdev', ''); if (!dev) { dev = 'lecteur-' + Math.random().toString(36).slice(2, 12); LS.set('dev.jfdev', dev); }
+  const old = /[?&]PlaySessionId=([^&]+)/.exec(url), c = jfConf();
+  if (old && c) fetch(c.url + '/Videos/ActiveEncodings?DeviceId=' + encodeURIComponent(dev) + '&PlaySessionId=' + old[1], { method: 'DELETE', headers: { 'Authorization': jfAuth(c.token) } }).catch(() => {});
+  return url.replace(/&(PlaySessionId|DeviceId)=[^&]*/g, '') + '&DeviceId=' + encodeURIComponent(dev) + '&PlaySessionId=' + Math.random().toString(36).slice(2, 14);
+}
 const jfQs = k => { const q = JFQ[k] || JFQ['1080']; return '&MaxStreamingBitrate=' + (q.b + 192000) + '&VideoBitrate=' + q.b + '&AudioBitrate=192000&MaxWidth=' + q.w + '&MaxHeight=' + q.h; };
 const JFQ = { 2160: { l: '4K · 40 Mbit/s', b: 40e6, w: 3840, h: 2160 }, 1080: { l: '1080p · 12 Mbit/s', b: 12e6, w: 1920, h: 1080 }, 720: { l: '720p · 5 Mbit/s', b: 5e6, w: 1280, h: 720 }, 480: { l: '480p · 2 Mbit/s', b: 2e6, w: 854, h: 480 } };
 // fiche (navigateur, PC à distance relié) : « Télécharger sur le PC » ; film entier, ou saison (complète, sinon épisode par épisode)
@@ -4767,7 +4778,7 @@ $('#qualMenu').addEventListener('click', e => {
   if (ja) {   // Ma médiathèque dans un navigateur : autre piste audio demandée à Jellyfin, reprise au même endroit, langue gardée
     const c = S.current, i = +ja.dataset.ja; $('#qualMenu').hidden = true; if (!c || !c.jfConv || i === c.jfA) return;
     const a = (c.jfAud || []).find(x => x.i === i); if (a) LS.set('pref.audio', lang2(a.lang) || a.name);
-    const url = c.url.replace(/&AudioStreamIndex=\d+/, '') + '&AudioStreamIndex=' + i, pos = curPos();
+    const url = jfSess(c.url.replace(/&AudioStreamIndex=\d+/, '') + '&AudioStreamIndex=' + i), pos = curPos();
     if (pos > 10) LS.set(posK(url), Math.floor(pos));
     toast('Langue : ' + (a ? LANGS[lang2(a.lang)] || a.name : i));
     play(Object.assign({}, c, { url, jfA: i })); return;
@@ -4777,7 +4788,7 @@ $('#qualMenu').addEventListener('click', e => {
     const c = S.current, k = jq.dataset.jq; $('#qualMenu').hidden = true; if (!c || !c.jfConv) return;
     if (k === LS.get('pref.jfq', '1080')) return;
     LS.set('pref.jfq', k);
-    const url = c.url.replace(/&MaxStreamingBitrate=[^&]*&VideoBitrate=[^&]*&AudioBitrate=[^&]*&MaxWidth=[^&]*&MaxHeight=[^&]*/, jfQs(k)), pos = curPos();
+    const url = jfSess(c.url.replace(/&MaxStreamingBitrate=[^&]*&VideoBitrate=[^&]*&AudioBitrate=[^&]*&MaxWidth=[^&]*&MaxHeight=[^&]*/, jfQs(k))), pos = curPos();
     if (pos > 10) LS.set(posK(url), Math.floor(pos));
     toast('Qualité ' + (k === '2160' ? '4K' : k + 'p'));
     play(Object.assign({}, c, { url })); return;
@@ -6052,7 +6063,7 @@ async function loadVod(force) {
   try { return await V.loading; } finally { V.loading = null; }
 }
 // Affiches TMDB : la taille utile plutôt que l'originale (moins de données, décodage plus léger, surtout sur la télé)
-const posterUrl = u => String(u || '').replace(/(image\.tmdb\.org\/t\/p\/)(original|w\d+(_and_h\d+_[a-z0-9]+)?)\//i, '$1' + (window.PREFER_NATIVE ? 'w185' : 'w342') + '/');
+const posterUrl = u => String(u || '').replace(/(image\.tmdb\.org\/t\/p\/)(original|w\d+(_and_h\d+_[a-z0-9]+)?)\//i, '$1' + (window.PREFER_NATIVE || innerWidth <= 700 ? 'w185' : 'w342') + '/');
 /* Aperçu au survol (comme Netflix) : après un court arrêt du pointeur sur une affiche, petite fiche agrandie avec la
    bande-annonce (sans le son au départ, bouton pour le mettre ; choix retenu), Lecture et Plus d'infos ; fermée en sortant */
 const HOV = { t: 0, it: null, el: null, src: null, close: 0 };
