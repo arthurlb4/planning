@@ -6893,7 +6893,7 @@ async function vodCineFilter(box) {
       const it = V.shown[+p.dataset.v]; if (!it || it.kind !== 'movie' || (!it.tor && !cine)) continue;
       const k = itemKey(it), st = await fmemo(FMEMO.r, k, () => relState(it).catch(() => 'ok')); if (!box.isConnected && !box._off) return;
       const im = p.querySelector('.im'); if (!im || im.querySelector('.cnb')) continue;
-      const ml = mine ? myListRaw().find(x => x.k === k || x.g === gKey(it)) : null;
+      const ml = mine ? myListRaw().find(x => mlIs(x, it, k, gKey(it))) : null;
       if (st === 'ok') {
         if (cine) p.remove();
         else if (ml && ml.cine) im.insertAdjacentHTML('beforeend', '<span class="cnb ok">Disponible</span>');
@@ -8004,12 +8004,16 @@ function myListRaw() {
   return l.filter(x => x && x.k);
 }
 const myList = () => myListRaw().map(x => x.k);
-const inMyList = it => { const k = itemKey(it); let g = ''; try { g = gKey(it); } catch (e) {} return myListRaw().some(x => x.k === k || (g && x.g === g)); };
+/* entrée de Ma liste = ce titre : même clé, même fiche, ou même identifiant TMDB (titre ajouté sur un autre appareil, depuis
+   l'abonnement, retrouvé ici par sa fiche TMDB) */
+const mlTm = x => +(x.tmdb || ((/^[ms]t(\d+)$/.exec(x.g || '') || [])[1]) || 0), mlSk = x => x.kind === 'series' || /^s/.test(x.g || '') ? 's' : 'm';
+const mlIs = (x, it, k, g) => x.k === k || (g && x.g === g) || (!!it.tmdb && mlTm(x) === +it.tmdb && mlSk(x) === (it.kind === 'series' ? 's' : 'm'));
+const inMyList = it => { const k = itemKey(it); let g = ''; try { g = gKey(it); } catch (e) {} return myListRaw().some(x => mlIs(x, it, k, g)); };
 // Ma liste (liste d'envies) : titres de l'abonnement et hors abonnement (fiche TMDB, lisibles en torrent) ; le titre, l'année
 // et l'affiche sont gardés pour l'afficher même sans la liste qui l'a fourni
 function toggleMyList(it) {
-  const k = itemKey(it), g = gKey(it), l = myListRaw(), on = l.some(x => x.k === k || x.g === g);
-  LS.set('vod.mylist2', on ? l.filter(x => x.k !== k && x.g !== g) : [{ k, g, n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0, p: it.cover || '', at: Date.now() }].concat(l));
+  const k = itemKey(it), g = gKey(it), l = myListRaw(), on = l.some(x => mlIs(x, it, k, g));
+  LS.set('vod.mylist2', on ? l.filter(x => !mlIs(x, it, k, g)) : [{ k, g, n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0, p: it.cover || '', at: Date.now() }].concat(l));
   // .torrent demandé d'avance tout de suite (la recherche de la fiche, déjà faite, est reprise du cache ; une recherche encore en
   // cours est attendue par mlPre)
   if (!on && typeof mlPre === 'function') setTimeout(() => mlPre().catch(() => {}), 0);
