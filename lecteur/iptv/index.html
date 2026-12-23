@@ -7190,23 +7190,31 @@ async function recSeed(it) {
   DB.cachePut({ id, at: Date.now(), data });
   return data;
 }
-/* « Passés à côté » (Notre sélection) : films et séries des 3 dernières années, populaires (beaucoup de votes) et bien
-   notés sur TMDB ; gardés 1 jour. Classés ensuite d'après vos goûts (genres de vos titres aimés et vus) */
-const BIGC = { data: null, at: 0, run: null };
+/* « Passés à côté » (Notre sélection) : films et séries des 3 dernières années, populaires (beaucoup de votes) sur TMDB,
+   gardés 1 jour ; la note retenue est celle de SensCritique (7 et plus), lue en coulisse pour chacun (gardée 1 jour par
+   titre). Classés ensuite d'après vos goûts (genres de vos titres aimés et vus) */
+const BIGC = { data: null, at: 0, run: null, scr: false };
+async function bigScNotes(data) {   // notes SensCritique des candidats, une à la fois (fiches déjà lues : immédiat)
+  if (BIGC.scr) return; BIGC.scr = true; let n = 0;
+  try { for (const x of data.list) { if (x.sc != null) continue; const m = data.meta[x.k];
+    const v = await scNoteOf(+x.k.slice(1), x.k[0] === 's' ? 'tv' : 'movie', m.t, m.o, m.y, m.t).catch(() => null); if (v === null) continue; x.sc = v || 0; n++;
+    if (n % 15 === 0) { DB.cachePut({ id: 'big2', at: BIGC.at, data }).catch(() => {}); vodCacheClear(); } }
+    if (n) { DB.cachePut({ id: 'big2', at: BIGC.at, data }).catch(() => {}); vodCacheClear(); } } finally { BIGC.scr = false; }
+}
 function bigFill() {
   if (BIGC.data && Date.now() - BIGC.at < 864e5) return Promise.resolve(BIGC.data);
   if (BIGC.run) return BIGC.run;
   return BIGC.run = (async () => {
-    const c = await DB.cacheGet('big1').catch(() => null); if (c && Date.now() - c.at < 864e5) { BIGC.data = c.data; BIGC.at = c.at; return c.data; }
+    const c = await DB.cacheGet('big2').catch(() => null); if (c && Date.now() - c.at < 864e5) { BIGC.data = c.data; BIGC.at = c.at; bigScNotes(c.data); return c.data; }
     const d0 = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10), get = (p, q) => tmdb(p, q).then(j => (j && j.results) || []).catch(() => []);
-    const mq = { 'primary_release_date.gte': d0, 'vote_average.gte': 7, 'vote_count.gte': 800, sort_by: 'popularity.desc', without_genres: '99,10770' };
-    const tq = { 'first_air_date.gte': d0, 'vote_average.gte': 7.5, 'vote_count.gte': 300, sort_by: 'popularity.desc', without_genres: '16,10762,10763,10764,10766,10767,99' };
-    const R = await Promise.all([1, 2, 3].map(pg => get('/discover/movie', Object.assign({ page: pg }, mq))).concat([1, 2].map(pg => get('/discover/tv', Object.assign({ page: pg }, tq)))));
+    const mq = { 'primary_release_date.gte': d0, 'vote_average.gte': 6.3, 'vote_count.gte': 800, sort_by: 'popularity.desc', without_genres: '99,10770' };
+    const tq = { 'first_air_date.gte': d0, 'vote_average.gte': 6.8, 'vote_count.gte': 300, sort_by: 'popularity.desc', without_genres: '16,10762,10763,10764,10766,10767,99' };
+    const R = await Promise.all([1, 2, 3, 4].map(pg => get('/discover/movie', Object.assign({ page: pg }, mq))).concat([1, 2, 3].map(pg => get('/discover/tv', Object.assign({ page: pg }, tq)))));
     const list = [], meta = {};
-    R.forEach((l, i) => l.forEach(r => { const k = (i < 3 ? 'm' : 's') + r.id; if (meta[k] || !r.poster_path) return; const dt = r.release_date || r.first_air_date || '';
+    R.forEach((l, i) => l.forEach(r => { const k = (i < 4 ? 'm' : 's') + r.id; if (meta[k] || !r.poster_path) return; const dt = r.release_date || r.first_air_date || '';
       meta[k] = { k: k[0], t: r.title || r.name || '', o: r.original_title || r.original_name || '', y: +dt.slice(0, 4) || 0, p: r.poster_path, l: r.original_language || '' };
       list.push({ k, g: r.genre_ids || [], v: +r.vote_average || 0, n: +r.vote_count || 0, pp: +r.popularity || 0 }); }));
-    const data = { list, meta }; if (list.length) { DB.cachePut({ id: 'big1', at: Date.now(), data }).catch(() => {}); BIGC.data = data; BIGC.at = Date.now(); }
+    const data = { list, meta }; if (list.length) { BIGC.data = data; BIGC.at = Date.now(); DB.cachePut({ id: 'big2', at: BIGC.at, data }).catch(() => {}); bigScNotes(data); }
     return data;
   })().finally(() => { BIGC.run = null; });
 }
@@ -7497,9 +7505,9 @@ async function renderVod() {
         const big = [], bseen = new Set(), gwt = (V.fy && V.fy.gw) || {};
         const BG = await Promise.race([bigFill().catch(() => null), new Promise(r => setTimeout(() => r(null), 2500))]);
         if (BG) { const pmax = Math.max(1, ...BG.list.map(x => x.pp));
-          BG.list.filter(x => kinds.includes(x.k[0])).forEach(x => { const it = popList([x.k], P, BG.meta, kinds)[0]; if (!it || !ok(it) || bseen.has(it)) return; bseen.add(it);
-            const g = x.g.length ? x.g.reduce((a, id) => a + (gwt[id] || 0), 0) / x.g.length : 0, q = Math.min(1, (x.v - 6.5) / 2), pp = Math.sqrt(x.pp / pmax);
-            big.push({ it, w: 'À voir · ' + x.v.toFixed(1).replace('.', ','), sc: (ck.has(x.k) ? 2 : 0) + 0.5 * g + 0.3 * q + 0.2 * pp }); }); }
+          BG.list.filter(x => kinds.includes(x.k[0]) && x.sc >= 7).forEach(x => {   // note SensCritique de 7 et plus (pas encore lue : attend) const it = popList([x.k], P, BG.meta, kinds)[0]; if (!it || !ok(it) || bseen.has(it)) return; bseen.add(it);
+            const g = x.g.length ? x.g.reduce((a, id) => a + (gwt[id] || 0), 0) / x.g.length : 0, q = Math.min(1, (x.sc - 6.8) / 1.5), pp = Math.sqrt(x.pp / pmax);
+            big.push({ it, w: 'À voir · ' + x.sc.toFixed(1).replace('.', ',') + ' sur SensCritique', sc: (ck.has(x.k) ? 2 : 0) + 0.5 * g + 0.3 * q + 0.2 * pp }); }); }
         // primés (Palme d'or, César, Oscar…) : en petite part, derrière les grosses sorties sauf s'ils sont proches de vos goûts
         rot(pr, day * 7).slice(0, 30).forEach(([it, w], i) => { if (!ok(it) || bseen.has(it)) return; bseen.add(it); big.push({ it, w, sc: (ck.has(tk(it)) ? 2 : 0) + 0.4 - i / 100 }); });
         big.sort((a, b) => b.sc - a.sc); const BIG = big.map(x => [x.it, x.w]);
