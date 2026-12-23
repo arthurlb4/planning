@@ -1290,6 +1290,7 @@ html.verre #tip{background:rgba(44,43,41,.82);-webkit-backdrop-filter:blur(18px)
 #vodInner .dlview .dwr.dsub{padding-left:66px}
 #vodInner .dlview .dwn{font-size:15px}
 :is(#dlList,.dlview) [data-dlfiche]{cursor:pointer;border-radius:12px;transition:background .15s}
+.dlview :is(.dwr,.dgh){padding-left:10px!important;padding-right:10px!important}#vodInner .dlview .dwr.dsub{padding-left:76px!important}
 :is(#dlList,.dlview) [data-dlfiche]:hover{background:rgba(255,255,255,.04)}
 #dlList .dcv{display:none}
 /* Téléphone : notes de la fiche au-dessus du titre (plus posées par-dessus : elles chevauchaient le résumé et élargissaient la
@@ -7464,6 +7465,9 @@ async function renderVod() {
     const hist = histAll().slice().sort((a, b) => (b.at || 0) - (a.at || 0)).map(e => ({ e, it: itemOf(e) })).filter(x => x.it && kinds.includes(x.e.k[0]))
       .filter((x, i, a) => a.findIndex(y => y.it === x.it || y.e.k === x.e.k || (x.e.g && y.e.g === x.e.g)) === i)   // une seule fois par titre (la plus récente)
       .filter(({ e, it }) => it.kind !== 'movie' || movResumable(it, e));   // film fini (générique atteint, ou vu depuis) : plus à reprendre
+    { const NE = kinds.includes('s') ? followNew().map(([k, o]) => ({ o, it: itemOf({ k, g: o.g }) || (o.tm && o.name ? virtItem('s' + o.tm, { t: o.name }) : null) })).filter(x => x.it) : [];
+      if (NE.length) { const ks = new Set(NE.map(x => x.it)); for (let i = hist.length - 1; i >= 0; i--) if (ks.has(hist[i].it)) hist.splice(i, 1);
+        h += `<div class="vrow" data-dd="keep"><h3>Nouveaux épisodes</h3><div class="vwrap"><div class="vscroll">${NE.map(({ o, it }) => posterHtml(it, V.shown.push(it) - 1, 0, { pct: 0, lab: o.new > 1 ? o.new + ' nouveaux épisodes' : 'Nouvel épisode · S' + o.ls + 'E' + o.le }).replace(/<span class="pvu"[^>]*>.*?<\/span>/, '').replace('<div class="im">', '<div class="im"><span class="nsb">Nouveau</span>')).join('')}</div></div></div>`; } }
     if (hist.length) h += `<div class="vrow" data-dd="keep"><h3>Reprendre</h3><div class="vwrap"><div class="vscroll">${hist.slice(0, 20).map(({ e, it }) => posterHtml(it, V.shown.push(it) - 1, 0, { pct: e.dur ? e.pos / e.dur * 100 : 0, lab: !e.lab ? '' : e.pos > 0 ? e.lab : 'À suivre · ' + e.lab }).replace(/<span class="pvu"[^>]*>.*?<\/span>/, '').replace('<button class="poster"', `<button class="poster" data-hist="${esc(e.k)}"`).replace('<div class="im">', `<div class="im"><span class="hxb"><span class="hpl" data-hplay="${esc(e.k)}" title="${it.kind === 'series' ? 'Reprendre l\'épisode' : 'Reprendre la lecture'}"><svg viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg></span><span data-trash="h:${esc(e.k)}" title="Supprimer (de l'appli et du disque)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></span></span>`)).join('')}</div></div></div>`;
     // Ma liste sans ce qui est déjà dans Reprendre (affiché juste au-dessus)
     const rpk = new Set(hist.slice(0, 20).flatMap(({ e, it }) => [itemKey(it), gKey(it), e.g].filter(Boolean)));
@@ -8038,6 +8042,44 @@ function movResumable(it, e) {
   const se = seenEntry(it); return !(se && se.f && (se.at || 0) >= (e.at || 0) - 120e3);
 }
 function histPut(e) { const h = histAll().filter(x => x.k !== e.k); h.unshift(Object.assign({ at: Date.now(), g: gOf(e.k) }, e)); LS.set('vod.hist', h.slice(0, 40)); }
+/* Séries suivies : dernier épisode vu de chaque série regardée. Vérifié sur TMDB à l'ouverture puis toutes les heures :
+   épisode sorti depuis → signalé (message au moment où on le voit sortir) et série mise en avant en tête de l'accueil
+   (rangée « Nouveaux épisodes »), jusqu'à ce qu'on le regarde */
+function followEp(it, sn, n) {
+  let g = ''; try { g = gKey(it); } catch (e) {} const k = itemKey(it), F = LS.get('vod.follow', {}) || {}, o = F[k] || {};
+  if (o.s > sn || (o.s === sn && o.n >= n)) { o.at = Date.now(); } else Object.assign(o, { s: sn, n, at: Date.now(), new: 0 });
+  F[k] = Object.assign(o, { g, tm: it.tmdb || o.tm || 0, name: it.name }); LS.set('vod.follow', F);
+}
+async function followScan(force) {
+  if (!LS.get('pref.tmdb', '') || followScan.on) return; followScan.on = true;
+  try {
+    const F = LS.get('vod.follow', {}) || {}, now = Date.now(), fresh = [];
+    // séries en cours dans l'historique (regardées avant cette fonction) : suivies à partir de l'épisode précédant celui à voir
+    histAll().forEach(e => { const m = /^S(\d+)E(\d+)$/.exec(e.lab || ''); if (!m || F[e.k] || now - (e.at || 0) > 120 * 864e5) return;
+      const g = /^st(\d+)$/.exec(e.g || '') || /^st(\d+)$/.exec(e.k || ''), M = (LS.get('vod.itmeta', {}) || {})[e.k] || {}, it = itemOf(e);
+      const tm = (it && it.tmdb) || M.tm || (g ? +g[1] : 0); if (!tm && !it) return;
+      F[e.k] = { s: +m[1], n: +m[2] - 1, at: e.at || now, g: e.g || '', tm, name: (it && it.name) || M.n || '', new: 0, seed: 1 }; });
+    for (const [k, o] of Object.entries(F)) {
+      if (now - (o.at || 0) > 120 * 864e5) { delete F[k]; continue; }   // plus regardée depuis 4 mois : plus suivie
+      if (!force && now - (o.chk || 0) < 3600e3) continue;
+      const it = itemOf({ k, g: o.g }); const id = o.tm || (it && await tmdbIdOf(it).catch(() => null)); if (!id) continue;
+      const d = await tmdb('/tv/' + id, { _: Math.floor(now / 3600e3) }).catch(() => null); o.chk = now; if (!d) continue; o.tm = id;
+      const L = d.last_episode_to_air; if (!L || !L.season_number || !L.episode_number || (L.air_date && Date.parse(L.air_date) > now)) continue;
+      // suivie depuis l'historique : épisodes déjà sortis connus (seuls ceux qui sortiront ensuite sont signalés)
+      if (o.seed) { o.seed = 0; if (L.season_number > o.s || (L.season_number === o.s && L.episode_number > o.n)) { o.s = L.season_number; o.n = L.episode_number; } o.seenTag = o.s + ':' + o.n; o.new = 0; continue; }
+      const ls = L.season_number, le = L.episode_number, nw = ls > o.s ? le : ls === o.s ? le - o.n : 0;
+      if (nw > 0) { const tag = ls + ':' + le; if (o.seenTag !== tag) { o.seenTag = tag; fresh.push({ name: o.name || (it && it.name) || '', ls, le, nw }); } o.new = nw; o.ls = ls; o.le = le; o.ns = ls > o.s ? ls : o.s; o.ne = ls > o.s ? 1 : o.n + 1; }
+      else o.new = 0;
+    }
+    LS.set('vod.follow', F);
+    fresh.forEach((f, i) => setTimeout(() => toastLong(f.nw > 1 ? f.nw + ' nouveaux épisodes de « ' + f.name + ' » (jusqu\'à S' + pad2(f.ls) + 'E' + pad2(f.le) + ')' : 'Nouvel épisode de « ' + f.name + ' » : S' + pad2(f.ls) + 'E' + pad2(f.le)), i * 4500));
+    if (fresh.length && document.body.classList.contains('vod') && !V.q && !V.cat && ['home', 'series'].includes(V.tab) && !V.open) renderVod();
+  } finally { followScan.on = false; }
+}
+setTimeout(() => followScan(), 8000); setInterval(() => followScan(), 3600e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) followScan(); });
+// séries avec de nouveaux épisodes (rangée de l'accueil)
+const followNew = () => Object.entries(LS.get('vod.follow', {}) || {}).filter(([, o]) => o.new > 0).sort((a, b) => (b[1].chk || 0) - (a[1].chk || 0));
 function histDrop(k) { LS.set('vod.hist', histAll().filter(x => x.k !== k)); }
 // entrée « Reprendre » d'un titre : la plus récente parmi ce titre et ses autres versions (même fiche TMDB : autre catégorie
 // ou autre source, torrent, autre appareil)
@@ -8236,6 +8278,7 @@ function histTrack(c, ended) {
   if (done || pos >= 300) seenPut(k, c.ep ? 'S' + c.ep.s + 'E' + c.ep.n : '', done, nameKey(c.it));
   if (done && !c.ep) markSeen(c.it);                     // film fini : « Déjà vu » et sorti de Ma liste
   if (done && c.ep) epSeenSet(c.it, c.ep.s, c.ep.n);     // épisode fini : coché dans la fiche de la série
+  if (done && c.ep) followEp(c.it, c.ep.s, c.ep.n);      // série suivie : nouveaux épisodes signalés à leur sortie
   if (done) {
     if (c.next) histPut({ k, nk: nameKey(c.it), url: /^tor(season|ep):/.test(c.next.url) ? '' : c.next.url, lab: 'S' + c.next.s + 'E' + c.next.n, pos: 0, dur: 0, nx: null });   // série : prochain épisode à voir
     else if (c.ep) {                                     // épisode suivant inconnu ici (torrent d'un épisode, fin de saison) : la série reste dans Reprendre si elle continue
@@ -10135,6 +10178,9 @@ function epNav() {
   if (c.jfSeq && c.jfSeq.length) return { l: c.jfSeq.map(x => ({ s: x.s, n: x.n, url: '', t: x.t })), go: k => jfPlay(c.jfSeq[k].x, c.it) };   // Ma médiathèque
   if (c.torSeq && c.torSeq.length) return { tor: true, l: c.torSeq.map(x => ({ s: x.s, n: x.n, url: x.url, t: '' })),
     go: k => { const nx = c.torSeq[k]; play(Object.assign({}, c, { url: nx.url, name: nx.name, ep: { s: nx.s, n: nx.n }, next: c.torSeq[k + 1] || null })); } };
+  // torrent d'un seul épisode : épisodes de la saison d'après TMDB, chacun cherché (ou repris sur le PC) au clic
+  const A = c.torAlts; if (A && A.kind === 'series' && A.g && A.g.tm && Array.isArray(A.eplist) && A.eplist.length) { const L = A.eplist.map(e => ({ s: c.ep.s, n: e.n, url: '', t: e.t || '' }));
+    return { tor: true, l: L, go: k => torSeasonPlay(c, c.ep.s, L[k].n) }; }
   const fl = c.flat || (V.open && V.open.it === c.it ? V.open.flat : null); if (!fl || !fl.length) return null;
   return { l: fl.map(x => ({ s: x.s, n: x.n, url: epUrl(x), t: (x.e && x.e.title) || '' })), go: k => playVod(c.it, epUrl(fl[k]), fl[k], fl[k + 1], fl) };
 }
