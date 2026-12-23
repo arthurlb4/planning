@@ -286,18 +286,18 @@ public class MainForm : Form
     static JsonObject Vpn(string pat)
     {
         Regex re = VPN; if (!string.IsNullOrWhiteSpace(pat)) re = new Regex(Regex.Escape(pat), RegexOptions.IgnoreCase);
-        var all = new JsonArray(); string hit = "";
+        var all = new JsonArray(); var hits = new JsonArray(); string hit = "";
         try
         {
             foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
             {
                 if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
                 all.Add(n.Name);
-                if (hit == "" && (re.IsMatch(n.Name) || re.IsMatch(n.Description))) hit = n.Name;
+                if (re.IsMatch(n.Name) || re.IsMatch(n.Description)) { if (hit == "") hit = n.Name; hits.Add(n.Name); }   // CyberGhost : parfois deux cartes
             }
         }
         catch { }
-        return new JsonObject { ["on"] = hit != "", ["name"] = hit, ["all"] = all, ["pat"] = pat };
+        return new JsonObject { ["on"] = hit != "", ["name"] = hit, ["hits"] = hits, ["all"] = all, ["pat"] = pat };
     }
 
     static bool OpenVlc(string url, string name)

@@ -42,7 +42,7 @@ const VG = (() => { try { return Object.assign({ on: true, pat: '', ifn: '' }, J
 const vgSave = () => { try { fs.mkdirSync(path.dirname(VGF), { recursive: true }); fs.writeFileSync(VGF, JSON.stringify(VG)); } catch (e) {} };
 /* ifn : nom de la carte reconnue par l'appli, qui lit aussi sa description (« CyberGhost… » sous un nom comme « Ethernet 3 ») :
    ce module ne voit que les noms, il reprend donc celui-là, à la lettre */
-const vpnRe = () => { let re = VPN_RE; if (VG.ifn) { try { return new RegExp('^' + String(VG.ifn).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$|' + VPN_RE.source, 'i'); } catch (e) {} } if (VG.pat) { try { re = new RegExp(String(VG.pat).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch (e) {} } return re; };
+const vpnRe = () => { let re = VPN_RE; if (VG.ifn) { try { return new RegExp(String(VG.ifn).split('\n').filter(Boolean).map(n => '^' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').concat(VPN_RE.source).join('|'), 'i'); } catch (e) {} } if (VG.pat) { try { re = new RegExp(String(VG.pat).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch (e) {} } return re; };
 function vpnUp() {
   if (!VG.on) return true;
   const re = vpnRe();
@@ -70,7 +70,9 @@ async function routeCheck() {
   let v6leak = false;
   if (v6 && !/^fe80:/.test(v6) && !mine.has(v6)) v6leak = await new Promise(r => { const sk = require('net').connect({ host: '2606:4700:4700::1111', port: 443, family: 6, timeout: 3000 });
     const end = v => { try { sk.destroy(); } catch (e) {} r(v); }; sk.on('connect', () => end(true)); sk.on('timeout', () => end(false)); sk.on('error', () => end(false)); });
-  const why = v4 && !mine.has(v4) ? 'le trafic Internet ne passe pas par le VPN' : v6leak ? 'fuite IPv6 (désactivez IPv6 dans le VPN)' : '';
+  // carte par laquelle passe vraiment le trafic (diagnostic : « Ethernet » = fuite, autre carte du VPN = à ajouter)
+  const via = v4 && !mine.has(v4) ? (Object.entries(os.networkInterfaces()).find(([, l]) => (l || []).some(a => String(a.address).toLowerCase() === v4)) || [''])[0] : '';
+  const why = v4 && !mine.has(v4) ? 'le trafic Internet ne passe pas par le VPN' + (via ? ' (il passe par « ' + via + ' »)' : '') : v6leak ? 'fuite IPv6 (désactivez IPv6 dans le VPN)' : '';
   if (why !== ROUTE.why) RG.log('VPN : ' + (why || 'trafic de nouveau dans le tunnel'));
   ROUTE.why = why;
 }
