@@ -86,7 +86,7 @@ function setBlocked(b) {
   if (!blocked) [20e3, 60e3].forEach(ms => setTimeout(() => qbtWatch(true).catch(() => {}), ms));
 }
 setInterval(() => { const off = !vpnUp(); if (off !== blocked) setBlocked(off); }, 4000);
-const VPN_MSG = 'VPN inactif : connectez CyberGhost (torrents et indexeur bloqués sans VPN)';
+const VPN_MSG = 'VPN inactif : connectez le VPN (torrents et indexeur bloqués sans VPN)';
 function getClient() {
   if (!client || client.destroyed) {
     const WebTorrent = require('webtorrent');
@@ -154,7 +154,11 @@ async function qbtBind() {
   if (blocked || !VG.on) return;
   const [L, P] = await Promise.all([qbt('/api/v2/app/networkInterfaceList').catch(() => null), qbt('/api/v2/app/preferences').catch(() => null)]);
   if (!Array.isArray(L) || !P || typeof P !== 'object') return;
-  const re = vpnRe(), vpn = L.filter(x => x && x.value && re.test(String(x.name || '')));
+  /* d'abord les cartes du VPN allumées en ce moment (noms et descriptions donnés par l'appli : « NordLynx »…), pas une carte
+     d'un ancien VPN restée installée (CyberGhost après le passage à NordVPN) ; sinon reconnues par leur nom */
+  const up = new Set(String(VG.ifn || '').split('\n').filter(Boolean).map(n => n.toLowerCase())), nm = x => String(x.name || '').toLowerCase();
+  let vpn = L.filter(x => x && x.value && up.has(nm(x)));
+  if (!vpn.length) { const re = vpnRe(), r = L.filter(x => x && x.value && re.test(String(x.name || ''))); if (!up.size || r.length === 1) vpn = r; }   // plusieurs candidates sans certitude : on ne touche à rien
   if (!vpn.length || vpn.some(x => x.value === P.current_network_interface)) return;
   await qbt('/api/v2/app/setPreferences', { method: 'POST', body: form({ json: JSON.stringify({ current_network_interface: vpn[0].value }) }) });
   RG.log('qBittorrent relié à la carte du VPN : ' + vpn[0].name + (P.current_network_interface ? ' (l\'ancienne n\'existait plus)' : ' (il était sur « n\'importe quelle interface »)'));

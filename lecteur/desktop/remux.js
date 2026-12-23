@@ -513,7 +513,7 @@ async function tsFix(jfPort) {
   step('Relais vers Jellyfin', await tsRun(['serve', '--bg', String(jfPort > 0 && jfPort < 65536 ? jfPort : 8096)]));
   if (distRead().on) step('Relais vers l\'accès à distance (:8443)', await tsRun(['serve', '--bg', '--https=8443', 'http://127.0.0.1:' + D_PORT]));
   const st = await tsState();
-  steps.push(st.online ? '✓ Tailscale en ligne' : '✗ Tailscale hors ligne (' + (st.state || st.err || 'état inconnu') + ') : VPN connecté, vérifiez les exceptions de CyberGhost (Smart Rules)');
+  steps.push(st.online ? '✓ Tailscale en ligne' : '✗ Tailscale hors ligne (' + (st.state || st.err || 'état inconnu') + ') : VPN connecté, vérifiez les exceptions du VPN (NordVPN : Tunnel fractionné)');
   return Object.assign(st, { steps });
 }
 const D_PORT = 47390, DIST = path.join(process.env.LOCALAPPDATA || os.homedir(), 'LecteurIPTVNatif', 'distance.json');
