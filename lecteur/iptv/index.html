@@ -8068,6 +8068,16 @@ async function followScan(force) {
       // suivie depuis l'historique : épisodes déjà sortis connus (seuls ceux qui sortiront ensuite sont signalés)
       if (o.seed) { o.seed = 0; if (L.season_number > o.s || (L.season_number === o.s && L.episode_number > o.n)) { o.s = L.season_number; o.n = L.episode_number; } o.seenTag = o.s + ':' + o.n; o.new = 0; continue; }
       const ls = L.season_number, le = L.episode_number, nw = ls > o.s ? le : ls === o.s ? le - o.n : 0;
+      /* sorti, mais proposé seulement une fois dans les indexeurs : torrent de l'épisode (ou pack de la saison, si c'est son
+         dernier épisode) ; pas encore là : revérifié à la prochaine heure */
+      if (nw > 0 && !(torOk() && prwConf())) { o.chk = 0; continue; }   // indexeurs injoignables : rien proposé sans vérifier
+      if (nw > 0) {
+        const tmo = { id, name: d.name || o.name || '', orig: d.original_name || '', year: +String(d.first_air_date || '').slice(0, 4) || 0 }, itx = it || virtItem('s' + id, { t: tmo.name });
+        const ck = id + ':' + ls; if (VTS.cache.has(ck) && !(VTS.cache.get(ck).epRel || {})[le]) VTS.cache.delete(ck);
+        const R = torSeasonR(itx, tmo, ls, { kind: 'series', tm: tmo }); await R.p.catch(() => null);
+        const cnt = ((d.seasons || []).find(z => z.season_number === ls) || {}).episode_count || 0;
+        if (!((R.epRel || {})[le] || (R.bp && cnt && le >= cnt))) { o.new = 0; continue; }
+      }
       if (nw > 0) { const tag = ls + ':' + le; if (o.seenTag !== tag) { o.seenTag = tag; fresh.push({ name: o.name || (it && it.name) || '', ls, le, nw }); } o.new = nw; o.ls = ls; o.le = le; o.ns = ls > o.s ? ls : o.s; o.ne = ls > o.s ? 1 : o.n + 1; }
       else o.new = 0;
     }
