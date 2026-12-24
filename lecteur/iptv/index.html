@@ -7469,7 +7469,7 @@ async function renderVod() {
     const groups = [];
     l.forEach(x => { const g = day(x.e.at); if (!groups.length || groups[groups.length - 1].g !== g) groups.push({ g, l: [] }); groups[groups.length - 1].l.push(x); });
     // une seule grille : les jours se suivent sans retour à la ligne, séparés par un trait vertical portant la date
-    h += `<div class="hgrid">${groups.map((g, n) => `<div class="hsep${n ? '' : ' first'}" title="${g.l.length} titre${g.l.length > 1 ? 's' : ''}"><span>${esc(g.g)}</span></div>` + g.l.map(({ e, it }) => posterHtml(it, V.shown.push(it) - 1, 0, { pct: e.f ? 100 : 0, lab: [e.lab, e.f ? 'vu en entier' : 'commencé', new Date(e.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ') })
+    h += `<div class="hgrid">${groups.map((g, n) => `<div class="hsep${n ? '' : ' first'}" title="${g.l.length} titre${g.l.length > 1 ? 's' : ''}"><span>${esc(g.g)}</span></div>` + g.l.map(({ e, it }) => posterHtml(it, V.shown.push(it) - 1, 0, { pct: e.f ? 100 : 0, lab: [e.lab, e.f ? 'vu en entier' : 'commencé'].filter(Boolean).join(' · ') })
       .replace('<div class="im">', `<div class="im"><span class="hxb"><span data-trash="h:${esc(e.k)}" title="Supprimer (de l'appli et du disque)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></span></span>`)).join('')).join('')}</div>`;
     h += vh;
     if (l.length) h += '<div class="vrow"><button class="chip" data-seenclr>Effacer l\'historique</button></div>';
@@ -8308,7 +8308,8 @@ function itMetaMiss(k, kind, tm) {
 function itemOf(e) {
   const it = itemByKey(e.k); if (it) return it;
   const M = (LS.get('vod.itmeta', {}) || {})[e.k] || {}, g = /^([ms])t(\d+)$/.exec(e.g || '') || /^([ms])t(\d+)$/.exec(e.k || ''), tm = M.tm || (g ? +g[2] : 0);
-  if (!tm) { if (M.n) itNameMiss(e.k, M); return null; }
+  // sans fiche : montré quand même sous son nom (fiche cherchée en fond, voir itNameMiss)
+  if (!tm) { if (!M.n) return null; itNameMiss(e.k, M); return { kind: e.k[0] === 's' ? 'series' : 'movie', id: e.k.slice(1), name: cleanTitle(M.n), year: M.y || 0, cover: M.c || '', cats: [], vars: [], services: [] }; }
   const meta = (TM.data && TM.data.meta && TM.data.meta[e.k[0] + tm]) || (M.n ? { t: M.n, y: M.y } : null);
   if (!meta || !meta.t) { itMetaMiss(e.k, e.k[0], tm); return null; }
   const v = virtItem(e.k[0] + tm, meta); if (!v.cover && M.c) v.cover = M.c; return v;
@@ -11014,11 +11015,16 @@ function dlPaint() {
   /* épisodes d'une même série et saison regroupés sous un titre (« Loups garous (2024) · Saison 3 · 4 épisodes »), dans l'ordre
      des épisodes ; à la place du premier d'entre eux dans la liste */
   const sKey = x => { const e = /^S(\d+)E/.exec(epOf(x)); if (!e) return ''; const m = M[x.id]; return ((m && m.n) || x.title || '').toLowerCase() + '|' + ((m && m.y) || x.year || '') + '|' + +e[1]; };
+  /* saison regroupée : Lire (premier épisode fini, dans l'ordre), dossier et corbeille de la saison, sans la déplier */
+  const grpBtns = g => { const o = g.slice().sort((a, b) => epOf(a).localeCompare(epOf(b))), pl = o.find(z => (z.pct || 0) >= 0.995) || o.find(z => (z.pct || 0) >= 0.02);
+    return (pl ? `<button class="btn icon" data-dlplay="${pl.id}" title="Lire ${esc(epOf(pl))}"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/></svg></button>` : '')
+      + `<button class="btn icon" data-dlopen="${o[0].id}" title="Ouvrir le dossier"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>`
+      + `<button class="btn icon" data-dldelg="${o.map(z => z.id).join(',')}" title="Supprimer la saison"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button>`; };
   const grp = l => { const by = new Map(); l.forEach(x => { const k = sKey(x); if (k) by.set(k, (by.get(k) || []).concat(x)); }); const shown = new Set(); let h = '';
     l.forEach(x => { const k = sKey(x), g = k && by.get(k);
       if (!g || g.length < 2) { h += row(x); return; } if (shown.has(k)) return; shown.add(k);
       const m = M[x.id], t = (m && m.n) || x.title || x.name, y = (m && m.y) || x.year, sn = k.split('|')[2], p = g.reduce((a, z) => a + (z.pct || 0), 0) / g.length;
-      h += `<div class="dgh"${ficheOk(x) ? ` data-dlfiche="${x.id}"` : ''}>${cvH(x)}<div class="dgt">${esc(t + (y ? ' (' + y + ')' : ''))}<small>Saison ${sn} · ${g.length} épisodes · ${Math.round(p * 100)} %</small></div><button class="btn icon dtog${DLX.has(k) ? ' on' : ''}" data-dltog="${esc(k)}" title="${DLX.has(k) ? 'Replier' : 'Voir les épisodes'}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>`
+      h += `<div class="dgh"${ficheOk(x) ? ` data-dlfiche="${x.id}"` : ''}>${cvH(x)}<div class="dgt">${esc(t + (y ? ' (' + y + ')' : ''))}<small>Saison ${sn} · ${g.length} épisodes · ${Math.round(p * 100)} %</small></div>${grpBtns(g)}<button class="btn icon dtog${DLX.has(k) ? ' on' : ''}" data-dltog="${esc(k)}" title="${DLX.has(k) ? 'Replier' : 'Voir les épisodes'}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>`
         + (DLX.has(k) ? g.slice().sort((a, b) => epOf(a).localeCompare(epOf(b))).map(z => row(z, true)).join('') : ''); });
     return h; };
   const sp = run.reduce((a, x) => a + (x.down > 0 ? x.down : 0), 0);
@@ -11063,6 +11069,10 @@ document.addEventListener('click', async e => { if (!e.target.closest || !e.targ
     DLW.at = 0; await dlPoll();
     if (!on) setTimeout(async () => { await dlPoll(); const x = (DLW.l || []).find(z => z.id === id); if (x && x.st === 'paused') toast('qBittorrent n\'a pas repris ce téléchargement'); }, 4000);
     return; }
+  const bg = e.target.closest('[data-dldelg]');
+  if (bg) { const ids = bg.dataset.dldelg.split(','), x = (DLW.l || []).find(y => y.id === ids[0]) || {}, m = (LS.get('vod.tordl', {}) || {})[x.id] || {};
+    if (!(await askConfirm('Supprimer ' + ids.length + ' épisode' + (ids.length > 1 ? 's' : '') + ' de « ' + ((m.n) || x.title || 'cette série') + ' » ?', ['Retirés de qBittorrent, fichiers effacés du disque.'], 'Supprimer'))) return;
+    for (const id of ids) await fetch(window.desktop.remux + '/torrent/delete?id=' + id, { method: 'POST' }).catch(() => {}); dlPoll(); return; }
   const b = e.target.closest('[data-dldel]');
   // ligne (hors boutons) : la fiche du film ou de la série
   if (!b) { const fb = !e.target.closest('button') && e.target.closest('[data-dlfiche]'); if (fb) { const it = dlItem(fb.dataset.dlfiche); if (it) { $('#dlModal').classList.remove('open'); openVod(it); } } return; }
