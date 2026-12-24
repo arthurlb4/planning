@@ -1252,7 +1252,7 @@ function _suiviSimple(y){
     :(hasN?'non perçu'+(hasP?'<br><b style="color:var(--green);font-size:13px">+'+fmtEuro(pos)+'</b> trop perçu<br><b style="color:'+(bal<0?'var(--red)':'var(--green)')+';font-size:13px">'+(bal<0?'−':'+')+fmtEuro(Math.abs(bal))+'</b> solde':'')+'<br>':hasP?'trop perçu<br>':'')
       +nPb+' problème'+(nPb>1?'s':'')+' sur '+nBad+' bulletin'+(nBad>1?'s':'')+(nOld?'<br>dont '+nOld+' des années précédentes':'')+_bk+_bl;
   var bl='<button class="sv-tile" onclick="openBulletinsCal()"><span class="t">Écart Paie</span><b style="color:'+bigC+'">'+big+'</b><small>'+det+'</small></button>';
-  return '<div class="ct-t">À vérifier</div>'+_suiviFacts(c,o,E)+'<div class="ct-t">Écarts</div><div class="sv-tiles">'+g+bl+'</div>';
+  return '<div class="ct-t">À vérifier</div>'+_suiviFacts(c,o,E)+'<div class="ct-t">Écarts</div><div class="sv-tiles">'+g+bl+'</div><button class="rv-b2 ct-m" onclick="openGestMail()"><i class="ti ti-mail"></i>Mail au gestionnaire</button>';
 }
 // Contrôle : derniers imports (tableau Gestion, bulletins), chacun avec son bouton, puis le mail au gestionnaire
 function _ctImports(){var T=null;try{T=_rhStored();}catch(e){}var E=_bulEcart(),MF=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
@@ -1260,7 +1260,7 @@ function _ctImports(){var T=null;try{T=_rhStored();}catch(e){}var E=_bulEcart(),
   return '<div class="ct-t">Derniers imports</div><div class="hd-card ct-c">'
     +row('ti-table','var(--rend-text)','Tableau Gestion',T&&T.edition?'du '+T.edition.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):'aucun',T?'rhCompareOpen()':'rhOpenFromRecap(true)')
     +row('ti-file-invoice','var(--blue)','Bulletins',E.nB?MF[E.last%12]+' '+Math.floor(E.last/12)+' · '+E.nB+' importé'+(E.nB>1?'s':''):'aucun','window._bulFrom=\'recap\';importBulletins()')
-    +'</div><button class="rv-b2 ct-m" onclick="openGestMail()"><i class="ti ti-mail"></i>Mail au gestionnaire</button><div style="height:12px"></div>';}
+    +'</div><div style="height:12px"></div>';}
 // En haut de Suivi : les faits, une ligne chacun (différences, imports manquants, heures qui expirent), sans conseil
 function _suiviFacts(c,o,E,raw){var L=[],RW=[],M=function(ym){return _deMois(ym).replace(/^d[e’']\s?/,'')+(Math.floor(ym/12)!==NOW.getFullYear()?' '+Math.floor(ym/12):'');},
     row=function(ic,col,t,fn){RW.push({ic:ic,col:col,t:t});L.push('<div onclick="'+fn+'" style="display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:0.5px solid var(--border2);cursor:pointer"><i class="ti '+ic+'" style="color:'+col+';font-size:16px"></i><span style="flex:1;font-size:13px">'+t+'</span><i class="ti ti-chevron-right" style="color:var(--text3);font-size:15px"></i></div>');};
