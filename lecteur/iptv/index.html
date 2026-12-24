@@ -4170,10 +4170,12 @@ function prwSettings() {
     + (() => { let h = 'localhost'; try { h = new URL((c && c.url) || LS.get('dev.prwurl', 'http://localhost:9696')).hostname || h; } catch (e) {}
       const L = [['Radarr', 7878], ['Sonarr', 8989], ['Prowlarr', 9696], ['qBittorrent', 8085]];
       return srow('Site de l\'indexeur', 'Bouton « Vérifier » d\'un titre introuvable : adresse de recherche du site, %s à la place du titre (vide : devinée d\'après Prowlarr)', '', `<input class="field" id="ixSite" value="${esc(LS.get('pref.ixsite', ''))}" placeholder="https://site/torrents?name=%s" style="margin:8px 0 0" spellcheck="false">`)
+        + srow('TasteDive', 'Titres similaires en plus (Notre sélection, fiches). Clé gratuite : tastedive.com › compte › API Access', '', `<input class="field" id="tdKey" value="${esc(LS.get('pref.tdkey', ''))}" placeholder="Clé d'API TasteDive" style="margin:8px 0 0" spellcheck="false" autocomplete="off">`)
         + srow('Outils', 'Ouvrir dans le navigateur (adresses habituelles)', L.map(([n, p]) => `<button class="btn" data-extopen="${esc('http://' + h + ':' + p)}">${n}</button>`).join(' ')); })()
     + (window.desktop.ytLogin ? srow('YouTube', 'Bandes-annonces : à faire si YouTube demande de se connecter (souvent à cause d\'un VPN)', '<button class="btn" data-ytlogin>Se connecter</button>') : '');
 }
-$('#prwBox') && $('#prwBox').addEventListener('change', e => { if (e.target.id === 'ixSite') { LS.set('pref.ixsite', e.target.value.trim()); toast('Adresse de recherche enregistrée'); } });
+$('#prwBox') && $('#prwBox').addEventListener('change', e => { if (e.target.id === 'ixSite') { LS.set('pref.ixsite', e.target.value.trim()); toast('Adresse de recherche enregistrée'); }
+  if (e.target.id === 'tdKey') { LS.set('pref.tdkey', e.target.value.trim()); vodCacheClear(true); toast(e.target.value.trim() ? 'Clé TasteDive enregistrée : prise en compte au prochain calcul de Notre sélection' : 'TasteDive désactivé'); } });
 $('#prwBox') && $('#prwBox').addEventListener('click', async e => {
   if (e.target.closest('[data-ytlogin]')) { window.desktop.ytLogin(); return; }
   { const x = e.target.closest('[data-extopen]'); if (x) { window.open(x.dataset.extopen, '_blank', 'noopener'); return; } }
@@ -7302,7 +7304,7 @@ function popMatch(id, P, meta) {
    Score d'un titre proposé : recommandé par plusieurs de vos titres et en bonne place (65 %), dans vos genres préférés
    (25 %), bien noté (10 %). Déjà vus et Ma liste écartés ; pas plus de quelques titres d'affilée venant du même film. */
 async function recSeed(it) {
-  const id = 'rec3:' + itemKey(it), c = await DB.cacheGet(id); if (c && Date.now() - c.at < 7 * 864e5) return c.data;
+  const id = 'rec4:' + (LS.get('pref.tdkey', '') ? 't' : '') + itemKey(it), c = await DB.cacheGet(id); if (c && Date.now() - c.at < 7 * 864e5) return c.data;
   const ti = await tmdbInfo(it).catch(() => null); if (!ti || !ti.d) return null;
   const d = ti.d, sk = ti.kind === 'tv' ? 's' : 'm', meta = {};
   const recs = ((d.recommendations || {}).results || []).slice(0, 40).map(r => {
@@ -7319,6 +7321,22 @@ async function recSeed(it) {
       .then(r => r.ok ? r.json() : null).catch(() => null);
     if (j && j.ok) { jwOk = true; const g0 = new Map(recs.map(r => [r.k, r.g]));
       (j.l || []).slice(0, 40).forEach((x, i) => { if (!meta[x.k]) meta[x.k] = { k: x.k[0], t: x.t, o: x.o, y: x.y, p: '', l: '' }; recs.push({ k: x.k, g: g0.get(x.k) || [], v: x.v, n: x.n, j: i, jw: 1 }); }); }
+  }
+  /* Trakt (clé de l'appli) : ses « titres liés », par numéro TMDB */
+  const tk = LS.get('pref.trakt', '');
+  if (tk) { const th = { headers: { 'Content-Type': 'application/json', 'trakt-api-version': '2', 'trakt-api-key': tk }, signal: AbortSignal.timeout(15000) }, tt = sk === 's' ? 'show' : 'movie';
+    const sr = await fetch('https://api.trakt.tv/search/tmdb/' + ti.id + '?type=' + tt, th).then(r => r.ok ? r.json() : null).catch(() => null);
+    const o = Array.isArray(sr) && sr.map(x => x[tt]).find(x => x && x.ids && +x.ids.tmdb === +ti.id), slug = o && (o.ids.slug || o.ids.trakt);
+    const rl = slug ? await fetch('https://api.trakt.tv/' + tt + 's/' + slug + '/related?limit=30', th).then(r => r.ok ? r.json() : null).catch(() => null) : null;
+    if (Array.isArray(rl)) rl.forEach((x, i) => { const t = x && x.ids && x.ids.tmdb; if (!t) return; const k = sk + t; if (!meta[k]) meta[k] = { k: sk, t: x.title || '', o: x.title || '', y: +x.year || 0, p: '', l: '' }; recs.push({ k, g: [], v: 0, n: 0, j: i, tr: 1 }); }); }
+  /* TasteDive (clé personnelle, Paramètres › Services ; appli Windows) : noms de titres, retrouvés sur TMDB */
+  const tdk = LS.get('pref.tdkey', '');
+  if (tdk && window.desktop && window.desktop.remux) {
+    const tj = await fetch(window.desktop.remux + '/tdsim?k=' + sk + '&q=' + encodeURIComponent(d.original_title || d.original_name || d.title || d.name || it.name) + '&key=' + encodeURIComponent(tdk), { signal: AbortSignal.timeout(20000) }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (tj && tj.ok) { const names = (tj.l || []).slice(0, 15);
+      const tids = await Promise.all(names.map(n => tmdbIdOf({ kind: sk === 's' ? 'series' : 'movie', name: n }).catch(() => 0)));
+      tids.forEach((t, i) => { if (!t) return; const k = sk + t; if (!meta[k]) meta[k] = { k: sk, t: names[i], o: names[i], y: 0, p: '', l: '' }; recs.push({ k, g: [], v: 0, n: 0, j: i * 2, td: 1 }); }); }
+    else if (tj && tj.error) jwOk = false;   // réessayé plus tard
   }
   const data = { g: (d.genres || []).map(x => x.id), recs, meta };
   if (jwOk) DB.cachePut({ id, at: Date.now(), data });   // JustWatch pas encore joignable (serveur local au démarrage) : redemandé
@@ -8864,8 +8882,8 @@ async function vodEnrich(it) {
     $('#vodSimilar').innerHTML = '<h4 class="vdh">Titres similaires</h4><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">' + sim.map(x => posterHtml(x, V.shown.push(x) - 1)).join('') + '</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>';
     varrState($('#vodSimilar .vscroll'));
   }
-  /* appli Windows : titres similaires de JustWatch mêlés à ceux de TMDB (proposé par les deux = plus haut), comme Notre sélection */
-  if (window.desktop && window.desktop.remux) recSeed(it).then(rd => { if (!rd || !rd.recs.some(r => r.jw) || !V.open || V.open.it !== it || !$('#vodSimilar')) return;
+  /* titres similaires de JustWatch, Trakt et TasteDive mêlés à ceux de TMDB (proposé par plusieurs = plus haut), comme Notre sélection */
+  if ((window.desktop && window.desktop.remux) || LS.get('pref.trakt', '')) recSeed(it).then(rd => { if (!rd || !rd.recs.some(r => r.jw || r.tr || r.td) || !V.open || V.open.it !== it || !$('#vodSimilar')) return;
     const sc = new Map(); rd.recs.forEach(r => sc.set(r.k, (sc.get(r.k) || 0) + 1 - (r.j || 0) / 50));
     const ids2 = [...sc.keys()].sort((a, b) => sc.get(b) - sc.get(a)), m2 = Object.assign({}, rd.meta, meta);
     const sim2 = popList(ids2, P, m2, ['m', 's']).filter(x => x !== it && !(fbOf(x) || {}).no).slice(0, 16); if (!sim2.length) return;

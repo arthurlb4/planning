@@ -170,6 +170,17 @@ function jwSimilar(t, o, tm, k) {
   return (async () => { while (JWS.n >= 4) await new Promise(r => JWS.q.push(r)); JWS.n++;
     try { return await run(); } finally { JWS.n--; const nx = JWS.q.shift(); if (nx) nx(); } })();
 }
+/* TasteDive : titres similaires (noms), avec la clé personnelle donnée par la page ; gardé 7 jours en mémoire */
+const TDC = new Map();
+async function tdSimilar(q, k, key) {
+  const ck = k + '|' + q.toLowerCase(), c = TDC.get(ck); if (c && Date.now() - c.at < 7 * 864e5) return c.d;
+  const ty = k === 's' ? 'show' : 'movie';
+  const r = await fetch('https://tastedive.com/api/similar?q=' + encodeURIComponent(ty + ':' + q) + '&type=' + ty + '&limit=20&k=' + encodeURIComponent(key), { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error('TasteDive ' + r.status);
+  const j = await r.json(), S = j.similar || j.Similar || {}, L = S.results || S.Results || [];
+  if (j.error || j.Error) throw new Error('TasteDive : ' + (j.error || j.Error));
+  const d = { ok: 1, l: L.map(x => x.name || x.Name).filter(Boolean) }; TDC.set(ck, { at: Date.now(), d }); return d;
+}
 async function scSearch(q) {
   const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36', 'Accept-Language': 'fr-FR,fr;q=0.9' };
   const r = await fetch('https://www.senscritique.com/search?query=' + encodeURIComponent(q), { headers: UA, signal: AbortSignal.timeout(20000) });
@@ -403,6 +414,7 @@ module.exports = function startRemux(ffmpeg, findVlc) {
         return fs.readFile(f || '', (e, b) => res.end(e ? 'WEBVTT\n' : b));
       }
       if (u.pathname.startsWith('/torrent/')) return torrentProxy(req, res);   // torrents fournis par l'utilisateur (processus séparé)
+      if (u.pathname === '/tdsim') { tdSimilar(u.searchParams.get('q') || '', u.searchParams.get('k') === 's' ? 's' : 'm', u.searchParams.get('key') || '').then(j => j, e => ({ error: e.message })).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
       if (u.pathname === '/jwsim') { jwSimilar(u.searchParams.get('t') || '', u.searchParams.get('o') || '', +u.searchParams.get('tm') || 0, u.searchParams.get('k') === 's' ? 's' : 'm').then(j => j, e => ({ error: e.message })).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
       if (u.pathname === '/scnote') { scNote(u.searchParams.get('t') || '', u.searchParams.get('o') || '', +u.searchParams.get('y') || 0, u.searchParams.get('k') === 's' ? 's' : 'm').then(j => j, e => ({ error: e.message })).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
       if (u.pathname === '/sctop') { scTop(u.searchParams.get('k'), +u.searchParams.get('y'), u.searchParams.get('id'), u.searchParams.get('s')).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
