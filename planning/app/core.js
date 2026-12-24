@@ -2289,7 +2289,7 @@ function _suStep0(){
   // une idée par ligne, sans phrases
   var F=[['ti-calendar','Planning',['Votre ligne semaine par semaine · cycles à jour','Modifier, échanger, déplacer en un clic']],
     ['ti-clock-hour-4','Rendus et congés',['Heures acquises : dimanches, fériés, RH, HS','Heures posées · expirations · reports','Solde de congés à jour à chaque pose']],
-    ['ti-receipt-2','Paie',['Brut estimé chaque mois','Heures, primes et rattrapages compris']],
+    ['ti-receipt-euro','Paie',['Brut estimé chaque mois','Heures, primes et rattrapages compris']],
     ['ti-scale','Vérification',['Tableau Gestion et bulletins comparés à vos heures','Chaque écart repéré et expliqué']],
     ['ti-send','Démarches',['Sirhius et demande de congés → accès direct','Mail au gestionnaire pré-rédigé : écarts, reports']],
     ['ti-devices','Sur tous vos appareils',['Serveur en ligne, accessible partout','Synchro Google Agenda']]];

@@ -1289,13 +1289,15 @@ function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).conca
     var lo=r.gap?(r.rd?(tH+=r.gap,fmtMin(r.gap)):(tE+=r.eur,fmtEuro(r.eur))):'–';
     return '<div class="sv-pr" style="cursor:default"><span class="l">'+MY(r.W)+(r.rd?' <span style="font-size:11px;color:var(--rend-text)">rendus</span>':'')+'</span><b style="'+cw+'">'+fmtMin(r.paid)+'</b>'+c(r.dur,r.paid)+c(r.hor,r.paid)
       +'<b style="width:72px;text-align:right;flex:none;color:'+(r.gap>0?'var(--red)':'var(--text3)')+'">'+lo+'</b></div>';}).join('');
-  var v=nD>nH?'La paie et la gestion sont plus proches du calcul « Durée »':nH>nD?'La paie et la gestion sont plus proches du calcul « Hors bornes »':'Pas de tendance nette entre les deux calculs';
-  var tot=[tH?fmtMin(tH)+' rendus':'',tE?fmtEuro(Math.round(tE*100)/100):''].filter(Boolean).join(' + ');
-  return '<div class="hd-card" style="margin:0 0 14px"><div class="btit" style="margin:0 0 4px">Heures sup : calcul de la paie</div>'
-    +'<div style="'+sm+';margin-bottom:8px">Comptées : bulletin, ou tableau de gestion pour les rendus. Écart : Hors bornes − Durée.</div>'
+  var v=nD>nH?'La paie suit le calcul « Durée »':nH>nD?'La paie suit le calcul « Hors bornes »':'Pas de tendance nette entre les deux calculs';
+  var tot=[tH?fmtMin(tH)+' de rendus':'',tE?fmtEuro(Math.round(tE*100)/100):''].filter(Boolean).join(' + ');
+  // en clair : le total seulement ; le tableau mois par mois dans un dépliant
+  return '<div class="hd-card" style="margin:0 0 14px"><div class="btit" style="margin:0 0 6px">Heures sup : calcul de la paie</div>'
+    +'<div style="font-size:13px;color:var(--text2);line-height:1.45">'+v+' ('+R.length+' mois).'+(tot?' Avec le calcul « Hors bornes », il faudrait en plus : <b style="color:var(--red);white-space:nowrap">'+tot+'</b>.':'')+'</div>'
+    +'<div style="display:flex;align-items:center;gap:4px;margin-top:8px;font-size:12px;color:var(--text3);cursor:pointer" onclick="var d=this.nextElementSibling,o=d.style.display===\'none\';d.style.display=o?\'\':\'none\';this.querySelector(\'i\').style.transform=o?\'rotate(90deg)\':\'\'"><i class="ti ti-chevron-right" style="transition:transform .2s"></i>Détail par mois</div>'
+    +'<div style="display:none;margin-top:6px"><div style="'+sm+';margin-bottom:8px">Comptées : bulletin, ou tableau de gestion pour les rendus. Écart : Hors bornes − Durée.</div>'
     +'<div class="sv-pr" style="cursor:default;font-size:11px;color:var(--text3)"><span class="l">variables de</span><span style="'+cw+'">comptées</span><span style="'+cw+'">Durée</span><span style="'+cw+'">Hors bornes</span><span style="width:72px;text-align:right;flex:none">écart</span></div>'
-    +rows+(tot?'<div class="sv-pr" style="cursor:default;border-top:0.5px solid var(--border2);margin-top:2px;padding-top:6px"><span class="l">Total des écarts</span><b style="color:var(--red)">'+tot+'</b></div>':'')
-    +'<div style="font-size:13px;color:var(--text2);margin-top:8px">'+v+' ('+R.length+' mois).</div></div>';}
+    +rows+'</div></div>';}
 function openBulletinsCal(y){
   if(y==null)y=window._svYear||NOW.getFullYear();window._svYear=y;
   var arr='font-size:18px;padding:0 10px;color:var(--text2);cursor:pointer;user-select:none';
@@ -4461,7 +4463,7 @@ function openSuiviRoot(){
     cell('CET',ce?ce+' j':'—',ce?am:mu)]);
   // Paie : brut du mois (bulletin, sinon estimé), écart avec les bulletins, bulletins importés
   var pay='';try{var pm=TODAY_YM,pb=(S.bulletins||{})[pm],pe=calcPayeMois(Math.floor(pm/12),pm%12),E=_bulEcart(),eb=E&&E.nBad?E.bal:0;
-    pay=block('_openPayMonth('+pm+')','ti-receipt-2','var(--gold-pay)','Paie '+y,[
+    pay=block('_openPayMonth('+pm+')','ti-receipt-euro','var(--gold-pay)','Paie '+y,[
       cell('Brut '+['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][pm%12],pb&&pb.brut?fmtEuro(pb.brut).replace(/\s*€/,''):pe&&pe.configured?fmtEuro(pe.total).replace(/\s*€/,''):'—',pe&&pe.configured?'var(--gold-pay)':mu),
       cell('Écart',!nb?'—':Math.abs(eb)>0.05?(eb>0?'+':'−')+fmtEuro(Math.abs(eb)).replace(/\s*€/,''):'✓',!nb?mu:Math.abs(eb)>0.05?(eb<0?'var(--red)':ok):ok),
       cell('Bulletins',nb?String(nb):'—',nb?'var(--text)':mu)]);}catch(e){}
