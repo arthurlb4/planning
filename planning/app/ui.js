@@ -4903,7 +4903,10 @@ function _unlockBodyScroll(){var top=parseInt(document.body.style.top||'0');docu
 // Ouverte depuis l'accueil : l'Accueil en bas de la pile ; depuis un onglet (_navReset) : la page de l'onglet en bas.
 var _NAV=[];
 function _navPage(k,t,f){var ov=document.querySelector('#modal-root .overlay');
-  if(window._navReset)_NAV=[];else if(!ov)_NAV=[{k:'home',t:'Accueil',f:_navHome}];window._navReset=0;
+  // téléphone : les pages du Suivi (Paie, Contrôle, Rendus, Congés, Tableau Gestion) ouvertes depuis l'accueil sont rangées sous le Suivi :
+  // onglet Suivi allumé, et le retour mène à la page Suivi
+  var _sf=_isPhone()&&!document.body.classList.contains('pc')&&{paie:1,gestion:1,rcg:1}[k];
+  if(window._navReset)_NAV=[];else if(!ov){_NAV=_sf?[{k:'suivi',t:'Suivi',f:openSuiviRoot}]:[{k:'home',t:'Accueil',f:_navHome}];if(_sf)window._tbRoot='suivi';}window._navReset=0;
   for(var j=0;j<_NAV.length;j++)if(_NAV[j].k===k){_NAV.length=j;break;}
   _NAV.push({k:k,t:t,f:f});var p=_NAV[_NAV.length-2];
   return p?'<div class="nav-back" style="'+_navBackCss+'" onclick="_navBack()">‹ '+(typeof p.t==='function'?p.t():p.t)+'</div>':'';}

@@ -133,10 +133,10 @@ function mockApi(route) {
         window.fetch = u => String(u) === location.href ? Promise.resolve(new Response('<meta name="app-version" content="v99.0">')) : f0(u);
         sessionStorage.removeItem('pl_ver_rl'); await _verCheck(); window.fetch = f0; const r = [window._verPending, _verBusy()]; window._verPending = null; _tbGo('cal'); return r; });
       ok('Nouvelle version repérée avec une page ouverte (Suivi), rien ne bloque son installation', r[0] === 'v99.0' && r[1] === false, JSON.stringify(r)); }
-    // Sous-page d'une sous-page de l'Accueil (Contrôle › Paie) : le retour revient à Contrôle, pas à l'accueil
+    // Contrôle ouvert depuis l'Accueil, puis Paie : le retour revient à Contrôle, rangé sous le Suivi
     { const r = await p.evaluate(async () => { const w = ms => new Promise(r => setTimeout(r, ms)), T = () => document.getElementById('tb-title').textContent + '/' + document.getElementById('tb-back').lastChild.textContent;
         openMergedRenduCgModal(6, 2); await w(80); openBulletinsCal(NOW.getFullYear()); await w(80); const a = T(); _tbBack(); await w(80); const b = T() + '/' + !!document.querySelector('#modal-root .overlay'); closeModal(); await w(80); return [a, b]; });
-      ok('Navigation : Accueil › Contrôle › Paie, retour à Contrôle', /^Paie.*\/Contrôle$/.test(r[0]) && /^Contrôle\/Accueil\/true$/.test(r[1]), JSON.stringify(r)); }
+      ok('Navigation : Accueil › Contrôle › Paie, retour à Contrôle (rangé sous le Suivi)', /^Paie.*\/Contrôle$/.test(r[0]) && /^Contrôle\/Suivi\/true$/.test(r[1]), JSON.stringify(r)); }
     // Recherche dans l'historique
     ok('Historique : recherche (sans accents)', await p.evaluate(() => { const h = S.history; S.history = [{ t: '01/10', d: 'Mercredi 1 octobre -> Été', c: '#fff' }, { t: '02/10', d: 'Jeudi 2 octobre -> A1', c: '#fff' }, { t: '03/10', d: 'x', c: '#fff' }, { t: '04/10', d: 'y', c: '#fff' }, { t: '05/10', d: 'z', c: '#fff' }, { t: '06/10', d: 'w', c: '#fff' }];
       openHistModal(); const q = document.getElementById('hist-q'); q.value = 'ete'; _histList(); const n = document.querySelectorAll('#hist-l .hrow').length; q.value = 'jeudi a1'; _histList(); const n2 = document.querySelectorAll('#hist-l .hrow').length; S.history = h; closeModal(); return n === 1 && n2 === 1; }));
