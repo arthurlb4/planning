@@ -837,7 +837,10 @@ module.exports = function handleTorrent(req, res, u) {
     // dans qBittorrent (lancés depuis l'autre appli, par Sonarr, par Télécharger…)
     const nrm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
     const qs = (u.searchParams.get('q') || '').split('|').map(nrm).filter(x => x.length >= 2);
-    const hit = name => { const n = nrm(name); return qs.some(q => n === q || n.startsWith(q + ' ')); };
+    /* nom du torrent ramené au titre (avant « S01 », « S01E02 », l'année…) : « Paul.S01E03 » trouvé pour « Paul, la série »,
+       et l'inverse ; titre court (moins de 4 lettres) : nom exact seulement */
+    const core = n => n.split(/ (?:s\d{1,2}(?:e\d{1,3})?|saison \d+|season \d+|(?:19|20)\d{2}|\d{1,2}x\d{2,3}|integrale|complete)\b/)[0].trim();
+    const hit = name => { const n = nrm(name), c0 = core(n); return qs.some(q => n === q || n.startsWith(q + ' ') || (c0.length >= 4 && (c0 === q || q.startsWith(c0 + ' ')) && c0 !== n)); };
     let up = null; const qUp = async () => up == null ? (up = await qbtUp(QBT)) : up;
     if (qs.length) {
       Object.entries(idxRead()).forEach(([h, e]) => { if (!ids.includes(h) && e.name && hit(e.name)) ids.push(h); });
