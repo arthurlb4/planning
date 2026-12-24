@@ -7020,10 +7020,11 @@ async function traktLists() {
 /* Notes françaises d'une fiche (AlloCiné spectateurs et presse, SensCritique, BetaSeries…) via « What's on? API »
    (projet libre, usage non commercial, 200 requêtes par jour sans clé) ; gardées 14 jours par titre */
 async function frNotes(tmdbId, kind) {
-  const id = 'wo1:' + kind + tmdbId, c = await DB.cacheGet(id).catch(() => null); if (c && Date.now() - c.at < 14 * 864e5) return c.data;
+  const id = 'wo2:' + kind + tmdbId, c = await DB.cacheGet(id).catch(() => null); if (c && Date.now() - c.at < 14 * 864e5) return c.data;
   const r = await fetch('https://whatson-api.onrender.com/?tmdbId=' + tmdbId + '&item_type=' + (kind === 'tv' ? 'tvshow' : 'movie'), { signal: AbortSignal.timeout(20000) }).catch(() => null);
   if (!r || !r.ok) return null;
-  const j = await r.json().catch(() => null), it = j && j.results && j.results[0]; if (!it) { DB.cachePut({ id, at: Date.now(), data: {} }); return {}; }
+  // le bon titre seulement (What's on renvoie parfois un autre film en premier : sa note s'affichait à la place)
+  const j = await r.json().catch(() => null), it = j && Array.isArray(j.results) && j.results.find(x => +x.id === +tmdbId || +x.tmdbId === +tmdbId); if (!it) { DB.cachePut({ id, at: Date.now(), data: {} }); return {}; }
   const g = (o, f) => o && o[f] != null ? +o[f] : 0;
   const data = { ac: g(it.allocine, 'users_rating'), acn: g(it.allocine, 'users_rating_count'), ap: g(it.allocine, 'critics_rating'), apn: g(it.allocine, 'critics_rating_count'),
     sc: g(it.senscritique, 'users_rating'), scn: g(it.senscritique, 'users_rating_count'), bs: g(it.betaseries, 'users_rating'), bsn: g(it.betaseries, 'users_rating_count'),
@@ -7240,7 +7241,7 @@ async function scNoteOf(id, kind, t, o, y, cur) {
     SCW.n++;
     const w = await fetch('https://whatson-api.onrender.com/?item_type=' + (kind === 'tv' ? 'tvshow' : 'movie') + '&tmdbid=' + id, { signal: AbortSignal.timeout(20000) })
       .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => { SCW.n--; const nx = SCW.q.shift(); if (nx) nx(); });
-    if (w && Array.isArray(w.results)) { ok = true; const x = w.results.find(r => +r.id === +id) || w.results[0], sc = x && x.senscritique; v = sc && +sc.users_rating_count >= 10 ? +sc.users_rating || 0 : 0; }
+    if (w && Array.isArray(w.results)) { ok = true; const x = w.results.find(r => +r.id === +id || +r.tmdbId === +id), sc = x && x.senscritique; v = sc && +sc.users_rating_count >= 10 ? +sc.users_rating || 0 : 0; }
   }
   if (!v && window.desktop && window.desktop.remux) {
     const j = await fetch(window.desktop.remux + '/scnote?k=' + (kind === 'tv' ? 's' : 'm') + '&t=' + encodeURIComponent(t) + '&o=' + encodeURIComponent(o) + '&y=' + (y || '')).then(r => r.ok ? r.json() : null).catch(() => null);
