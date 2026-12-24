@@ -2381,13 +2381,21 @@ function _pmSameDone(k,P){var c=(S.conges||{})[k];return P.type==='cg'?c==='cg'&
 function _pmConv(k,t){var c=(S.conges||{})[k];return t==='cg'?c==='rend'||c==='rend-hist':t==='rend'?c==='cg':false;}
 function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('pm-bar');if(!b){b=document.createElement('div');b.id='pm-bar';if(window.MutationObserver)new MutationObserver(function(){requestAnimationFrame(_segSync);}).observe(b,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});var pc=document.body.classList.contains('pc')&&document.getElementById('pc-body');if(pc)pc.insertBefore(b,pc.firstChild);else document.body.appendChild(b);} // PC : dans le panneau de droite
   if(!document.getElementById('pm-cap')){var c=document.createElement('div');c.id='pm-cap';c.innerHTML='<span class="pm-dot"></span>Mode pose<button type="button" onclick="_pmEnd()">Quitter</button>';document.body.appendChild(c);}
-  b.innerHTML='<div class="pm-mo"><button type="button" onclick="_pmMonth(-1)" aria-label="Mois précédent">‹</button><b id="pm-mt">'+MC[curM]+' '+curY+'</b><button type="button" onclick="_pmMonth(1)" aria-label="Mois suivant">›</button></div>'
+  b.innerHTML='<div class="pm-mo"><button type="button" onclick="_pmMonth(-1)" aria-label="Mois précédent"><i class="ti ti-chevron-left"></i></button><b id="pm-mt">'+MC[curM]+' '+curY+'</b><button type="button" onclick="_pmMonth(1)" aria-label="Mois suivant"><i class="ti ti-chevron-right"></i></button></div>'
     +'<div class="cv-seg" id="pm-type">'+[['cg','Congé'],['rend','Rendu'],['absent','Absence'],['del','Retirer']].map(function(x){return '<button type="button" data-v="'+x[0]+'"'+(P.type===x[0]?' class="on"':'')+' onclick="_pmType(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'
     +(P.type==='cg'?'<div class="cv-seg" id="pm-cgt" style="margin-top:6px">'+Object.keys(CG_T).map(function(t){return [t,CG_TS[t]];}).map(function(x){return '<button type="button" style="font-size:12px;padding-left:2px;padding-right:2px;line-height:1.25" data-v="'+x[0]+'"'+(P.cgT===x[0]?' class="on"':'')+' onclick="_pmCgT(\''+x[0]+'\')">'+x[1]+'<span class="pm-n" data-t="'+x[0]+'" style="display:block;font-size:11px;font-family:var(--font-num)"></span></button>';}).join('')+'</div>':'')
     +(P.type==='absent'?'<div id="pm-exc" style="margin-top:8px">'+_poseExcHtml(new Date((P.last||dk(NOW))+'T12:00:00'))+'</div>':'')
     +'<div id="pm-sum"></div>'
     +'<div class="pm-btns"><button type="button" class="mb" id="pm-week" onclick="_pmWeek()"'+(P.last?'':' disabled')+'>Semaine</button><button type="button" class="mb" onclick="_pmEnd()">Annuler</button><button type="button" class="mb pri" onclick="_pmGo()">Valider</button></div>';
-  if(P.type==='absent')_excPick();_pmSum();}
+  if(P.type==='absent')_excPick();_pmSum();_pmFit();}
+// Téléphone : la barre de pose couvre tout le bas de l'écran, du dessous du calendrier jusqu'en bas (soldes, variables, paie, mois à gauche) ;
+// trop peu de place sous le calendrier : barre flottante habituelle
+function _pmFit(){var b=document.getElementById('pm-bar'),cw=document.querySelector('#month-view .cal-wrap');if(!b)return;
+  b.classList.remove('pm-full');b.style.top='';b.style.left='';b.style.right='';if(document.body.classList.contains('pc')||!cw||!window._PM)return;
+  var r=cw.getBoundingClientRect(),top=Math.round(r.bottom+12),need=b.scrollHeight,bot=parseFloat(getComputedStyle(b).bottom)||24;
+  if(innerHeight-bot-top<need)return;
+  b.classList.add('pm-full');b.style.top=top+'px';b.style.left=Math.round(r.left)+'px';b.style.right=Math.round(innerWidth-r.right)+'px';}
+if(!window._pmFitOn){window._pmFitOn=1;window.addEventListener('resize',function(){if(window._PM)_pmFit();});window.addEventListener('scroll',function(){if(window._PM)_pmFit();},{passive:true});}
 // type des congés posés : choisi par l'user (jours restants affichés sous chaque type)
 function _pmCgT(v){var P=window._PM;if(!P)return;_haptic();P.cgT=v;P.warn=null;_pmSum();[].forEach.call(document.querySelectorAll('#pm-cgt [data-v]'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===v);});}
 function _pmMonth(n){_haptic();navDir(n);setTimeout(function(){var t=document.getElementById('pm-mt');if(t)t.textContent=MC[curM]+' '+curY;},0);}
