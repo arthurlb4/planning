@@ -4487,6 +4487,8 @@ function jfClick(e) {
   const x = JF.shown[+p.dataset.jfv]; if (!x) return true;
   // film reconnu par TMDB : sa fiche (bande-annonce, infos), « Lecture » lit le fichier de Jellyfin
   const tm = (x.ProviderIds || {}).Tmdb;
+  // bouton Lecture de l'aperçu (survol) : le film se lance directement, comme depuis les autres rangées
+  if (e.target.closest('[data-hplay]') && x.Type !== 'Series') { const it = tm ? virtItem('m' + tm, { t: x.Name, y: x.ProductionYear || 0 }) : null; if (it) { it.jfx = x; if (!it.cover) it.cover = jfImg(x); } jfPlay(x, it || undefined); return true; }
   if (x.Type === 'Movie' && tm && LS.get('pref.tmdb', '')) { const it = virtItem('m' + tm, { t: x.Name, y: x.ProductionYear || 0 }); it.jfx = x; if (!it.cover) it.cover = jfImg(x); openVod(it); return true; }
   if (x.Type === 'Series' && tm && LS.get('pref.tmdb', '')) { const it = virtItem('s' + tm, { t: x.Name, y: x.ProductionYear || 0 }); it.jfx = x; if (!it.cover) it.cover = jfImg(x); openVod(it); return true; }
   if (x.Type === 'Series') jfSeries(x); else jfPlay(x);
@@ -7436,7 +7438,9 @@ async function renderVod() {
     finally { V.force = false; }
   }
   if (!vodOn()) return;
-  V.shown = [];
+  /* la page affichée reste branchée sur ses titres pendant le calcul de la nouvelle (avant : liste vidée, les affiches encore à
+     l'écran pointaient sur d'autres titres — notes, plateformes, survol d'un autre film, qui alternaient à chaque ouverture) */
+  V.shown = V.shown && V.shown.length < 20000 ? V.shown.slice() : [];
   // Films et séries étrangers proposés seulement en VF (pas de MULTI / VOSTFR) : retirés. La langue d'origine vient de TMDB
   // (titres de ses listes : tendances, plus vus et nouveautés par plateforme, plus ceux dont on a ouvert la fiche)
   const POP0 = LS.get('pref.tmdb', '') ? await loadPopular(false).catch(() => null) : null;
@@ -8788,13 +8792,15 @@ async function vodEnrich(it) {
       // mis à jour sur place (avant : retiré puis remis, la note SensCritique arrivée ensuite faisait sauter l'en-tête)
       let box = col.querySelector('.frtop'); if (!notes.length) { if (box) box.remove(); return; }
       col.classList.add('hasnote'); col.classList.toggle('has2', notes.length > 1); col.classList.toggle('has3', notes.length > 2);
-      const html = notes.map(n => `<span title="${esc(n.t)}"><b>${f(n.v)}</b><small>${n.l}</small></span>`).join('');
+      // note SensCritique : un clic ouvre sa fiche sur SensCritique (sinon sa recherche, tant que la fiche n'est pas retrouvée)
+      const scU = n => n.u || 'https://www.senscritique.com/search?query=' + encodeURIComponent(it.name);
+      const html = notes.map(n => n.l === 'SensCritique' ? `<a href="${esc(scU(n))}" target="_blank" rel="noopener" title="${esc(n.t)} · voir sur SensCritique"><b>${f(n.v)}</b><small>${n.l}</small></a>` : `<span title="${esc(n.t)}"><b>${f(n.v)}</b><small>${n.l}</small></span>`).join('');
       if (!box) { col.insertAdjacentHTML('afterbegin', '<div class="frtop"></div>'); box = col.querySelector('.frtop'); }
       if (box.innerHTML !== html) box.innerHTML = html; };
     // note SensCritique déjà connue (affiche) : montrée tout de suite, corrigée sur place si elle a bougé
     const scN0 = (noteGet(it) || {}).sc; let scNote = scN0 ? { v: scN0, l: 'SensCritique', t: 'Note SensCritique' } : null; if (scNote) notes.push(scNote);
     // remplace une note de secours (IMDb…) ; ma note et celle des éclaireurs restent
-    const scPut = (v, t) => { if (scNote) { if (scNote.v === v && scNote.t === t) return; scNote.v = v; scNote.t = t; } else { for (let i = notes.length; i--;) if (notes[i].fb) notes.splice(i, 1); notes.unshift(scNote = { v, l: 'SensCritique', t }); } draw(); };
+    const scPut = (v, t, u) => { if (scNote && u) scNote.u = u; if (scNote) { if (scNote.v === v && scNote.t === t) return draw(); scNote.v = v; scNote.t = t; } else { for (let i = notes.length; i--;) if (notes[i].fb) notes.splice(i, 1); notes.unshift(scNote = { v, l: 'SensCritique', t, u }); } draw(); };
     draw();
     let scOn = false;   // note SensCritique lue (SensCritique directement, ou What's on : le premier arrivé)
     frNotes(ti.id, ti.kind).then(n => { if (!n || !V.open || V.open.it !== it) return;
@@ -8807,12 +8813,13 @@ async function vodEnrich(it) {
       scFind(ti.kind, ti.id, t0, o0, y0, dr).then(sc => { if (!sc || !V.open || V.open.it !== it) return;
         // ma note et celle de mes éclaireurs (SensCritique), d'après le numéro du titre sur SensCritique
         const scId = +((/(\d+)\/?$/.exec(sc.u || '') || [])[1]) || 0;
+        if (sc.u && scNote && !scNote.u) { scNote.u = sc.u; draw(); }
         if (scId) scRates().then(m => { const e = m && m[scId]; if (!e || !V.open || V.open.it !== it) return;
           if (e.me) notes.push({ v: e.me, l: 'Ma note', t: 'Ma note SensCritique' });
           if (e.s && e.s.length) { const av = Math.round(e.s.reduce((a, x) => a + x[1], 0) / e.s.length * 10) / 10;
             notes.push({ v: av, l: e.s.length === 1 ? e.s[0][0] : e.s.length + ' éclaireurs', t: (e.s.length > 1 ? 'Moyenne de mes éclaireurs · ' : 'Note de mon éclaireur · ') + e.s.map(x => x[0] + ' ' + x[1]).join(', ') }); }
           draw(); }).catch(() => {});
-        if (scOn !== 3 && sc.r && sc.n >= 10) { scOn = 3; scPut(sc.r, 'Note SensCritique · ' + sc.n + ' notes'); scSync(it, ti.kind, ti.id, sc.r, 3); }
+        if (scOn !== 3 && sc.r && sc.n >= 10) { scOn = 3; scPut(sc.r, 'Note SensCritique · ' + sc.n + ' notes', sc.u); scSync(it, ti.kind, ti.id, sc.r, 3); }
         const cur = it.name;
         if (d.original_language === 'fr' && o0 && scN(o0) !== scN(cur)) { frTSet(ky, o0); it.name = o0; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = o0; return; }
         if (frBetter(sc, cur, o0, t0)) {
