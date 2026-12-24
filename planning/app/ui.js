@@ -2388,13 +2388,13 @@ function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('p
     +'<div id="pm-sum"></div>'
     +'<div class="pm-btns"><button type="button" class="mb" id="pm-week" onclick="_pmWeek()"'+(P.last?'':' disabled')+'>Semaine</button><button type="button" class="mb" onclick="_pmEnd()">Annuler</button><button type="button" class="mb pri" onclick="_pmGo()">Valider</button></div>';
   if(P.type==='absent')_excPick();_pmSum();_pmFit();}
-// Téléphone : la barre de pose couvre tout le bas de l'écran, du dessous du calendrier jusqu'en bas (soldes, variables, paie, mois à gauche) ;
-// trop peu de place sous le calendrier : barre flottante habituelle
-function _pmFit(){var b=document.getElementById('pm-bar'),cw=document.querySelector('#month-view .cal-wrap');if(!b)return;
-  b.classList.remove('pm-full');b.style.top='';b.style.left='';b.style.right='';if(document.body.classList.contains('pc')||!cw||!window._PM)return;
-  var r=cw.getBoundingClientRect(),top=Math.round(r.bottom+12),need=b.scrollHeight,bot=parseFloat(getComputedStyle(b).bottom)||24;
-  if(innerHeight-bot-top<need)return;
-  b.classList.add('pm-full');b.style.top=top+'px';b.style.left=Math.round(r.left)+'px';b.style.right=Math.round(innerWidth-r.right)+'px';}
+// Téléphone : la barre de pose prend exactement la place des cases Soldes, Variables et Paie (une seule case fusionnée),
+// le mois écrit à gauche et la barre du bas restent visibles ; sans ces cases : barre flottante habituelle
+function _pmFit(){var b=document.getElementById('pm-bar'),sv=document.getElementById('side-v2');if(!b)return;
+  b.classList.remove('pm-full');b.style.top=b.style.left=b.style.right=b.style.bottom='';if(document.body.classList.contains('pc')||!sv||!window._PM)return;
+  var r=sv.getBoundingClientRect();if(r.height<150||r.width<200)return;
+  b.classList.add('pm-full');b.style.top=Math.round(r.top)+'px';b.style.bottom=Math.round(innerHeight-r.bottom)+'px';
+  b.style.left=Math.round(r.left)+'px';b.style.right=Math.round(innerWidth-r.right)+'px';}
 if(!window._pmFitOn){window._pmFitOn=1;window.addEventListener('resize',function(){if(window._PM)_pmFit();});window.addEventListener('scroll',function(){if(window._PM)_pmFit();},{passive:true});}
 // type des congés posés : choisi par l'user (jours restants affichés sous chaque type)
 function _pmCgT(v){var P=window._PM;if(!P)return;_haptic();P.cgT=v;P.warn=null;_pmSum();[].forEach.call(document.querySelectorAll('#pm-cgt [data-v]'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===v);});}
