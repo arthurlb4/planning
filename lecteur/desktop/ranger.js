@@ -219,7 +219,28 @@ async function recentSeries() {
 }
 // fiches retenues par torrent (titre, année…) : noms montrés dans la fenêtre Téléchargements
 const hints = () => readJ(HINTS);
-module.exports = { hintSave, rangeAll, autorunSetup, log, recentMovies, recentSeries, hints };
+/* Suppression depuis l'appli : l'exemplaire rangé dans Ma médiathèque (lien vers le même fichier : sans lui, le disque ne
+   gagne rien) est supprimé aussi, par Radarr (le film retiré, fichiers compris) ou Sonarr (fichiers des épisodes, qui ne
+   sont plus surveillés : pas retéléchargés). Retrouvé par l'historique d'import (empreinte du torrent). Rien sinon. */
+async function unrange(hash) {
+  const H = String(hash || '').toUpperCase(); if (!/^[0-9A-F]{40}$/.test(H)) return { n: 0 };
+  const recs = async c => { const j = await arr(c, '/history?page=1&pageSize=100&downloadId=' + H).catch(() => null); return (j && (j.records || j)) || []; };
+  let n = 0; const done = [];
+  const rd = arrConf('Radarr', 7878);
+  if (rd) { const ids = [...new Set((await recs(rd)).filter(r => r.downloadId && r.downloadId.toUpperCase() === H && r.movieId).map(r => r.movieId))];
+    for (const id of ids) { const m = await arr(rd, '/movie/' + id).catch(() => null);
+      await arr(rd, '/movie/' + id + '?deleteFiles=true&addImportExclusion=false', { method: 'DELETE' }).then(() => { n++; done.push(m && m.title || 'film'); }).catch(e => log('suppression Radarr : ' + e.message)); } }
+  const sn = arrConf('Sonarr', 8989);
+  if (sn) { const eps = [...new Set((await recs(sn)).filter(r => r.downloadId && r.downloadId.toUpperCase() === H && r.episodeId).map(r => r.episodeId))];
+    const files = new Set();
+    for (const id of eps) { const e = await arr(sn, '/episode/' + id).catch(() => null); if (e && e.episodeFileId) files.add(e.episodeFileId); }
+    for (const f of files) await arr(sn, '/episodefile/' + f, { method: 'DELETE' }).then(() => n++).catch(e => log('suppression Sonarr : ' + e.message));
+    if (eps.length) { await arr(sn, '/episode/monitor', { method: 'PUT', body: { episodeIds: eps, monitored: false } }).catch(() => {}); done.push(eps.length + ' épisode(s)'); } }
+  const D = readJ(DONE); if (D[hash.toLowerCase()] || D[H] || D[hash]) { delete D[hash.toLowerCase()]; delete D[H]; delete D[hash]; writeJ(DONE, D); }
+  if (n) { log('supprimé de Ma médiathèque (' + H.slice(0, 8) + ') : ' + done.join(', ')); jfRefresh().catch(() => {}); }
+  return { n, done };
+}
+module.exports = { unrange, hintSave, rangeAll, autorunSetup, log, recentMovies, recentSeries, hints };
 
 // appel par qBittorrent : node ranger.js <empreinte>
 if (require.main === module) {

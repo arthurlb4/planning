@@ -684,10 +684,12 @@ module.exports = function handleTorrent(req, res, u) {
       const h = String(u.searchParams.get('id') || '').toLowerCase(); if (!/^[0-9a-f]{40}$/.test(h)) return json({ error: 'id' }, 400);
       const o = idxRead(), e = o[h], t = c.get(h);
       if (t) await new Promise(r => { try { t.destroy({ destroyStore: true }, () => r()); } catch (er) { r(); } });
+      // exemplaire rangé dans Ma médiathèque (Films, Séries) : supprimé aussi, sinon le disque ne gagne rien
+      let lib = { n: 0 }; try { lib = await RG.unrange(h); } catch (er) {}
       if (await qbtUp(QBT)) await qbt('/api/v2/torrents/delete', { method: 'POST', body: new URLSearchParams({ hashes: h, deleteFiles: 'true' }) }).catch(() => {});
       if (e && e.name) try { fs.rmSync(path.join(e.dir || DIR, e.name), { recursive: true, force: true }); } catch (er) {}
       delete o[h]; idxWrite(o); QB.delete(h); QL.at = 0;
-      json({ ok: true });
+      json({ ok: true, lib: lib.n || 0 });
     })().catch(er => json({ error: er.message }, 500));
     return true;
   }
