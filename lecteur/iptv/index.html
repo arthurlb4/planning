@@ -7304,6 +7304,7 @@ function popMatch(id, P, meta) {
    Pour chacun, les recommandations TMDB (titres que les spectateurs de celui-ci ont aussi aimés), gardées 7 jours.
    Score d'un titre proposé : recommandé par plusieurs de vos titres et en bonne place (65 %), dans vos genres préférés
    (25 %), bien noté (10 %). Déjà vus et Ma liste écartés ; pas plus de quelques titres d'affilée venant du même film. */
+const recW = r => r.td ? 1.8 : 1;   // TasteDive en priorité sur TMDB, JustWatch et Trakt
 async function recSeed(it) {
   const id = 'rec4:' + (LS.get('pref.tdkey', '') ? 't' : '') + itemKey(it), c = await DB.cacheGet(id); if (c && Date.now() - c.at < 7 * 864e5) return c.data;
   const ti = await tmdbInfo(it).catch(() => null); if (!ti || !ti.d) return null;
@@ -7336,7 +7337,7 @@ async function recSeed(it) {
     const tj = await fetch(window.desktop.remux + '/tdsim?k=' + sk + '&q=' + encodeURIComponent(d.original_title || d.original_name || d.title || d.name || it.name) + '&key=' + encodeURIComponent(tdk), { signal: AbortSignal.timeout(20000) }).then(r => r.ok ? r.json() : null).catch(() => null);
     if (tj && tj.ok) { const names = (tj.l || []).slice(0, 15);
       const tids = await Promise.all(names.map(n => tmdbIdOf({ kind: sk === 's' ? 'series' : 'movie', name: n }).catch(() => 0)));
-      tids.forEach((t, i) => { if (!t) return; const k = sk + t; if (!meta[k]) meta[k] = { k: sk, t: names[i], o: names[i], y: 0, p: '', l: '' }; recs.push({ k, g: [], v: 0, n: 0, j: i * 2, td: 1 }); }); }
+      tids.forEach((t, i) => { if (!t) return; const k = sk + t; if (!meta[k]) meta[k] = { k: sk, t: names[i], o: names[i], y: 0, p: '', l: '' }; recs.push({ k, g: [], v: 0, n: 0, j: i, td: 1 }); }); }
     else if (tj && tj.error) jwOk = false;   // réessayé plus tard
   }
   const data = { g: (d.genres || []).map(x => x.id), recs, meta };
@@ -7417,11 +7418,11 @@ async function forYou(kinds) {
     d.recs.forEach((r, j) => {
       const c = cand.get(r.k) || cand.set(r.k, { k: r.k, s: 0, g: r.g, v: r.v, n: r.n, by: new Array(top.length).fill(0) }).get(r.k);
       if (!c.g.length && r.g.length) c.g = r.g; if (!c.v && r.v) { c.v = r.v; c.n = r.n; }
-      const add = x.w * (1 - (r.j != null ? r.j : j) / 50); c.s += add; c.by[i] += add;
+      const add = x.w * recW(r) * (1 - (r.j != null ? r.j : j) / 50); c.s += add; c.by[i] += add;
     });
   });
   const noData = await Promise.all(noIts.map(it => recSeed(it).catch(() => null)));
-  noData.forEach((d, i) => { const nw = noW.get(noIts[i]) || 1; if (d) d.recs.forEach((r, j) => { const c = cand.get(r.k); if (c) c.s -= 0.5 * nw * (1 - (r.j != null ? r.j : j) / 50) * Math.max(...top.map(x => x.w)); }); });
+  noData.forEach((d, i) => { const nw = noW.get(noIts[i]) || 1; if (d) d.recs.forEach((r, j) => { const c = cand.get(r.k); if (c) c.s -= 0.5 * nw * recW(r) * (1 - (r.j != null ? r.j : j) / 50) * Math.max(...top.map(x => x.w)); }); });
   const smax = Math.max(1e-9, ...[...cand.values()].map(c => c.s));
   const pool = [];
   for (const c of cand.values()) {
@@ -8885,7 +8886,7 @@ async function vodEnrich(it) {
   }
   /* titres similaires de JustWatch, Trakt et TasteDive mêlés à ceux de TMDB (proposé par plusieurs = plus haut), comme Notre sélection */
   if ((window.desktop && window.desktop.remux) || LS.get('pref.trakt', '')) recSeed(it).then(rd => { if (!rd || !rd.recs.some(r => r.jw || r.tr || r.td) || !V.open || V.open.it !== it || !$('#vodSimilar')) return;
-    const sc = new Map(); rd.recs.forEach(r => sc.set(r.k, (sc.get(r.k) || 0) + 1 - (r.j || 0) / 50));
+    const sc = new Map(); rd.recs.forEach(r => sc.set(r.k, (sc.get(r.k) || 0) + recW(r) * (1 - (r.j || 0) / 50)));
     const ids2 = [...sc.keys()].sort((a, b) => sc.get(b) - sc.get(a)), m2 = Object.assign({}, rd.meta, meta);
     const sim2 = popList(ids2, P, m2, ['m', 's']).filter(x => x !== it && !(fbOf(x) || {}).no).slice(0, 16); if (!sim2.length) return;
     $('#vodSimilar').innerHTML = '<h4 class="vdh">Titres similaires</h4><div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">' + sim2.map(x => posterHtml(x, V.shown.push(x) - 1)).join('') + '</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>';
