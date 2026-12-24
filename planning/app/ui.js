@@ -2008,6 +2008,7 @@ function _tbRefresh(){if(!document.body.classList.contains('tb-pg')||document.bo
 function _tbBack(){_haptic();window._eatClickAt=0;window._tbPop=1;/* sous l'Accueil : retour à l'accueil, sauf sous-page d'une sous-page (Contrôle › Tableau Gestion) */var nb=(window._tbRoot||(window._tbStack||[]).length)&&document.querySelector('#modal-root .overlay.tbsub .nav-back');if(nb)nb.click();else closeModal();}
 function _tbSync(){var b=document.getElementById('tabbar');if(!b)return;var r=document.getElementById('modal-root'),ov=r&&r.querySelector('.overlay'),t='cal';
   if(ov)t=ov.querySelector('#sw-list')?'swap':ov.querySelector('#stc-0')?'set':ov.querySelector('#sv-root')?'suivi':'';
+  else if(window._PM)t='pose'; // mode pose : onglet Poser allumé
   var phone=_isPhone();
   // onglet ouvert : ses grandes fenêtres (bulletins, tableau, vérification…) sont des sous-pages, l'onglet reste allumé ;
   // les petites (question, saisie) passent par-dessus
@@ -2368,9 +2369,9 @@ function _pmStart(k,type,stay){if(document.querySelector('#modal-root .overlay')
   var P=window._PM={type:type||(window._PM0||'cg'),sel:{},last:null};var _y=k?+k.slice(0,4):curY,_L=_cgLeftY(_y);P.cgT=Object.keys(CG_T).filter(function(t){return _L[t]>0;})[0]||'cpp'; // aucun jour choisi d'avance : le jour ne sert qu'à montrer son mois
   if(k&&!stay){var d=new Date(k+'T12:00:00');if(d.getMonth()!==curM||d.getFullYear()!==curY){curY=d.getFullYear();curM=d.getMonth();render();}}
   ['pm-bar','pm-cap'].forEach(function(id){var e=document.getElementById(id);if(e&&e.classList.contains('out'))e.remove();}); // sortie encore en cours : repart de zéro
-  document.body.classList.remove('pm-leave','pm-back');document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();if(window.pcSync)pcSync();}
+  document.body.classList.remove('pm-leave','pm-back');document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();_tbSync();if(window.pcSync)pcSync();}
 // sortie animée : la barre redescend, le bandeau remonte, le liseré s'efface, puis la barre d'onglets revient
-function _pmEnd(){window._PM=null;var _fit=document.body.classList.contains("pm-fit");_pmPaint(true);if(window.pcSync)setTimeout(pcSync,0);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
+function _pmEnd(){window._PM=null;var _fit=document.body.classList.contains("pm-fit");_tbSync();_pmPaint(true);if(window.pcSync)setTimeout(pcSync,0);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
   if(!B.classList.contains('pm-on')){els.forEach(function(e){e.remove();});return;}
   if(B.classList.contains('pc')){els.forEach(function(e){e.remove();});B.classList.remove('pm-on','pm-leave','pm-back');return;} // PC : le panneau revient tout de suite
   B.classList.add('pm-leave');els.forEach(function(e){e.classList.add('out');});
