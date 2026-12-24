@@ -1293,7 +1293,7 @@ function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).conca
   // en clair : le manque à gagner (calcul « Hors bornes » − calcul suivi par la paie), en cases ; le tableau mois par mois dans un dépliant
   var k=function(l,val,sub){return '<div class="svr-k"><small>'+l+'</small><b style="color:var(--red)">'+val+'</b><em>'+sub+'</em></div>';};
   var ks=(tE?k('Paie',fmtEuro(Math.round(tE*100)/100),'brut'):'')+(tH?k('Rendus',fmtMin(tH),'heures'):'');
-  return '<div class="hd-card" style="margin:0 0 14px"><div class="btit" style="margin:0 0 6px">Heures sup : calcul de la paie</div>'
+  return '<div class="ct-t">Heures sup : calcul de la paie</div><div class="hd-card" style="margin:0 0 14px">'
     +'<div style="font-size:13px;color:var(--text2);line-height:1.45">'+v+'.'+(ks?' Avec le calcul « Hors bornes », le manque à gagner est de :':'')+'</div>'
     +(ks?'<div class="svr-ks" style="margin-top:10px">'+ks+'</div>':'')
     +'<div style="display:flex;align-items:center;gap:4px;margin-top:8px;font-size:12px;color:var(--text3);cursor:pointer" onclick="var d=this.nextElementSibling,o=d.style.display===\'none\';d.style.display=o?\'\':\'none\';this.querySelector(\'i\').style.transform=o?\'rotate(90deg)\':\'\'"><i class="ti ti-chevron-right" style="transition:transform .2s"></i>Détail par mois</div>'
