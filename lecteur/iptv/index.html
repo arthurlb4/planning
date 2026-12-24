@@ -7364,8 +7364,9 @@ async function forYou(kinds) {
     const w = (e.like ? 1.5 : 0.7) * Math.pow(0.5, (now - (e.at || now)) / 864e5 / 90);
     const o = seeds.get(k); if (!o || o.w < w) seeds.set(k, { it, w, vu: true });
   });
-  // « ne pas recommander » : ses titres semblables pénalisés (5 derniers avis)
-  const noIts = Object.entries(FB).filter(([, e]) => e.no).sort((a, b) => b[1].at - a[1].at).slice(0, 5).map(([g, e]) => fbIt(g, e)).filter(Boolean);
+  // « ne pas recommander » : ses titres semblables pénalisés (15 derniers avis ; les plus anciens comptent un peu moins)
+  const noW = new Map(), noIts = Object.entries(FB).filter(([, e]) => e.no).sort((a, b) => b[1].at - a[1].at).slice(0, 15)
+    .map(([g, e]) => { const it = fbIt(g, e); if (it) noW.set(it, Math.max(0.4, Math.pow(0.5, (now - (e.at || now)) / 864e5 / 180))); return it; }).filter(Boolean);
   /* tirage du jour (même résultat toute la journée, autre le lendemain) : l'accueil ne propose plus chaque jour la même chose */
   const day = Math.floor(now / 864e5); let rs = (day % 2147483646) + 1; const rnd = () => (rs = rs * 16807 % 2147483647) / 2147483647;
   /* mes notes SensCritique (fiches retrouvées par la synchronisation) : 8 et plus → point de départ, 4 tirés chaque jour
@@ -7390,7 +7391,7 @@ async function forYou(kinds) {
     });
   });
   const noData = await Promise.all(noIts.map(it => recSeed(it).catch(() => null)));
-  noData.forEach(d => { if (d) d.recs.forEach((r, j) => { const c = cand.get(r.k); if (c) c.s -= 0.5 * (1 - j / 50) * Math.max(...top.map(x => x.w)); }); });
+  noData.forEach((d, i) => { const nw = noW.get(noIts[i]) || 1; if (d) d.recs.forEach((r, j) => { const c = cand.get(r.k); if (c) c.s -= 0.5 * nw * (1 - j / 50) * Math.max(...top.map(x => x.w)); }); });
   const smax = Math.max(1e-9, ...[...cand.values()].map(c => c.s));
   const pool = [];
   for (const c of cand.values()) {
