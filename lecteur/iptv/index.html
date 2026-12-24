@@ -4170,11 +4170,20 @@ function prwSettings() {
     + (() => { let h = 'localhost'; try { h = new URL((c && c.url) || LS.get('dev.prwurl', 'http://localhost:9696')).hostname || h; } catch (e) {}
       const L = [['Radarr', 7878], ['Sonarr', 8989], ['Prowlarr', 9696], ['qBittorrent', 8085]];
       return srow('Site de l\'indexeur', 'Bouton « Vérifier » d\'un titre introuvable : adresse de recherche du site, %s à la place du titre (vide : devinée d\'après Prowlarr)', '', `<input class="field" id="ixSite" value="${esc(LS.get('pref.ixsite', ''))}" placeholder="https://site/torrents?name=%s" style="margin:8px 0 0" spellcheck="false">`)
+        + (trkAcc() ? srow('Trakt (mon compte)', sstate(true, 'Relié') + ' · ses recommandations personnelles rejoignent Notre sélection (historique envoyé par le plugin Jellyfin)', '<button class="btn" data-trkout>Délier</button>')
+          : srow('Trakt (mon compte)', 'Recommandations personnelles dans Notre sélection. Créez une appli sur trakt.tv › Settings › Your API Apps (Redirect uri : urn:ietf:wg:oauth:2.0:oob), puis copiez ici son Client ID et son Client Secret (gardés sur cet appareil)', '',
+            `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="field" id="trkId" placeholder="Client ID" style="flex:1;min-width:160px;margin:0" spellcheck="false" autocomplete="off"><input class="field" id="trkSec" placeholder="Client Secret" type="password" style="flex:1;min-width:160px;margin:0" spellcheck="false" autocomplete="off"><button class="btn" data-trklink>Relier</button></div><div class="hint" id="trkMsg" style="margin-top:6px"></div>`))
         + srow('TasteDive', 'Titres similaires en plus (Notre sélection, fiches). Clé gratuite : tastedive.com › compte › API Access', '', `<input class="field" id="tdKey" value="${esc(LS.get('pref.tdkey', ''))}" placeholder="Clé d'API TasteDive" style="margin:8px 0 0" spellcheck="false" autocomplete="off">`)
         + srow('Outils', 'Ouvrir dans le navigateur (adresses habituelles ; Jellyfin : celle de Ma médiathèque)', L.map(([n, p]) => `<button class="btn" data-extopen="${esc('http://' + h + ':' + p)}">${n}</button>`).join(' ')
           + ` <button class="btn" data-extopen="${esc(((LS.get('dev.jf', null) || {}).url || 'http://' + h + ':8096').replace(/\/+$/, '') + '/web/')}">Jellyfin</button>`); })()
     + (window.desktop.ytLogin ? srow('YouTube', 'Bandes-annonces : à faire si YouTube demande de se connecter (souvent à cause d\'un VPN)', '<button class="btn" data-ytlogin>Se connecter</button>') : '');
 }
+$('#prwBox') && $('#prwBox').addEventListener('click', e => {
+  if (e.target.closest('[data-trkout]')) { LS.set('dev.trkacc', null); DB.cachePut({ id: 'trkrec1', at: 0, data: [] }); vodCacheClear(true); toast('Compte Trakt délié'); prwSettings(); return; }
+  if (e.target.closest('[data-trklink]')) { const id = ($('#trkId').value || '').trim(), sec = ($('#trkSec').value || '').trim(), m = $('#trkMsg');
+    if (!id || !sec) { m.textContent = 'Client ID et Client Secret nécessaires'; return; }
+    trkLink(id, sec, t => { const x = $('#trkMsg'); if (x) x.innerHTML = t; }).catch(er => { const x = $('#trkMsg'); if (x) x.textContent = 'Erreur : ' + er.message; }); }
+});
 $('#prwBox') && $('#prwBox').addEventListener('change', e => { if (e.target.id === 'ixSite') { LS.set('pref.ixsite', e.target.value.trim()); toast('Adresse de recherche enregistrée'); }
   if (e.target.id === 'tdKey') { LS.set('pref.tdkey', e.target.value.trim()); vodCacheClear(true); toast(e.target.value.trim() ? 'Clé TasteDive enregistrée : prise en compte au prochain calcul de Notre sélection' : 'TasteDive désactivé'); } });
 $('#prwBox') && $('#prwBox').addEventListener('click', async e => {
@@ -7304,7 +7313,52 @@ function popMatch(id, P, meta) {
    Pour chacun, les recommandations TMDB (titres que les spectateurs de celui-ci ont aussi aimés), gardées 7 jours.
    Score d'un titre proposé : recommandé par plusieurs de vos titres et en bonne place (65 %), dans vos genres préférés
    (25 %), bien noté (10 %). Déjà vus et Ma liste écartés ; pas plus de quelques titres d'affilée venant du même film. */
-const recW = r => r.td ? 1.8 : 1;   // TasteDive en priorité sur TMDB, JustWatch et Trakt
+const recW = r => r.td ? 1.8 : 1;
+/* Compte Trakt (Paramètres › Services) : appli Trakt personnelle (Client ID et Secret, gardés sur cet appareil seulement),
+   reliée par un code à valider sur trakt.tv ; jeton renouvelé tout seul */
+const trkAcc = () => { const a = LS.get('dev.trkacc', null); return a && a.id && a.at ? a : null; };
+async function trkToken() {
+  const a = trkAcc(); if (!a) return '';
+  if (a.exp && Date.now() > a.exp - 3600e3 && a.rt) {
+    const r = await fetch('https://api.trakt.tv/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: a.rt, client_id: a.id, client_secret: a.sec, redirect_uri: 'urn:ietf:wg:oauth:2.0:oob', grant_type: 'refresh_token' }) }).catch(() => null);
+    const j = r && r.ok ? await r.json().catch(() => null) : null;
+    if (j && j.access_token) { Object.assign(a, { at: j.access_token, rt: j.refresh_token || a.rt, exp: ((j.created_at || Date.now() / 1000) + (j.expires_in || 86400)) * 1000 }); LS.set('dev.trkacc', a); }
+    else if (r && (r.status === 400 || r.status === 401)) { LS.set('dev.trkacc', Object.assign(a, { at: '' })); return ''; }
+  }
+  return a.at;
+}
+async function traktRecs() {
+  const a = trkAcc(); if (!a) return null;
+  const c = await DB.cacheGet('trkrec1').catch(() => null); if (c && Date.now() - c.at < 12 * 3600e3) return c.data;
+  const tok = await trkToken(); if (!tok) return null;
+  const h = { headers: { 'Content-Type': 'application/json', 'trakt-api-version': '2', 'trakt-api-key': a.id, Authorization: 'Bearer ' + tok } };
+  const one = t => fetch('https://api.trakt.tv/recommendations/' + t + '?limit=50&ignore_collected=false&ignore_watchlisted=false', h).then(r => r.ok ? r.json() : []).catch(() => []);
+  const [m, sh] = await Promise.all([one('movies'), one('shows')]);
+  const map = (l, k) => (Array.isArray(l) ? l : []).map(x => x && x.ids && x.ids.tmdb ? { k: k + x.ids.tmdb, m: { k, t: x.title || '', o: x.title || '', y: +x.year || 0, p: '', l: '' } } : null).filter(Boolean);
+  const A = map(m, 'm'), B = map(sh, 's'), data = []; for (let i = 0; i < Math.max(A.length, B.length); i++) { if (A[i]) data.push(A[i]); if (B[i]) data.push(B[i]); }
+  if (data.length) DB.cachePut({ id: 'trkrec1', at: Date.now(), data });
+  return data;
+}
+async function trkLink(id, sec, out) {
+  const r = await fetch('https://api.trakt.tv/oauth/device/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: id }) }).catch(() => null);
+  const d = r && r.ok ? await r.json().catch(() => null) : null;
+  if (!d || !d.device_code) { out('Trakt refuse le Client ID (vérifiez-le)'); return; }
+  out(`Sur trakt.tv/activate, entrez le code <b style="font-size:18px;letter-spacing:.1em">${esc(d.user_code)}</b> puis validez — en attente…`);
+  window.open(d.verification_url || 'https://trakt.tv/activate', '_blank', 'noopener');
+  const end = Date.now() + (d.expires_in || 600) * 1000; let iv = (d.interval || 5) * 1000;
+  while (Date.now() < end) {
+    await new Promise(z => setTimeout(z, iv));
+    const t = await fetch('https://api.trakt.tv/oauth/device/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: d.device_code, client_id: id, client_secret: sec }) }).catch(() => null);
+    if (!t) continue;
+    if (t.status === 200) { const j = await t.json().catch(() => null); if (!j || !j.access_token) break;
+      LS.set('dev.trkacc', { id, sec, at: j.access_token, rt: j.refresh_token || '', exp: ((j.created_at || Date.now() / 1000) + (j.expires_in || 86400)) * 1000 });
+      DB.cachePut({ id: 'trkrec1', at: 0, data: [] }); vodCacheClear(true); toast('Compte Trakt relié : ses recommandations rejoignent Notre sélection'); prwSettings(); return; }
+    if (t.status === 429) { iv += 1000; continue; }
+    if (t.status === 400) continue;                       // pas encore validé
+    out(t.status === 401 ? 'Client Secret refusé par Trakt' : t.status === 418 ? 'Refusé sur trakt.tv' : t.status === 410 || t.status === 404 ? 'Code expiré : recommencez' : 'Trakt : erreur ' + t.status); return;
+  }
+  out('Code expiré : recommencez');
+}   // TasteDive en priorité sur TMDB, JustWatch et Trakt
 async function recSeed(it) {
   const id = 'rec4:' + (LS.get('pref.tdkey', '') ? 't' : '') + itemKey(it), c = await DB.cacheGet(id); if (c && Date.now() - c.at < 7 * 864e5) return c.data;
   const ti = await tmdbInfo(it).catch(() => null); if (!ti || !ti.d) return null;
@@ -7421,6 +7475,11 @@ async function forYou(kinds) {
       const add = x.w * recW(r) * (1 - (r.j != null ? r.j : j) / 50); c.s += add; c.by[i] += add;
     });
   });
+  /* recommandations personnelles de Trakt (compte relié : historique envoyé par le plugin Jellyfin) : candidats en plus,
+     au même poids qu'un bon point de départ */
+  { const TR = await Promise.race([traktRecs().catch(() => null), new Promise(r => setTimeout(() => r(null), 4000))]);
+    if (TR) { const tw = 1.2 * Math.max(...top.map(x => x.w)); Object.assign(meta, Object.fromEntries(TR.map(x => [x.k, x.m])));
+      TR.forEach((x, j) => { const c = cand.get(x.k) || cand.set(x.k, { k: x.k, s: 0, g: [], v: 0, n: 0, by: new Array(top.length).fill(0) }).get(x.k); c.s += tw * (1 - j / 60); }); } }
   const noData = await Promise.all(noIts.map(it => recSeed(it).catch(() => null)));
   noData.forEach((d, i) => { const nw = noW.get(noIts[i]) || 1; if (d) d.recs.forEach((r, j) => { const c = cand.get(r.k); if (c) c.s -= 0.5 * nw * recW(r) * (1 - (r.j != null ? r.j : j) / 50) * Math.max(...top.map(x => x.w)); }); });
   const smax = Math.max(1e-9, ...[...cand.values()].map(c => c.s));
