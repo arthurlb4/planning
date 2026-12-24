@@ -141,6 +141,35 @@ async function scTop(k, y, id, sl) {
    1,5 s au plus, 400 par jour ; refus du site (403, 429) : plus rien pendant 6 h. Gardé 30 jours (introuvable : 7 jours). */
 const SCN = new Map(), SCNQ = { p: Promise.resolve(), day: '', n: 0, stop: 0 };
 const scNrm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, ' ').trim();
+/* Titres similaires de JustWatch (France), pour Notre sélection : fiche retrouvée par son titre puis son numéro TMDB, puis
+   ses « titres similaires ». Accès du site de JustWatch (pas d'accès officiel ouvert), lu ici car il refuse les pages web
+   (CORS) ; gardé 7 jours en mémoire, 4 titres à la fois au plus. */
+const JWC = new Map(), JWS = { n: 0, q: [] };
+async function jwGql(query, variables) {
+  const r = await fetch('https://apis.justwatch.com/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error('JustWatch ' + r.status); const j = await r.json(); if (j.errors && !j.data) throw new Error('JustWatch : ' + ((j.errors[0] || {}).message || 'erreur')); return j.data;
+}
+function jwSimilar(t, o, tm, k) {
+  const key = k + tm, c = JWC.get(key); if (c && Date.now() - c.at < 7 * 864e5) return Promise.resolve(c.d);
+  const run = async () => {
+    const ty = k === 's' ? 'SHOW' : 'MOVIE'; let id = '';
+    for (const q of [...new Set([t, o].filter(Boolean))]) {
+      const d = await jwGql('query($c:Country!,$q:String!){popularTitles(country:$c,first:8,filter:{searchQuery:$q}){edges{node{id objectType content(country:$c,language:"fr"){externalIds{tmdbId}}}}}}', { c: 'FR', q });
+      const hit = ((((d || {}).popularTitles || {}).edges) || []).map(e => e.node).find(n => n && n.objectType === ty && String(((n.content || {}).externalIds || {}).tmdbId) === String(tm));
+      if (hit) { id = hit.id; break; }
+    }
+    let out = [];
+    if (id) {
+      const f = 'similarTitlesV2(country:$c,first:40){edges{node{objectType content(country:$c,language:"fr"){title originalTitle originalReleaseYear externalIds{tmdbId} scoring{tmdbScore imdbVotes}}}}}';
+      const d = await jwGql('query($c:Country!,$id:ID!){node(id:$id){... on Movie{' + f + '} ... on Show{' + f + '}}}', { c: 'FR', id });
+      out = ((((d || {}).node || {}).similarTitlesV2 || {}).edges || []).map(e => e.node).filter(n => n && n.content && n.content.externalIds && n.content.externalIds.tmdbId)
+        .map(n => { const x = n.content, sc = x.scoring || {}; return { k: (n.objectType === 'SHOW' ? 's' : 'm') + x.externalIds.tmdbId, t: x.title || '', o: x.originalTitle || '', y: +x.originalReleaseYear || 0, v: +sc.tmdbScore || 0, n: +sc.imdbVotes || 0 }; });
+    }
+    const d = { ok: 1, found: !!id, l: out }; JWC.set(key, { at: Date.now(), d }); return d;
+  };
+  return (async () => { while (JWS.n >= 4) await new Promise(r => JWS.q.push(r)); JWS.n++;
+    try { return await run(); } finally { JWS.n--; const nx = JWS.q.shift(); if (nx) nx(); } })();
+}
 async function scSearch(q) {
   const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36', 'Accept-Language': 'fr-FR,fr;q=0.9' };
   const r = await fetch('https://www.senscritique.com/search?query=' + encodeURIComponent(q), { headers: UA, signal: AbortSignal.timeout(20000) });
@@ -374,6 +403,7 @@ module.exports = function startRemux(ffmpeg, findVlc) {
         return fs.readFile(f || '', (e, b) => res.end(e ? 'WEBVTT\n' : b));
       }
       if (u.pathname.startsWith('/torrent/')) return torrentProxy(req, res);   // torrents fournis par l'utilisateur (processus séparé)
+      if (u.pathname === '/jwsim') { jwSimilar(u.searchParams.get('t') || '', u.searchParams.get('o') || '', +u.searchParams.get('tm') || 0, u.searchParams.get('k') === 's' ? 's' : 'm').then(j => j, e => ({ error: e.message })).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
       if (u.pathname === '/scnote') { scNote(u.searchParams.get('t') || '', u.searchParams.get('o') || '', +u.searchParams.get('y') || 0, u.searchParams.get('k') === 's' ? 's' : 'm').then(j => j, e => ({ error: e.message })).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
       if (u.pathname === '/sctop') { scTop(u.searchParams.get('k'), +u.searchParams.get('y'), u.searchParams.get('id'), u.searchParams.get('s')).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
       if (u.pathname === '/vlcinfo') { Promise.resolve(findVlc ? findVlc() : '').then(p => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: !!p })); }); return; }

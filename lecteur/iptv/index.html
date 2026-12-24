@@ -7302,7 +7302,7 @@ function popMatch(id, P, meta) {
    Score d'un titre proposé : recommandé par plusieurs de vos titres et en bonne place (65 %), dans vos genres préférés
    (25 %), bien noté (10 %). Déjà vus et Ma liste écartés ; pas plus de quelques titres d'affilée venant du même film. */
 async function recSeed(it) {
-  const id = 'rec2:' + itemKey(it), c = await DB.cacheGet(id); if (c && Date.now() - c.at < 7 * 864e5) return c.data;
+  const id = 'rec3:' + itemKey(it), c = await DB.cacheGet(id); if (c && Date.now() - c.at < 7 * 864e5) return c.data;
   const ti = await tmdbInfo(it).catch(() => null); if (!ti || !ti.d) return null;
   const d = ti.d, sk = ti.kind === 'tv' ? 's' : 'm', meta = {};
   const recs = ((d.recommendations || {}).results || []).slice(0, 40).map(r => {
@@ -7310,8 +7310,18 @@ async function recSeed(it) {
     meta[k] = { k: k[0], t: r.title || r.name || '', o: r.original_title || r.original_name || '', y: +String(r.release_date || r.first_air_date || '').slice(0, 4) || 0, p: r.poster_path || '', l: r.original_language || '' };
     return { k, g: r.genre_ids || [], v: +r.vote_average || 0, n: +r.vote_count || 0 };
   });
+  recs.forEach((r, j) => { r.j = j; });
+  /* appli Windows : « titres similaires » de JustWatch en plus de ceux de TMDB (chaque liste garde son rang ; un titre proposé
+     par les deux compte deux fois) */
+  let jwOk = !(window.desktop && window.desktop.remux);
+  if (!jwOk) {
+    const j = await fetch(window.desktop.remux + '/jwsim?k=' + sk + '&tm=' + ti.id + '&t=' + encodeURIComponent(d.title || d.name || it.name) + '&o=' + encodeURIComponent(d.original_title || d.original_name || ''), { signal: AbortSignal.timeout(30000) })
+      .then(r => r.ok ? r.json() : null).catch(() => null);
+    if (j && j.ok) { jwOk = true; const g0 = new Map(recs.map(r => [r.k, r.g]));
+      (j.l || []).slice(0, 40).forEach((x, i) => { if (!meta[x.k]) meta[x.k] = { k: x.k[0], t: x.t, o: x.o, y: x.y, p: '', l: '' }; recs.push({ k: x.k, g: g0.get(x.k) || [], v: x.v, n: x.n, j: i, jw: 1 }); }); }
+  }
   const data = { g: (d.genres || []).map(x => x.id), recs, meta };
-  DB.cachePut({ id, at: Date.now(), data });
+  if (jwOk) DB.cachePut({ id, at: Date.now(), data });   // JustWatch pas encore joignable (serveur local au démarrage) : redemandé
   return data;
 }
 /* « Passés à côté » (Notre sélection) : films et séries des 3 dernières années, populaires (beaucoup de votes) sur TMDB,
@@ -7387,11 +7397,12 @@ async function forYou(kinds) {
     const d = datas[i]; if (!d) return; Object.assign(meta, d.meta);
     d.recs.forEach((r, j) => {
       const c = cand.get(r.k) || cand.set(r.k, { k: r.k, s: 0, g: r.g, v: r.v, n: r.n, by: new Array(top.length).fill(0) }).get(r.k);
-      const add = x.w * (1 - j / 50); c.s += add; c.by[i] += add;
+      if (!c.g.length && r.g.length) c.g = r.g; if (!c.v && r.v) { c.v = r.v; c.n = r.n; }
+      const add = x.w * (1 - (r.j != null ? r.j : j) / 50); c.s += add; c.by[i] += add;
     });
   });
   const noData = await Promise.all(noIts.map(it => recSeed(it).catch(() => null)));
-  noData.forEach((d, i) => { const nw = noW.get(noIts[i]) || 1; if (d) d.recs.forEach((r, j) => { const c = cand.get(r.k); if (c) c.s -= 0.5 * nw * (1 - j / 50) * Math.max(...top.map(x => x.w)); }); });
+  noData.forEach((d, i) => { const nw = noW.get(noIts[i]) || 1; if (d) d.recs.forEach((r, j) => { const c = cand.get(r.k); if (c) c.s -= 0.5 * nw * (1 - (r.j != null ? r.j : j) / 50) * Math.max(...top.map(x => x.w)); }); });
   const smax = Math.max(1e-9, ...[...cand.values()].map(c => c.s));
   const pool = [];
   for (const c of cand.values()) {
