@@ -1290,10 +1290,12 @@ function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).conca
     return '<div class="sv-pr" style="cursor:default"><span class="l">'+MY(r.W)+(r.rd?' <span style="font-size:11px;color:var(--rend-text)">rendus</span>':'')+'</span><b style="'+cw+'">'+fmtMin(r.paid)+'</b>'+c(r.dur,r.paid)+c(r.hor,r.paid)
       +'<b style="width:72px;text-align:right;flex:none;color:'+(r.gap>0?'var(--red)':'var(--text3)')+'">'+lo+'</b></div>';}).join('');
   var v=nD>nH?'La paie suit le calcul « Durée »':nH>nD?'La paie suit le calcul « Hors bornes »':'Pas de tendance nette entre les deux calculs';
-  var tot=[tH?fmtMin(tH)+' de rendus':'',tE?fmtEuro(Math.round(tE*100)/100):''].filter(Boolean).join(' + ');
-  // en clair : le total seulement ; le tableau mois par mois dans un dépliant
+  // en clair : le manque à gagner (calcul « Hors bornes » − calcul suivi par la paie), en cases ; le tableau mois par mois dans un dépliant
+  var k=function(l,val,sub){return '<div class="svr-k"><small>'+l+'</small><b style="color:var(--red)">'+val+'</b><em>'+sub+'</em></div>';};
+  var ks=(tE?k('Paie',fmtEuro(Math.round(tE*100)/100),'brut'):'')+(tH?k('Rendus',fmtMin(tH),'heures'):'');
   return '<div class="hd-card" style="margin:0 0 14px"><div class="btit" style="margin:0 0 6px">Heures sup : calcul de la paie</div>'
-    +'<div style="font-size:13px;color:var(--text2);line-height:1.45">'+v+' ('+R.length+' mois).'+(tot?' Avec le calcul « Hors bornes », il faudrait en plus : <b style="color:var(--red);white-space:nowrap">'+tot+'</b>.':'')+'</div>'
+    +'<div style="font-size:13px;color:var(--text2);line-height:1.45">'+v+'.'+(ks?' Avec le calcul « Hors bornes », le manque à gagner est de :':'')+'</div>'
+    +(ks?'<div class="svr-ks" style="margin-top:10px">'+ks+'</div>':'')
     +'<div style="display:flex;align-items:center;gap:4px;margin-top:8px;font-size:12px;color:var(--text3);cursor:pointer" onclick="var d=this.nextElementSibling,o=d.style.display===\'none\';d.style.display=o?\'\':\'none\';this.querySelector(\'i\').style.transform=o?\'rotate(90deg)\':\'\'"><i class="ti ti-chevron-right" style="transition:transform .2s"></i>Détail par mois</div>'
     +'<div style="display:none;margin-top:6px"><div style="'+sm+';margin-bottom:8px">Comptées : bulletin, ou tableau de gestion pour les rendus. Écart : Hors bornes − Durée.</div>'
     +'<div class="sv-pr" style="cursor:default;font-size:11px;color:var(--text3)"><span class="l">variables de</span><span style="'+cw+'">comptées</span><span style="'+cw+'">Durée</span><span style="'+cw+'">Hors bornes</span><span style="width:72px;text-align:right;flex:none">écart</span></div>'
