@@ -4437,7 +4437,9 @@ async function trashItem(o) {
   // l'appli : Reprendre et Historique
   // supprimé depuis l'Historique : retiré de l'historique ; depuis Ma médiathèque ou les téléchargements : fichiers effacés,
   // mais le titre reste dans l'Historique (déjà vu)
-  if (key) { histDrop(key); if (o.fromHist) LS.set('vod.seen', seenAll().filter(e => e.k !== key)); }
+  if (key) { histDrop(key); if (o.fromHist) LS.set('vod.seen', seenAll().filter(e => e.k !== key && !(it && sameTitle(e, it)))); }
+  // retiré de l'historique : plus repris depuis « Vus » non plus (il reste « Déjà vu »)
+  if (o.fromHist && it) { const F = fbAll(); let g = ''; try { g = gKey(it); } catch (er) {} if (g && F[g]) { F[g].nohist = 1; LS.set('vod.fb', F); } }
   toast('« ' + name + ' » supprimé' + (done.length ? ' (' + [...new Set(done)].join(', ') + ')' : ' de l\'appli'));
   if (document.body.classList.contains('vod')) renderVod();
 }
@@ -4445,7 +4447,9 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-trash]'); if (!b) return;
   e.stopPropagation(); e.preventDefault();
   const v = b.dataset.trash, k = v.slice(2);
-  if (v[0] === 'h') { const en = histAll().find(x => x.k === k) || seenAll().find(x => x.k === k); trashItem({ k, it: en ? itemOf(en) : null, fromHist: true }); }
+  // historique : titre de l'entrée, sinon celui de l'affiche cliquée (entrée venue de « Vus »)
+  if (v[0] === 'h') { const en = histAll().find(x => x.k === k) || seenAll().find(x => x.k === k), pp = b.closest('.poster'), sh = pp && V.shown[+pp.dataset.v];
+    trashItem({ k, it: (en && itemOf(en)) || sh || null, fromHist: true }); }
   else if (v[0] === 'j') { const x = JF.shown[+k]; if (x) trashItem({ jfx: x, it: x.ProviderIds && x.ProviderIds.Tmdb ? virtItem((x.Type === 'Series' ? 's' : 'm') + x.ProviderIds.Tmdb, { t: x.Name, y: x.ProductionYear || 0 }) : null }); }
   else if (v[0] === 'v') { const it = V.shown[+k]; if (it) trashItem({ it }); }
 }, true);
@@ -7479,7 +7483,7 @@ async function renderVod() {
     // seulement ceux vraiment lus dans l'appli (fin de lecture), pas ceux juste marqués « Déjà vu » d'un clic
     { const gs = new Set(); l.forEach(x => { try { gs.add(gKey(x.it)); } catch (er) {} });
       const played = new Set(Object.values(LS.get('vod.itmeta', {}) || {}).map(m => +m.tm).filter(Boolean));
-      Object.entries(fbAll()).forEach(([g, f]) => { if (!f || !f.seen || !f.at || gs.has(g) || !(f.play || played.has(+f.tmdb))) return;
+      Object.entries(fbAll()).forEach(([g, f]) => { if (!f || !f.seen || !f.at || f.nohist || gs.has(g) || !(f.play || played.has(+f.tmdb))) return;
         const it = (V.data && V.data._gmap && V.data._gmap.get(g)) || (f.tmdb ? virtItem((f.kind === 'series' ? 's' : 'm') + f.tmdb, { t: f.n, y: f.y }) : null); if (!it) return;
         gs.add(g); l.push({ e: { k: itemKey(it), at: f.at, f: 1, lab: '' }, it }); });
       l.sort((a, b) => (b.e.at || 0) - (a.e.at || 0)); }
