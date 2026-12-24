@@ -7036,7 +7036,7 @@ const NOTES = new Map();                                   // clé du titre → 
 // une seule source partout (affiches, survol, fiche) : la note TMDB (au moins 20 votes)
 const noteOf = n => n && n.sc ? n.sc.toFixed(1).replace('.', ',') : '';   // SensCritique seulement (plus de note TMDB affichée)
 // note sur 10 d'un titre : TMDB si connue, sinon celle du catalogue
-const vRate = i => { const n = NOTES.get(itemKey(i)); const r = n && (n.sc || n.tm) ? n.sc || n.tm : +i.rating || 0; return r > 10 ? r / 10 : r; };
+const vRate = i => { const n = noteGet(i); const r = n && (n.sc || n.tm) ? n.sc || n.tm : +i.rating || 0; return r > 10 ? r / 10 : r; };
 // note TMDB (secours quand SensCritique et IMDb n'en ont pas) : au moins 20 votes ; gardée 14 jours
 // note TMDB et plateforme en France, en une seule demande ; gardées 7 jours
 async function tmdbVote(id, kind) {
@@ -7083,7 +7083,11 @@ const provHtml = p => !p ? '' : p.c ? `<span class="pvd cin" title="${p.r ? 'Au 
     // autres plateformes (MUBI, Crunchyroll…) : leur logo d'après TMDB, sinon leur nom
     || (p.l ? `<img class="pvd ot" src="https://image.tmdb.org/t/p/w92${esc(p.l)}" alt="" title="${esc(p.n)}" referrerpolicy="no-referrer" loading="lazy">` : '')
     || `<span class="pvd tx" title="${esc(p.n)}">${esc(String(p.n || '').replace(/\s*(amazon channel|apple tv channel)$/i, '').replace(/^amazon\s+/i, '').replace(/\s+plus$/i, '+'))}</span>`)((PV_RE.find(([re]) => re.test(p.n || '')) || [])[1]);
-const noteTxt = it => { try { return noteOf(NOTES.get(itemKey(it))); } catch (e) { return ''; } };
+/* notes rangées par fiche TMDB quand elle est connue : un même titre (abonnement, torrent, Ma médiathèque) n'a qu'une note,
+   au lieu d'une par source qui se remplaçaient l'une l'autre à l'affichage */
+const nKey = it => it && it.tmdb ? (it.kind === 'series' ? 's' : 'm') + 't' + it.tmdb : itemKey(it);
+const noteGet = it => NOTES.get(nKey(it)) || NOTES.get(itemKey(it));
+const noteTxt = it => { try { return noteOf(noteGet(it)); } catch (e) { return ''; } };
 const noteBadge = it => { const t = noteTxt(it); return t ? `<span class="rt">${esc(t)}</span>` : ''; };
 const NQ = { q: [], run: 0, seen: new Set() };
 async function tmdbIdOf(it) {
@@ -7097,11 +7101,11 @@ async function tmdbIdOf(it) {
   return id;
 }
 async function noteLoad(it) {
-  const key = itemKey(it), kind = it.kind === 'series' ? 'tv' : 'movie';
+  const key = nKey(it), kind = it.kind === 'series' ? 'tv' : 'movie';
   const id = await tmdbIdOf(it); if (!id) return;
   const tv = await tmdbVote(id, kind), tm = typeof tv === 'number' ? tv : tv.v;
   // plateforme (ou cinéma) dans la case sous l'affiche, à droite de l'année
-  if (tv && tv.p) { PROV.set(key, tv.p); npSave(); document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || itemKey(x) !== key) return;
+  if (tv && tv.p) { const ik = itemKey(it); PROV.set(ik, tv.p); npSave(); document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || itemKey(x) !== ik) return;
     const py = p.querySelector('.py'); if (py && !py.querySelector('.pvd')) py.insertAdjacentHTML('beforeend', provHtml(tv.p)); }); }
   if (tm) { NOTES.set(key, Object.assign({}, NOTES.get(key), { tm })); npSave(); }
   // note SensCritique : demandée à côté, elle remplace la note TMDB dès qu'elle arrive
@@ -7248,14 +7252,14 @@ async function scNoteOf(id, kind, t, o, y, cur) {
 // note SensCritique lue à l'ouverture de la fiche (la plus récente) : reprise sur l'affiche (sinon deux notes différentes,
 // celle de l'affiche gardée jusqu'à 30 jours)
 function scSync(it, kind, id, v) {
-  if (!v) return; const key = itemKey(it), o = NOTES.get(key) || {};
+  if (!v) return; const key = nKey(it), o = NOTES.get(key) || {};
   DB.cachePut({ id: 'scn3:' + kind + id, at: Date.now(), data: v });
   if (o.sc === v) return; NOTES.set(key, Object.assign({}, o, { sc: v })); npSave(); notePaint(key);
 }
 function notePaint(key) {
   // note à droite du nom, sous l'affiche
   const t = noteOf(NOTES.get(key)); if (!t) return;
-  document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || itemKey(x) !== key) return;
+  document.querySelectorAll('#vod .poster[data-v]').forEach(p => { const x = V.shown[+p.dataset.v]; if (!x || nKey(x) !== key) return;
     const pt = p.querySelector('.pt'), old = pt && pt.querySelector('.pnt'); if (!pt) return; if (old) old.textContent = t; else if (pt) pt.insertAdjacentHTML('beforeend', `<span class="pnt">${esc(t)}</span>`); });
 }
 function noteNext() {
@@ -8771,7 +8775,7 @@ async function vodEnrich(it) {
   const GFR = { 'War & Politics': 'Guerre & politique', 'Sci-Fi & Fantasy': 'Science-fiction & fantastique', 'Action & Adventure': 'Action & aventure', Kids: 'Enfants', News: 'Info', Reality: 'Téléréalité', Talk: 'Talk-show', Soap: 'Feuilleton' };
   const genres = (d.genres || []).map(g => GFR[g.name] || g.name).slice(0, 3).join(', '), run = ti.kind === 'movie' ? (d.runtime ? fmtDur(d.runtime * 60) : '') : (d.number_of_seasons ? d.number_of_seasons + ' saison' + (d.number_of_seasons > 1 ? 's' : '') : '');
   const certTxt = cert && cert !== 'U' && cert !== 'TP' && cert !== 'Tous publics' ? '-' + String(cert).replace(/^-/, '') : cert ? 'Tous publics' : '';
-  { const tv = d.vote_count >= 20 ? +d.vote_average || 0 : 0; if (tv) NOTES.set(itemKey(it), Object.assign({}, NOTES.get(itemKey(it)), { tm: tv }));
+  { const tv = d.vote_count >= 20 ? +d.vote_average || 0 : 0; if (tv) NOTES.set(nKey(it), Object.assign({}, noteGet(it), { tm: tv }));
     // note en haut à droite de la fiche : SensCritique ; sans elle,
     // la première trouvée ailleurs (IMDb, Allociné, BetaSeries, Letterboxd ; notes sur 5 ramenées sur 10)
     const notes = [], f = v => v.toFixed(Number.isInteger(v) ? 0 : 1).replace('.', ',');
@@ -8783,7 +8787,7 @@ async function vodEnrich(it) {
       if (!box) { col.insertAdjacentHTML('afterbegin', '<div class="frtop"></div>'); box = col.querySelector('.frtop'); }
       if (box.innerHTML !== html) box.innerHTML = html; };
     // note SensCritique déjà connue (affiche) : montrée tout de suite, corrigée sur place si elle a bougé
-    const scN0 = (NOTES.get(itemKey(it)) || {}).sc; let scNote = scN0 ? { v: scN0, l: 'SensCritique', t: 'Note SensCritique' } : null; if (scNote) notes.push(scNote);
+    const scN0 = (noteGet(it) || {}).sc; let scNote = scN0 ? { v: scN0, l: 'SensCritique', t: 'Note SensCritique' } : null; if (scNote) notes.push(scNote);
     // remplace une note de secours (IMDb…) ; ma note et celle des éclaireurs restent
     const scPut = (v, t) => { if (scNote) { if (scNote.v === v && scNote.t === t) return; scNote.v = v; scNote.t = t; } else { for (let i = notes.length; i--;) if (notes[i].fb) notes.splice(i, 1); notes.unshift(scNote = { v, l: 'SensCritique', t }); } draw(); };
     draw();
