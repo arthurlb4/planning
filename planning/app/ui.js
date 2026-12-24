@@ -7239,7 +7239,9 @@ function _verCheck(){
       // nouvelle version : numéro différent, ou même numéro mais code différent (empreinte posée à la publication)
       var m=html.match(/name="app-version" content="([^"]+)"/),mb=html.match(/name="app-build" content="([^"]+)"/),_b0=(document.querySelector('meta[name="app-build"]')||{}).content||'';
       if(m&&mb&&mb[1]!=='dev'&&_b0&&_b0!=='dev'&&mb[1]!==_b0&&m[1]===_appVer)m=[m[0],m[1]+' ('+mb[1].slice(0,6)+')'];
-      if(!m||m[1]===_appVer||_syncAbort)return false;
+      if(!m||m[1]===_appVer)return false;
+      // synchro Google Agenda en cours : la nouvelle version est quand même notée (menu, installation en quittant l'app), pas de rechargement à l'écran
+      if(_syncAbort&&!document.getElementById('setup')){window._verPending=m[1];return false;}
       // inscription : rechargée tant qu'il n'y a rien à perdre (début), sinon un lien le propose
       if(document.getElementById('setup')&&SU)_suSave(); // inscription : saisie gardée, reprise à la même étape après rechargement
       // déjà tenté pour cette version il y a moins d'une minute : on attend (avant, une tentative ratée bloquait cette version pour de bon)
@@ -7273,7 +7275,7 @@ document.addEventListener('pointerdown',function(){window._tapAt=Date.now();},tr
 function _verBusy(){var ov=document.querySelector('#modal-root .overlay');return !!(ov&&!ov.classList.contains('tbpage'))||!!document.getElementById('ask')||!!document.getElementById('setup');}
 // Nouvelle version trouvée juste après l'ouverture ou le retour, avant le moindre appui : l'écran d'ouverture revient et l'app se recharge dessous
 function _verNow(t0){
-  if(!window._verPending||document.hidden||window._tapAt>t0||Date.now()-t0>6000||_verBusy())return;
+  if(!window._verPending||document.hidden||window._tapAt>t0||Date.now()-t0>6000||_verBusy()||_syncAbort)return;
   var c=window._bootCopy&&window._bootCopy.cloneNode(true);
   if(c&&_isPhone()){c.classList.add('logo');c.style.opacity='0';c.style.transition='opacity .22s ease';document.body.appendChild(c);void c.offsetWidth;c.style.opacity='1';setTimeout(_verApply,260);}
   else _verApply();}
