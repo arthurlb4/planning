@@ -2370,12 +2370,12 @@ function _pmStart(k,type,stay){if(document.querySelector('#modal-root .overlay')
   ['pm-bar','pm-cap'].forEach(function(id){var e=document.getElementById(id);if(e&&e.classList.contains('out'))e.remove();}); // sortie encore en cours : repart de zéro
   document.body.classList.remove('pm-leave','pm-back');document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();if(window.pcSync)pcSync();}
 // sortie animée : la barre redescend, le bandeau remonte, le liseré s'efface, puis la barre d'onglets revient
-function _pmEnd(){window._PM=null;document.body.classList.remove("pm-fit");_pmPaint(true);if(window.pcSync)setTimeout(pcSync,0);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
+function _pmEnd(){window._PM=null;var _fit=document.body.classList.contains("pm-fit");_pmPaint(true);if(window.pcSync)setTimeout(pcSync,0);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
   if(!B.classList.contains('pm-on')){els.forEach(function(e){e.remove();});return;}
   if(B.classList.contains('pc')){els.forEach(function(e){e.remove();});B.classList.remove('pm-on','pm-leave','pm-back');return;} // PC : le panneau revient tout de suite
   B.classList.add('pm-leave');els.forEach(function(e){e.classList.add('out');});
   setTimeout(function(){els.forEach(function(e){e.remove();});},230);
-  setTimeout(function(){if(window._PM)return;B.classList.remove('pm-on','pm-leave');B.classList.add('pm-back');setTimeout(function(){B.classList.remove('pm-back');},400);},500);}
+  setTimeout(function(){if(window._PM)return;B.classList.remove('pm-on','pm-leave','pm-fit');if(_fit)return;B.classList.add('pm-back');setTimeout(function(){B.classList.remove('pm-back');},400);},500);}
 // jour sélectionnable : à poser (travaillé, libre) ou, pour Retirer, déjà posé
 // en Congé, un congé déjà posé se choisit aussi : il prend le type sélectionné (Principaux, Ancienneté…)
 // en Congé, un rendu posé se choisit aussi (il devient congé) ; en Rendu, un congé posé devient rendu
@@ -2395,10 +2395,11 @@ function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('p
   if(P.type==='absent')_excPick();_pmSum();_pmFit();}
 // Téléphone : la barre de pose prend exactement la place des cases Soldes, Variables et Paie (une seule case fusionnée),
 // le mois écrit à gauche et la barre du bas restent visibles ; sans ces cases : barre flottante habituelle
-function _pmFit(){var b=document.getElementById('pm-bar'),sv=document.getElementById('side-v2');if(!b)return;
-  b.classList.remove('pm-full');document.body.classList.remove('pm-fit');b.style.top=b.style.left=b.style.right=b.style.bottom='';if(document.body.classList.contains('pc')||!sv||!window._PM)return;
-  var r=sv.getBoundingClientRect();if(r.height<150||r.width<200)return;
-  var tb=document.getElementById('tabbar'),bt=r.bottom;document.body.classList.add('pm-fit');
+function _pmFit(){var b=document.getElementById('pm-bar'),sv=document.getElementById('side-v2'),B=document.body;if(!b)return;
+  // état calculé d'abord, classes posées ensuite (retirer puis remettre pm-full relancerait l'animation d'entrée)
+  var r=!B.classList.contains('pc')&&sv&&window._PM&&sv.getBoundingClientRect(),on=!!(r&&r.height>=150&&r.width>=200);
+  if(!on){b.classList.remove('pm-full');B.classList.remove('pm-fit');b.style.top=b.style.left=b.style.right=b.style.bottom='';return;}
+  var tb=document.getElementById('tabbar'),bt=r.bottom;B.classList.add('pm-fit');
   var tr=tb&&tb.getBoundingClientRect();if(tr&&tr.height)bt=Math.min(bt,tr.top-10); // au-dessus de la barre d'onglets
   b.classList.add('pm-full');b.style.top=Math.round(r.top)+'px';b.style.bottom=Math.round(innerHeight-bt)+'px';
   b.style.left=Math.round(r.left)+'px';b.style.right=Math.round(innerWidth-r.right)+'px';}
