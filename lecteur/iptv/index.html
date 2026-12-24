@@ -7052,10 +7052,10 @@ const PROV = new Map();
 /* notes et plateformes gardées sur l'appareil (avant : en mémoire seulement, perdues à chaque lancement, puis redemandées
    titre par titre en arrivant à l'écran : elles apparaissaient après le défilement). Relues au lancement ; 6000 titres. */
 const NPS = { t: 0 };
-try { const o = LS.get('dev.np1', {}) || {}; Object.entries(o).forEach(([k, v]) => { if (!Array.isArray(v)) return; const n = {}; if (v[0]) n.tm = v[0]; if (v[1]) n.sc = v[1]; if (n.tm || n.sc) NOTES.set(k, n); if (v[2]) PROV.set(k, v[2]); }); } catch (e) {}
+try { const o = LS.get('dev.np1', {}) || {}; Object.entries(o).forEach(([k, v]) => { if (!Array.isArray(v)) return; const n = {}; if (v[0]) n.tm = v[0]; if (v[1]) n.sc = v[1]; if (v[3]) n.scr = v[3]; if (n.tm || n.sc) NOTES.set(k, n); if (v[2]) PROV.set(k, v[2]); }); } catch (e) {}
 function npSave() { clearTimeout(NPS.t); NPS.t = setTimeout(() => { try {
   const o = {}, ks = [...new Set([...NOTES.keys(), ...PROV.keys()])].slice(-6000);
-  ks.forEach(k => { const n = NOTES.get(k) || {}; o[k] = [n.tm || 0, n.sc || 0, PROV.get(k) || 0]; }); LS.set('dev.np1', o); } catch (e) {} }, 3000); }
+  ks.forEach(k => { const n = NOTES.get(k) || {}; o[k] = [n.tm || 0, n.sc || 0, PROV.get(k) || 0, n.scr || 0]; }); LS.set('dev.np1', o); } catch (e) {} }, 3000); }
 function provOf(d, kind) {
   const fr = d && d['watch/providers'] && d['watch/providers'].results && d['watch/providers'].results.FR;
   const f = fr && fr.flatrate && fr.flatrate.slice().sort((a, b) => (a.display_priority || 0) - (b.display_priority || 0))[0];
@@ -7109,7 +7109,7 @@ async function noteLoad(it) {
     const py = p.querySelector('.py'); if (py && !py.querySelector('.pvd')) py.insertAdjacentHTML('beforeend', provHtml(tv.p)); }); }
   if (tm) { NOTES.set(key, Object.assign({}, NOTES.get(key), { tm })); npSave(); }
   // note SensCritique : demandée à côté, elle remplace la note TMDB dès qu'elle arrive
-  if (tv) scNoteOf(id, kind, tv.t || it.name, tv.o || it.orig || '', tv.y || it.year || 0, it.name).then(sc => { if (!sc) return; NOTES.set(key, Object.assign({}, NOTES.get(key), { sc })); npSave(); notePaint(key); }).catch(() => {});
+  if (tv) scNoteOf(id, kind, tv.t || it.name, tv.o || it.orig || '', tv.y || it.year || 0, it.name).then(sc => { if (!sc || (NOTES.get(key) || {}).scr > 1) return; NOTES.set(key, Object.assign({}, NOTES.get(key), { sc })); npSave(); notePaint(key); }).catch(() => {});
   if (tm) notePaint(key);
 }
 /* Note SensCritique d'un titre, lue par l'appli Windows (voir /scnote) ; gardée 30 jours (introuvable : 7 jours) */
@@ -7251,10 +7251,14 @@ async function scNoteOf(id, kind, t, o, y, cur) {
 }
 // note SensCritique lue à l'ouverture de la fiche (la plus récente) : reprise sur l'affiche (sinon deux notes différentes,
 // celle de l'affiche gardée jusqu'à 30 jours)
-function scSync(it, kind, id, v) {
-  if (!v) return; const key = nKey(it), o = NOTES.get(key) || {};
+/* r : fiabilité de la source — 1 recherche par titre, 2 What's on (par numéro TMDB), 3 fiche SensCritique retrouvée avec le
+   réalisateur. Une source moins sûre ne remplace jamais une note plus sûre (sinon deux fiches homonymes alternaient :
+   6,0 puis 7,7 puis 6,0) */
+function scSync(it, kind, id, v, r) {
+  r = r || 1; if (!v) return; const key = nKey(it), o = NOTES.get(key) || {};
+  if ((o.scr || 0) > r) return;
   DB.cachePut({ id: 'scn3:' + kind + id, at: Date.now(), data: v });
-  if (o.sc === v) return; NOTES.set(key, Object.assign({}, o, { sc: v })); npSave(); notePaint(key);
+  if (o.sc === v && o.scr === r) return; NOTES.set(key, Object.assign({}, o, { sc: v, scr: r })); npSave(); notePaint(key);
 }
 function notePaint(key) {
   // note à droite du nom, sous l'affiche
@@ -8793,7 +8797,7 @@ async function vodEnrich(it) {
     draw();
     let scOn = false;   // note SensCritique lue (SensCritique directement, ou What's on : le premier arrivé)
     frNotes(ti.id, ti.kind).then(n => { if (!n || !V.open || V.open.it !== it) return;
-      if (n.sc && !scOn) { scOn = true; scPut(n.sc, 'Note SensCritique' + (n.scn ? ' · ' + n.scn + ' notes' : '')); scSync(it, ti.kind, ti.id, n.sc); }
+      if (n.sc && !scOn) { scOn = 2; scPut(n.sc, 'Note SensCritique' + (n.scn ? ' · ' + n.scn + ' notes' : '')); scSync(it, ti.kind, ti.id, n.sc, 2); }
       if (!scNote && !scOn && !notes.some(x => x.fb)) { const o = n.im ? ['IMDb', n.im] : n.ac ? ['Allociné', n.ac * 2] : n.bs ? ['BetaSeries', n.bs * 2] : n.lb ? ['Letterboxd', n.lb * 2] : null; if (o) notes.unshift({ v: o[1], l: o[0], t: 'Note ' + o[0], fb: 1 }); }
       draw(); }).catch(() => {});
     { // SensCritique lu directement, en même temps (What's on ne l'a pas toujours) ; titre français s'il manque
@@ -8807,7 +8811,7 @@ async function vodEnrich(it) {
           if (e.s && e.s.length) { const av = Math.round(e.s.reduce((a, x) => a + x[1], 0) / e.s.length * 10) / 10;
             notes.push({ v: av, l: e.s.length === 1 ? e.s[0][0] : e.s.length + ' éclaireurs', t: (e.s.length > 1 ? 'Moyenne de mes éclaireurs · ' : 'Note de mon éclaireur · ') + e.s.map(x => x[0] + ' ' + x[1]).join(', ') }); }
           draw(); }).catch(() => {});
-        if (!scOn && sc.r && sc.n >= 10) { scOn = true; scPut(sc.r, 'Note SensCritique · ' + sc.n + ' notes'); scSync(it, ti.kind, ti.id, sc.r); }
+        if (scOn !== 3 && sc.r && sc.n >= 10) { scOn = 3; scPut(sc.r, 'Note SensCritique · ' + sc.n + ' notes'); scSync(it, ti.kind, ti.id, sc.r, 3); }
         const cur = it.name;
         if (d.original_language === 'fr' && o0 && scN(o0) !== scN(cur)) { frTSet(ky, o0); it.name = o0; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = o0; return; }
         if (frBetter(sc, cur, o0, t0)) {
