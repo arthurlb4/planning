@@ -1438,19 +1438,22 @@ function _payPageHtml(ym){
   if(m!==0&&fixBy['Complément CP'])h+=tit('Complément CP')+row('Indemnité 10e (bulletin)',P.compCP,null,fn('Complément CP',P.compCP));
   // NAO : le bulletin les nomme autrement, comparées en total (sur la dernière ligne si ça diffère)
   var naoF=fixBy['Mesures NAO'],nN=P.primesConv.length,fa=P.totalFixes+P.totalPrimesCustom-avT;
+  var _redT=0,_redRows=['PFA','Mesures NAO'].map(function(l){var f=fixBy[l];if(!f||!f.red)return '';var dd=Math.round((f.bm-f.am)*100)/100;_redT+=dd;
+    return '<div class="pp-r"><span class="pp-l" style="color:var(--text3)">'+(l==='PFA'?'PFA':'NAO')+' réduite'+(l==='PFA'?'':'s')+' pour absence <span style="display:block;font-size:11px;font-style:italic">retenue du bulletin, pas un écart</span></span><span class="pp-n" style="color:var(--text3)">'+fe(dd)+'</span><b style="color:var(--text3);font-weight:400">—</b></div>';}).join('');_redT=Math.round(_redT*100)/100;
   h+=tit('Primes fixes')+P.primesConv.map(function(p,i){return row(p.label,p.montant,null,c?(naoF&&naoF.ok?OK:i===nN-1?(naoF?bul(false,naoF.bm,'f:Mesures NAO'):bul(false,0,'f:Mesures NAO')):E):null);}).join('')
     +row('Ind. GPE'+(P.groupeClassif?' (Gr.'+P.groupeClassif+')':''),P.gpe,null,fn('Ind. GPE',P.gpe))
-    +row('PFA ('+fmtEuro(P.pfaM)+'/mois)'+(P.pfaMensuelle?'':' (sem.)')+(fixBy['PFA']&&fixBy['PFA'].red?' <span style="color:var(--text3)">· réduite (absence)</span>':''),P.pfa,null,fn('PFA',P.pfa))
+    +row('PFA ('+fmtEuro(P.pfaM)+'/mois)'+(P.pfaMensuelle?'':' (sem.)'),P.pfa,null,fn('PFA',P.pfa))
     +(P.supFamilial>0||fixBy['Suppl. familial']?row('Suppl. familial',P.supFamilial,null,fn('Suppl. familial',P.supFamilial)):'')
     +(naoF&&!nN?row('Mesures NAO',0,null,bul(false,naoF.bm,'f:Mesures NAO')):'')
     +P.primesCustom.filter(function(p){return !/INDIV/i.test(p.label);}).map(function(p){return row(_h(p.label),p.montant,null);}).join('')
+    // PFA et NAO réduites au prorata d'une absence : la réduction du bulletin, juste sous les primes (pas un écart) ;
+    // le sous-total est comparé réductions comprises (sinon ⚠ alors que tout est expliqué)
+    +_redRows
     // primes personnelles hors bulletin lu : hors de la comparaison du sous-total (sinon ⚠ permanent)
-    +sub('Sous-total',fa,c?cmp(fsum(['Mesures NAO','Ind. GPE','PFA','Suppl. familial']),fa-P.primesCustom.filter(function(p){return !/INDIV/i.test(p.label);}).reduce(function(t,p){return t+p.montant;},0),_fT(['Mesures NAO','Ind. GPE','PFA','Suppl. familial'])):null);
-  if(P.greveRet>0||fixBy['Absence non rémunérée']||(fixBy['PFA']&&fixBy['PFA'].red)||(fixBy['Mesures NAO']&&fixBy['Mesures NAO'].red))h+=tit('Absences non rémunérées')
+    +sub('Sous-total',fa,c?cmp(fsum(['Mesures NAO','Ind. GPE','PFA','Suppl. familial'])-_redT,fa-P.primesCustom.filter(function(p){return !/INDIV/i.test(p.label);}).reduce(function(t,p){return t+p.montant;},0),_fT(['Mesures NAO','Ind. GPE','PFA','Suppl. familial'])):null);
+  if(P.greveRet>0||fixBy['Absence non rémunérée'])h+=tit('Absences non rémunérées')
     +P.greveDays.map(function(g,i){var d=new Date(g.k+'T12:00:00');return row(d.getDate()+' '+MCs[d.getMonth()]+' · '+(g.m==='greve'?'grève ':'')+(g.g==='h'?'1 heure':g.g==='dj'?'½ journée':'journée'),-g.r,null,i===P.greveDays.length-1?fn('Absence non rémunérée',-P.greveRet):null);}).join('')
-    +(!P.greveDays.length?row('Absence non rémunérée',0,null,fn('Absence non rémunérée',0)):'')
-    // PFA et NAO réduites au prorata de l'absence : montant du bulletin, signalé comme dû à l'absence (pas un écart)
-    +['PFA','Mesures NAO'].map(function(l){var f=fixBy[l];if(!f||!f.red)return '';var dd=Math.round((f.bm-f.am)*100)/100;return '<div class="pp-r"><span class="pp-l">'+(l==='PFA'?'PFA réduite':'NAO réduites')+' <span style="color:var(--text3)">· due à l’absence</span></span><span class="pp-n" style="color:var(--text3)">'+fe(dd)+'</span><b style="color:var(--text3);font-weight:400">—</b></div>';}).join('');
+    +(!P.greveDays.length?row('Absence non rémunérée',0,null,fn('Absence non rémunérée',0)):'');
   // Hors brut (remboursements de frais, mobilité…) : affichés en haut, sous les paniers
   var _HB=c&&b&&b.hb?b.hb.filter(function(x){return Math.abs(x.mt)>0.005;}):[];
   if(c&&(c.late.length||_HB.length))h+=tit('Rattrapages et autres lignes')+c.late.map(function(l){return '<div class="pp-r"><span class="pp-l">'+_h(l.lbl)+(l.q!=null?' ('+(_BUL_H[l.k]?fmtMin(Math.round(l.q*60)):l.q)+')':'')+'<span style="display:block;font-size:11px;font-style:italic">'+(l.known?'compensation du changement de service temporaire : pas un écart':l.info?'sans effet sur la comparaison':l.ym!=null&&l.ym<_calcStartYM()?'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+' : avant le début de la vérification, non vérifié':'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+((S.bulletins||{})[l.ym+1]?', manquait sur le <a onclick="event.stopPropagation();_swipeGo(-1,function(){openBulletinModal('+(l.ym+1)+')})" style="color:var(--blue);cursor:pointer;font-style:normal">bulletin '+_deMois(l.ym+1)+'</a>':''))+'</span></span><span class="pp-n" style="color:var(--text2)">'+fe(l.mt)+'</span><b style="color:var(--text3)">—</b></div>';}).join('')
