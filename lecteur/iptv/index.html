@@ -4170,7 +4170,7 @@ function prwSettings() {
     + (() => { let h = 'localhost'; try { h = new URL((c && c.url) || LS.get('dev.prwurl', 'http://localhost:9696')).hostname || h; } catch (e) {}
       const L = [['Radarr', 7878], ['Sonarr', 8989], ['Prowlarr', 9696], ['qBittorrent', 8085]];
       return srow('Site de l\'indexeur', 'Bouton « Vérifier » d\'un titre introuvable : adresse de recherche du site, %s à la place du titre (vide : devinée d\'après Prowlarr)', '', `<input class="field" id="ixSite" value="${esc(LS.get('pref.ixsite', ''))}" placeholder="https://site/torrents?name=%s" style="margin:8px 0 0" spellcheck="false">`)
-        + (trkAcc() ? srow('Trakt (mon compte)', sstate(true, 'Relié') + ' · ses recommandations personnelles rejoignent Notre sélection (historique envoyé par le plugin Jellyfin)', '<button class="btn" data-trkout>Délier</button>')
+        + (trkAcc() ? srow('Trakt (mon compte)', sstate(true, 'Relié') + ' · ses recommandations personnelles rejoignent Notre sélection ; ce que vous voyez dans l\'appli lui est envoyé (' + (LS.get('dev.trksent', []) || []).length + ' déjà)', '<button class="btn" data-trksync>Envoyer maintenant</button> <button class="btn" data-trkout>Délier</button>')
           : srow('Trakt (mon compte)', 'Recommandations personnelles dans Notre sélection. Créez une appli sur trakt.tv › Settings › Your API Apps (Redirect uri : urn:ietf:wg:oauth:2.0:oob), puis copiez ici son Client ID, et son Client Secret s\'il en a un (gardés sur cet appareil)', '',
             `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="field" id="trkId" placeholder="Client ID" style="flex:1;min-width:160px;margin:0" spellcheck="false" autocomplete="off"><input class="field" id="trkSec" placeholder="Client Secret (si Trakt en donne un)" type="password" style="flex:1;min-width:160px;margin:0" spellcheck="false" autocomplete="off"><button class="btn" data-trklink>Relier</button></div><div class="hint" id="trkMsg" style="margin-top:6px"></div>`))
         + srow('TasteDive', 'Titres similaires en plus (Notre sélection, fiches). Clé gratuite : tastedive.com › compte › API Access', '', `<input class="field" id="tdKey" value="${esc(LS.get('pref.tdkey', ''))}" placeholder="Clé d'API TasteDive" style="margin:8px 0 0" spellcheck="false" autocomplete="off">`)
@@ -4179,6 +4179,7 @@ function prwSettings() {
     + (window.desktop.ytLogin ? srow('YouTube', 'Bandes-annonces : à faire si YouTube demande de se connecter (souvent à cause d\'un VPN)', '<button class="btn" data-ytlogin>Se connecter</button>') : '');
 }
 $('#prwBox') && $('#prwBox').addEventListener('click', e => {
+  if (e.target.closest('[data-trksync]')) { trkSync(true).then(() => prwSettings()).catch(() => {}); return; }
   if (e.target.closest('[data-trkout]')) { LS.set('dev.trkacc', null); DB.cachePut({ id: 'trkrec1', at: 0, data: [] }); vodCacheClear(true); toast('Compte Trakt délié'); prwSettings(); return; }
   if (e.target.closest('[data-trklink]')) { const id = ($('#trkId').value || '').trim(), sec = ($('#trkSec').value || '').trim(), m = $('#trkMsg');
     if (!id) { m.textContent = 'Client ID nécessaire'; return; }
@@ -7339,6 +7340,38 @@ async function traktRecs() {
   if (data.length) DB.cachePut({ id: 'trkrec1', at: Date.now(), data });
   return data;
 }
+/* Historique envoyé à Trakt (compte relié) : films vus en entier ou marqués « Déjà vu », épisodes finis, séries marquées
+   « Déjà vu » ; chacun une seule fois (dev.trksent), puis au fil des lectures. Trakt en tire ses recommandations et son
+   calendrier. */
+const TRKS = { t: 0, run: false };
+function trkSyncSoon(ms) { clearTimeout(TRKS.t); TRKS.t = setTimeout(() => trkSync().catch(() => {}), ms || 30000); }
+setTimeout(() => { if (trkAcc()) trkSyncSoon(1000); }, 25000);   // au démarrage : ce qui n'est pas encore parti
+async function trkSync(loud) {
+  const a = trkAcc(); if (!a || TRKS.run) return; TRKS.run = true;
+  try {
+    const sent = new Set(LS.get('dev.trksent', []) || []), iso = t => new Date(t).toISOString();
+    const mv = new Map(), shw = new Map(), eps = new Map();   // tmdb → date ; série → date (marquée vue) ; série → [[s,n]]
+    const tmOf = g => { const m = /^([ms])t(\d+)$/.exec(g || ''); return m ? [m[1], +m[2]] : null; };
+    Object.entries(fbAll()).forEach(([g, f]) => { if (!f || !(f.seen || f.like)) return; const x = tmOf(g); if (!x) return;
+      if (x[0] === 'm') { if (!sent.has('m' + x[1])) mv.set(x[1], f.at || Date.now()); } else if (!sent.has('s' + x[1])) shw.set(x[1], f.at || Date.now()); });
+    seenAll().forEach(e => { if (!e.f) return; const x = tmOf(e.g); if (x && x[0] === 'm' && !sent.has('m' + x[1]) && !mv.has(x[1])) mv.set(x[1], e.at || Date.now()); });
+    Object.entries(epSeenAll()).forEach(([g, l]) => { const x = tmOf(g); if (!x || x[0] !== 's' || shw.has(x[1])) return;
+      (l || []).forEach(k => { const m = /^S(\d+)E(\d+)$/.exec(k); if (!m || sent.has('s' + x[1] + ':' + k)) return; (eps.get(x[1]) || eps.set(x[1], []).get(x[1])).push([+m[1], +m[2]]); }); });
+    if (!mv.size && !shw.size && !eps.size) { if (loud) toast('Trakt : historique déjà à jour'); return; }
+    const tok = await trkToken(); if (!tok) return;
+    const shows = [...shw].map(([t, at]) => ({ ids: { tmdb: t }, watched_at: iso(at) }));
+    eps.forEach((l, t) => { const se = new Map(); l.forEach(([sn, en]) => (se.get(sn) || se.set(sn, []).get(sn)).push({ number: en, watched_at: 'released' }));
+      shows.push({ ids: { tmdb: t }, seasons: [...se].map(([number, episodes]) => ({ number, episodes })) }); });
+    const body = { movies: [...mv].map(([t, at]) => ({ ids: { tmdb: t }, watched_at: iso(at) })), shows };
+    const r = await fetch('https://api.trakt.tv/sync/history', { method: 'POST', headers: { 'Content-Type': 'application/json', 'trakt-api-version': '2', 'trakt-api-key': a.id, Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) }).catch(() => null);
+    if (!r || !r.ok) { if (loud) toast('Trakt n\'a pas reçu l\'historique' + (r ? ' (erreur ' + r.status + ')' : '')); return; }
+    const j = await r.json().catch(() => ({})), ad = j.added || {};
+    mv.forEach((_, t) => sent.add('m' + t)); shw.forEach((_, t) => sent.add('s' + t)); eps.forEach((l, t) => l.forEach(([sn, en]) => sent.add('s' + t + ':S' + sn + 'E' + en)));
+    LS.set('dev.trksent', [...sent].slice(-20000));
+    DB.cachePut({ id: 'trkrec1', at: 0, data: [] });       // recommandations relues avec ce nouvel historique
+    if (loud || (ad.movies || 0) + (ad.episodes || 0) > 20) toast('Trakt : ' + (ad.movies || 0) + ' film' + ((ad.movies || 0) > 1 ? 's' : '') + ' et ' + (ad.episodes || 0) + ' épisode' + ((ad.episodes || 0) > 1 ? 's' : '') + ' ajoutés à votre historique');
+  } finally { TRKS.run = false; }
+}
 async function trkLink(id, sec, out) {
   const r = await fetch('https://api.trakt.tv/oauth/device/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: id }) }).catch(() => null);
   const d = r && r.ok ? await r.json().catch(() => null) : null;
@@ -7352,7 +7385,7 @@ async function trkLink(id, sec, out) {
     if (!t) continue;
     if (t.status === 200) { const j = await t.json().catch(() => null); if (!j || !j.access_token) break;
       LS.set('dev.trkacc', { id, sec, at: j.access_token, rt: j.refresh_token || '', exp: ((j.created_at || Date.now() / 1000) + (j.expires_in || 86400)) * 1000 });
-      DB.cachePut({ id: 'trkrec1', at: 0, data: [] }); vodCacheClear(true); toast('Compte Trakt relié : ses recommandations rejoignent Notre sélection'); prwSettings(); return; }
+      DB.cachePut({ id: 'trkrec1', at: 0, data: [] }); vodCacheClear(true); toast('Compte Trakt relié : ses recommandations rejoignent Notre sélection'); prwSettings(); trkSync(true).catch(() => {}); return; }
     if (t.status === 429) { iv += 1000; continue; }
     if (t.status === 400) continue;                       // pas encore validé
     out(t.status === 401 ? (sec ? 'Client Secret refusé par Trakt' : 'Trakt demande un Client Secret pour cette appli : créez-en une autre avec un secret') : t.status === 418 ? 'Refusé sur trakt.tv' : t.status === 410 || t.status === 404 ? 'Code expiré : recommencez' : 'Trakt : erreur ' + t.status); return;
@@ -8382,6 +8415,7 @@ function fbSet(it, k) {
   if (k === 'list') return toggleMyList(it);
   const o = fbAll(), g = gKey(it), cur = o[g] || {}, on = !cur[k], e = Object.assign({}, cur, { [k]: on, at: Date.now(), n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0 });
   if (on && k === 'like') e.no = false; if (on && k === 'no') e.like = false;
+  if (on && (k === 'seen' || k === 'like')) trkSyncSoon(30000);   // Trakt relié : marqué vu, envoyé
   if (!e.like && !e.seen && !e.no) delete o[g]; else o[g] = e;
   const keys = Object.keys(o); if (keys.length > 800) keys.sort((a, b) => o[a].at - o[b].at).slice(0, keys.length - 800).forEach(x => delete o[x]);
   LS.set('vod.fb', o);
@@ -8463,6 +8497,7 @@ function histTrack(c, ended) {
   if (done || pos >= 300) seenPut(k, c.ep ? 'S' + c.ep.s + 'E' + c.ep.n : '', done, nameKey(c.it));
   if (done && !c.ep) markSeen(c.it);                     // film fini : « Déjà vu » et sorti de Ma liste
   if (done && c.ep) epSeenSet(c.it, c.ep.s, c.ep.n);     // épisode fini : coché dans la fiche de la série
+  if (done) trkSyncSoon(60000);                          // Trakt relié : lecture finie envoyée dans la minute
   if (done && c.ep) followEp(c.it, c.ep.s, c.ep.n);      // série suivie : nouveaux épisodes signalés à leur sortie
   if (done) {
     if (c.next) histPut({ k, nk: nameKey(c.it), url: /^tor(season|ep):/.test(c.next.url) ? '' : c.next.url, lab: 'S' + c.next.s + 'E' + c.next.n, pos: 0, dur: 0, nx: null });   // série : prochain épisode à voir
