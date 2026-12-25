@@ -263,6 +263,7 @@ html.natifapp #now{padding-bottom:16px}html.natifapp body.solo #now{padding-bott
 #qualMenu .r{color:var(--text3);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;line-height:1.35}
 #qualMenu .r b{color:var(--text2);font-weight:500}
 #now .tools{display:flex;gap:6px;flex:none}
+@media (max-width:620px){#now .tools{flex:1 1 0;min-width:0;flex-wrap:wrap;justify-content:flex-start;row-gap:8px}body:not(.vodplay) #now .meta{display:none}body.vodplay #now .meta{flex:0 1 auto;min-width:0;max-width:35%}}   /* téléphone : boutons repliés sur deux lignes (avant : coupés au bord droit) */
 
 /* Fenêtres */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
@@ -1439,6 +1440,8 @@ html.verre #tip{background:rgba(44,43,41,.82);-webkit-backdrop-filter:blur(18px)
         <button class="btn icon" id="prevBtn" title="Chaîne précédente (↑)"><svg viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg></button>
         <button class="btn icon" id="nextBtn" title="Chaîne suivante (↓)"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
         <button class="btn icon star" id="nowFav" title="Favori"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg></button>
+        <button class="btn icon" id="nowAir" hidden title="AirPlay : lire sur la télé"><svg viewBox="0 0 24 24"><path d="M6 17H4.5a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4.5 4h15A1.5 1.5 0 0 1 21 5.5v10a1.5 1.5 0 0 1-1.5 1.5H18"/><path d="M12 14.5l4.5 5.5h-9z" fill="currentColor" stroke="none"/></svg></button>
+        <button class="btn icon" id="nowPip" hidden title="Image dans l'image"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg></button>
         <button class="btn icon" id="guideBtn" title="Programme (EPG)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h4M7 17h7"/></svg></button>
         <button class="btn icon" id="trackBtn" title="Audio et sous-titres"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 15h3M13 15h4M7 11h6M15 11h2"/></svg></button>
         <button class="btn icon" id="matchBtn" title="Score et statistiques du match"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
@@ -9775,9 +9778,15 @@ $('#vbFull').onclick = () => setSolo(!isFull());
 { const air = $('#vbAir'), pip = $('#vbPip');
   if (window.WebKitPlaybackTargetAvailabilityEvent) video.addEventListener('webkitplaybacktargetavailabilitychanged', e => { air.hidden = e.availability !== 'available'; });
   air.onclick = () => { try { video.webkitShowPlaybackTargetPicker(); } catch (e) {} };
+  /* iPhone, iPad : lecteur d'iOS (pas de barre de l'appli) : AirPlay et image dans l'image dans les boutons sous la vidéo.
+     AirPlay toujours montré (iOS ne signale pas toujours la télé à une appli de l'écran d'accueil : la liste le dira) */
+  if (NATIVE_CTRL()) { const na = $('#nowAir'), np = $('#nowPip');
+    if (typeof video.webkitShowPlaybackTargetPicker === 'function') { na.hidden = false; na.onclick = () => air.onclick(); }
+    if (document.pictureInPictureEnabled || typeof video.webkitSetPresentationMode === 'function') { np.hidden = false; np.onclick = () => pip.onclick(); } }
   const pipOk = (document.pictureInPictureEnabled || typeof video.webkitSetPresentationMode === 'function') && !(window.desktop && window.desktop.natif);
   pip.hidden = !pipOk;
   pip.onclick = async () => {
+    if (!S.current || video.readyState < 1) return toast('Lancez d\'abord une vidéo');
     if (S.engine === 'mpv' || S.engine === 'remux' && !video.currentSrc) return toast('Image dans l\'image indisponible pour cette lecture');
     try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else if (video.requestPictureInPicture) await video.requestPictureInPicture();
       else video.webkitSetPresentationMode(video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture'); }
