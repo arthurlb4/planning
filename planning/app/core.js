@@ -1417,7 +1417,7 @@ function _payPageHtml(ym){
     _pl='<span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+_pl+'</span>';
     h+=row(_pl,v.supPaniers,null,c?(_pn||(c.paniers?bul(Math.abs(Number(c.paniers.bq)-Number(c.paniers.aq))<0.01,c.paniers.bm,'r:panier'):bul(false,0))):null);}
   // Remboursements hors brut (mobilité, frais) : à côté des paniers, versés par le bulletin, absents de l'app (comptés dans l'écart)
-  if(c&&b&&b.hb)b.hb.forEach(function(x){h+='<div class="pp-r"><span class="pp-l"><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+_h(x.lbl.charAt(0)+x.lbl.slice(1).toLowerCase())+'</span></span>'+bul(false,x.mt,'h:'+x.lbl)+'<b style="color:var(--text3);font-weight:400">—</b></div>';});
+  if(c&&b&&b.hb)b.hb.forEach(function(x){h+='<div class="pp-r"><span class="pp-l"><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+_h(x.lbl.charAt(0)+x.lbl.slice(1).toLowerCase())+'</span></span>'+(_bulKnown(x.lbl)?'<span class="pp-n" style="color:var(--text2)">'+fe(x.mt)+'</span>':bul(false,x.mt,'h:'+x.lbl))+'<b style="color:var(--text3);font-weight:400">—</b></div>';}); // prime sur demande : pas un écart, en gris
   // Cumul depuis janvier : estimé de l'app ; colonne bulletin = brut des bulletins importés
   (function(){var cum=0,paid=0,nb=0,nBad=0,nIg=0;for(var mm=0;mm<=m;mm++){var pp=calcPayeMois(y,mm);if(pp&&pp.configured)cum+=pp.total;var bb=(S.bulletins||{})[y*12+mm];if(bb){paid+=bb.brut||0;nb++;try{var cc=_bulCompare(bb);if(cc.status==='ecart'){if(_bulIgn(y*12+mm,cc))nIg++;else nBad++;}}catch(e){}}}
     // comme « payé depuis janvier » de Paie de l'année : ⚠ s'il reste un bulletin à vérifier, ✓ si tous conformes (rien si les écarts restants sont ignorés)
@@ -1438,19 +1438,22 @@ function _payPageHtml(ym){
   if(m!==0&&fixBy['Complément CP'])h+=tit('Complément CP')+row('Indemnité 10e (bulletin)',P.compCP,null,fn('Complément CP',P.compCP));
   // NAO : le bulletin les nomme autrement, comparées en total (sur la dernière ligne si ça diffère)
   var naoF=fixBy['Mesures NAO'],nN=P.primesConv.length,fa=P.totalFixes+P.totalPrimesCustom-avT;
+  var _redT=0,_redRows=['PFA','Mesures NAO'].map(function(l){var f=fixBy[l];if(!f||!f.red)return '';var dd=Math.round((f.bm-f.am)*100)/100;_redT+=dd;
+    return '<div class="pp-r"><span class="pp-l" style="color:var(--text3)">'+(l==='PFA'?'PFA':'NAO')+' réduite'+(l==='PFA'?'':'s')+' pour absence <span style="display:block;font-size:11px;font-style:italic">retenue du bulletin, pas un écart</span></span><span class="pp-n" style="color:var(--text3)">'+fe(dd)+'</span><b style="color:var(--text3);font-weight:400">—</b></div>';}).join('');_redT=Math.round(_redT*100)/100;
   h+=tit('Primes fixes')+P.primesConv.map(function(p,i){return row(p.label,p.montant,null,c?(naoF&&naoF.ok?OK:i===nN-1?(naoF?bul(false,naoF.bm,'f:Mesures NAO'):bul(false,0,'f:Mesures NAO')):E):null);}).join('')
     +row('Ind. GPE'+(P.groupeClassif?' (Gr.'+P.groupeClassif+')':''),P.gpe,null,fn('Ind. GPE',P.gpe))
-    +row('PFA ('+fmtEuro(P.pfaM)+'/mois)'+(P.pfaMensuelle?'':' (sem.)')+(fixBy['PFA']&&fixBy['PFA'].red?' <span style="color:var(--text3)">· réduite (absence)</span>':''),P.pfa,null,fn('PFA',P.pfa))
+    +row('PFA ('+fmtEuro(P.pfaM)+'/mois)'+(P.pfaMensuelle?'':' (sem.)'),P.pfa,null,fn('PFA',P.pfa))
     +(P.supFamilial>0||fixBy['Suppl. familial']?row('Suppl. familial',P.supFamilial,null,fn('Suppl. familial',P.supFamilial)):'')
     +(naoF&&!nN?row('Mesures NAO',0,null,bul(false,naoF.bm,'f:Mesures NAO')):'')
     +P.primesCustom.filter(function(p){return !/INDIV/i.test(p.label);}).map(function(p){return row(_h(p.label),p.montant,null);}).join('')
+    // PFA et NAO réduites au prorata d'une absence : la réduction du bulletin, juste sous les primes (pas un écart) ;
+    // le sous-total est comparé réductions comprises (sinon ⚠ alors que tout est expliqué)
+    +_redRows
     // primes personnelles hors bulletin lu : hors de la comparaison du sous-total (sinon ⚠ permanent)
-    +sub('Sous-total',fa,c?cmp(fsum(['Mesures NAO','Ind. GPE','PFA','Suppl. familial']),fa-P.primesCustom.filter(function(p){return !/INDIV/i.test(p.label);}).reduce(function(t,p){return t+p.montant;},0),_fT(['Mesures NAO','Ind. GPE','PFA','Suppl. familial'])):null);
-  if(P.greveRet>0||fixBy['Absence non rémunérée']||(fixBy['PFA']&&fixBy['PFA'].red)||(fixBy['Mesures NAO']&&fixBy['Mesures NAO'].red))h+=tit('Absences non rémunérées')
+    +sub('Sous-total',fa,c?cmp(fsum(['Mesures NAO','Ind. GPE','PFA','Suppl. familial'])-_redT,fa-P.primesCustom.filter(function(p){return !/INDIV/i.test(p.label);}).reduce(function(t,p){return t+p.montant;},0),_fT(['Mesures NAO','Ind. GPE','PFA','Suppl. familial'])):null);
+  if(P.greveRet>0||fixBy['Absence non rémunérée'])h+=tit('Absences non rémunérées')
     +P.greveDays.map(function(g,i){var d=new Date(g.k+'T12:00:00');return row(d.getDate()+' '+MCs[d.getMonth()]+' · '+(g.m==='greve'?'grève ':'')+(g.g==='h'?'1 heure':g.g==='dj'?'½ journée':'journée'),-g.r,null,i===P.greveDays.length-1?fn('Absence non rémunérée',-P.greveRet):null);}).join('')
-    +(!P.greveDays.length?row('Absence non rémunérée',0,null,fn('Absence non rémunérée',0)):'')
-    // PFA et NAO réduites au prorata de l'absence : montant du bulletin, signalé comme dû à l'absence (pas un écart)
-    +['PFA','Mesures NAO'].map(function(l){var f=fixBy[l];if(!f||!f.red)return '';var dd=Math.round((f.bm-f.am)*100)/100;return '<div class="pp-r"><span class="pp-l">'+(l==='PFA'?'PFA réduite':'NAO réduites')+' <span style="color:var(--text3)">· due à l’absence</span></span><span class="pp-n" style="color:var(--text3)">'+fe(dd)+'</span><b style="color:var(--text3);font-weight:400">—</b></div>';}).join('');
+    +(!P.greveDays.length?row('Absence non rémunérée',0,null,fn('Absence non rémunérée',0)):'');
   // Hors brut (remboursements de frais, mobilité…) : affichés en haut, sous les paniers
   var _HB=c&&b&&b.hb?b.hb.filter(function(x){return Math.abs(x.mt)>0.005;}):[];
   if(c&&(c.late.length||_HB.length))h+=tit('Rattrapages et autres lignes')+c.late.map(function(l){return '<div class="pp-r"><span class="pp-l">'+_h(l.lbl)+(l.q!=null?' ('+(_BUL_H[l.k]?fmtMin(Math.round(l.q*60)):l.q)+')':'')+'<span style="display:block;font-size:11px;font-style:italic">'+(l.known?'compensation du changement de service temporaire : pas un écart':l.info?'sans effet sur la comparaison':l.ym!=null&&l.ym<_calcStartYM()?'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+' : avant le début de la vérification, non vérifié':'travail '+_deMois(l.ym)+' '+Math.floor(l.ym/12)+((S.bulletins||{})[l.ym+1]?', manquait sur le <a onclick="event.stopPropagation();_swipeGo(-1,function(){openBulletinModal('+(l.ym+1)+')})" style="color:var(--blue);cursor:pointer;font-style:normal">bulletin '+_deMois(l.ym+1)+'</a>':''))+'</span></span><span class="pp-n" style="color:var(--text2)">'+fe(l.mt)+'</span><b style="color:var(--text3)">—</b></div>';}).join('')
@@ -1615,10 +1618,10 @@ function _svSalHtml(y){
   // mois choisi sans bulletin : l'écart n'est pas connu (ni « 0,00 € », ni « Pas d'écart »)
   var noB=selM!=null&&!(S.bulletins||{})[selM];
   var pill='<span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(noB?'var(--text3)':sE<-0.05?'var(--red)':'var(--green)')+';padding:4px 12px;display:inline-block;line-height:22px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+(noB?'—':Math.abs(sE)<=0.05?'0,00\u202f€':(sE>0?'+':'−')+fmtEuro(Math.abs(sE)))+'</span>';
-  var mh=function(e){return selM==null?'<div class="tg-gh">'+ML[e.m]+'</div>':'';};
+  var mh=function(e){return '<div class="tg-gh">'+ML[e.m]+'</div>';}; // titre du mois gardé aussi quand un mois est choisi
   var lst=E.filter(function(e){return e.r.n;}).map(function(e){return mh(e)+e.r.on;}).join('')
     ||'<div style="padding:8px 0 4px;color:var(--text3)">'+(noB?'Pas de bulletin importé : écart inconnu':'Pas d’écart')+'</div>';
-  var igL=E.filter(function(e){return e.r.ni;}).map(function(e){return mh(e)+e.r.ig;}).join('');
+  var igL=E.filter(function(e){return e.r.ni;}).map(function(e){return (selM==null?mh(e):'')+e.r.ig;}).join('');
   // mois choisi : sa page Paie se déplie sous les écarts (sans ses propres écarts, déjà au-dessus)
   var pOn=selM!=null&&window._svPay===selM;
   var lkM=selM!=null?'<div class="tg-bar"><span class="tg-fold" onclick="_svPayT()">Détail <i class="ti ti-chevron-down rv-ch'+(pOn?' r':'')+'"></i></span></div>':'';
@@ -2289,7 +2292,7 @@ function _suStep0(){
   // une idée par ligne, sans phrases
   var F=[['ti-calendar','Planning',['Votre ligne semaine par semaine · cycles à jour','Modifier, échanger, déplacer en un clic']],
     ['ti-clock-hour-4','Rendus et congés',['Heures acquises : dimanches, fériés, RH, HS','Heures posées · expirations · reports','Solde de congés à jour à chaque pose']],
-    ['ti-receipt-2','Paie',['Brut estimé chaque mois','Heures, primes et rattrapages compris']],
+    ['ti-receipt-euro','Paie',['Brut estimé chaque mois','Heures, primes et rattrapages compris']],
     ['ti-scale','Vérification',['Tableau Gestion et bulletins comparés à vos heures','Chaque écart repéré et expliqué']],
     ['ti-send','Démarches',['Sirhius et demande de congés → accès direct','Mail au gestionnaire pré-rédigé : écarts, reports']],
     ['ti-devices','Sur tous vos appareils',['Serveur en ligne, accessible partout','Synchro Google Agenda']]];

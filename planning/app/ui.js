@@ -3,6 +3,20 @@
 function _isPhone(){return innerWidth<=720||(innerHeight<=500&&!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches));}
 function _isLand(){return _isPhone()&&innerWidth>innerHeight;}
 
+// Coins continus (courbure G2, façon iOS) : coin en super-ellipse (exposant 3,3), au lieu d'un quart de cercle ;
+// découpé en 9 parties (mask-border) : les coins gardent leur forme, les bords s'étirent. Plein (fond) et contours (liserés).
+(function(){var N=3.3,S=100,E=40,pts=function(o,e){var c=[],k,t,q=function(v){return Math.pow(Math.max(v,0),2/N);},P=[];
+    for(k=0;k<=12;k++){t=k/12*Math.PI/2;c.push([e*(1-q(Math.cos(t))),e*(1-q(Math.sin(t)))]);}
+    var f=function(x){return +x.toFixed(2);};
+    c.forEach(function(p){P.push([o+p[0],o+p[1]]);}); // haut-gauche : de (o, o+e) à (o+e, o)
+    c.slice().reverse().forEach(function(p){P.push([S-o-p[0],o+p[1]]);}); // haut-droit
+    c.forEach(function(p){P.push([S-o-p[0],S-o-p[1]]);}); // bas-droit
+    c.slice().reverse().forEach(function(p){P.push([o+p[0],S-o-p[1]]);}); // bas-gauche
+    return 'M'+P.map(function(p){return f(p[0])+' '+f(p[1]);}).join('L')+'Z';},
+  svg=function(d){return 'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><path fill-rule="evenodd" d="'+d+'"/></svg>')+'")';},
+  ring=function(w){return svg(pts(0,E)+pts(w,E-w));},R=document.documentElement&&document.documentElement.style;if(!R||!R.setProperty)return;
+  // 1 px d'écran ≈ 40/24 unités (coin de 24 px, comme un rayon de 16 px en coin continu)
+  R.setProperty('--sqF',svg(pts(0,E)));R.setProperty('--sqR05',ring(.85));R.setProperty('--sqR15',ring(2.5));R.setProperty('--sqR25',ring(4.2));})();
 var _appVer=(document.querySelector('meta[name="app-version"]')||{}).content||''; // une seule source : la balise app-version
 
 var BASE=location.pathname.indexOf('/planning/')===0?'/planning/':'/'; // ancienne adresse (GitHub Pages, sous /planning/) ou domaine de l'app (à la racine)
@@ -1252,7 +1266,7 @@ function _suiviSimple(y){
     :(hasN?'non perçu'+(hasP?'<br><b style="color:var(--green);font-size:13px">+'+fmtEuro(pos)+'</b> trop perçu<br><b style="color:'+(bal<0?'var(--red)':'var(--green)')+';font-size:13px">'+(bal<0?'−':'+')+fmtEuro(Math.abs(bal))+'</b> solde':'')+'<br>':hasP?'trop perçu<br>':'')
       +nPb+' problème'+(nPb>1?'s':'')+' sur '+nBad+' bulletin'+(nBad>1?'s':'')+(nOld?'<br>dont '+nOld+' des années précédentes':'')+_bk+_bl;
   var bl='<button class="sv-tile" onclick="openBulletinsCal()"><span class="t">Écart Paie</span><b style="color:'+bigC+'">'+big+'</b><small>'+det+'</small></button>';
-  return '<div class="ct-t">À vérifier</div>'+_suiviFacts(c,o,E)+'<div class="ct-t">Écarts</div><div class="sv-tiles">'+g+bl+'</div>';
+  return '<div class="ct-t">À vérifier</div>'+_suiviFacts(c,o,E)+'<div class="ct-t">Écarts</div><div class="sv-tiles">'+g+bl+'</div><button class="rv-b2 ct-m" onclick="openGestMail()"><i class="ti ti-mail"></i>Mail au gestionnaire</button>';
 }
 // Contrôle : derniers imports (tableau Gestion, bulletins), chacun avec son bouton, puis le mail au gestionnaire
 function _ctImports(){var T=null;try{T=_rhStored();}catch(e){}var E=_bulEcart(),MF=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
@@ -1260,7 +1274,7 @@ function _ctImports(){var T=null;try{T=_rhStored();}catch(e){}var E=_bulEcart(),
   return '<div class="ct-t">Derniers imports</div><div class="hd-card ct-c">'
     +row('ti-table','var(--rend-text)','Tableau Gestion',T&&T.edition?'du '+T.edition.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):'aucun',T?'rhCompareOpen()':'rhOpenFromRecap(true)')
     +row('ti-file-invoice','var(--blue)','Bulletins',E.nB?MF[E.last%12]+' '+Math.floor(E.last/12)+' · '+E.nB+' importé'+(E.nB>1?'s':''):'aucun','window._bulFrom=\'recap\';importBulletins()')
-    +'</div><button class="rv-b2 ct-m" onclick="openGestMail()"><i class="ti ti-mail"></i>Mail au gestionnaire</button><div style="height:12px"></div>';}
+    +'</div><div style="height:12px"></div>';}
 // En haut de Suivi : les faits, une ligne chacun (différences, imports manquants, heures qui expirent), sans conseil
 function _suiviFacts(c,o,E,raw){var L=[],RW=[],M=function(ym){return _deMois(ym).replace(/^d[e’']\s?/,'')+(Math.floor(ym/12)!==NOW.getFullYear()?' '+Math.floor(ym/12):'');},
     row=function(ic,col,t,fn){RW.push({ic:ic,col:col,t:t});L.push('<div onclick="'+fn+'" style="display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:0.5px solid var(--border2);cursor:pointer"><i class="ti '+ic+'" style="color:'+col+';font-size:16px"></i><span style="flex:1;font-size:13px">'+t+'</span><i class="ti ti-chevron-right" style="color:var(--text3);font-size:15px"></i></div>');};
@@ -1289,20 +1303,24 @@ function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).conca
     var lo=r.gap?(r.rd?(tH+=r.gap,fmtMin(r.gap)):(tE+=r.eur,fmtEuro(r.eur))):'–';
     return '<div class="sv-pr" style="cursor:default"><span class="l">'+MY(r.W)+(r.rd?' <span style="font-size:11px;color:var(--rend-text)">rendus</span>':'')+'</span><b style="'+cw+'">'+fmtMin(r.paid)+'</b>'+c(r.dur,r.paid)+c(r.hor,r.paid)
       +'<b style="width:72px;text-align:right;flex:none;color:'+(r.gap>0?'var(--red)':'var(--text3)')+'">'+lo+'</b></div>';}).join('');
-  var v=nD>nH?'La paie et la gestion sont plus proches du calcul « Durée »':nH>nD?'La paie et la gestion sont plus proches du calcul « Hors bornes »':'Pas de tendance nette entre les deux calculs';
-  var tot=[tH?fmtMin(tH)+' rendus':'',tE?fmtEuro(Math.round(tE*100)/100):''].filter(Boolean).join(' + ');
-  return '<div class="hd-card" style="margin:0 0 14px"><div class="btit" style="margin:0 0 4px">Heures sup : calcul de la paie</div>'
-    +'<div style="'+sm+';margin-bottom:8px">Comptées : bulletin, ou tableau de gestion pour les rendus. Écart : Hors bornes − Durée.</div>'
+  var v=nD>nH?'La paie suit le calcul « Durée »':nH>nD?'La paie suit le calcul « Hors bornes »':'Pas de tendance nette entre les deux calculs';
+  // en clair : le manque à gagner (calcul « Hors bornes » − calcul suivi par la paie), en cases ; le tableau mois par mois dans un dépliant
+  var k=function(l,val,sub){return '<div class="svr-k"><small>'+l+'</small><b style="color:var(--red)">'+val+'</b><em>'+sub+'</em></div>';};
+  var ks=(tE?k('Paie',fmtEuro(Math.round(tE*100)/100),'brut'):'')+(tH?k('Rendus',fmtMin(tH),'heures'):'');
+  return '<div class="ct-t">Heures sup : calcul de la paie</div><div class="hd-card" style="margin:0 0 14px">'
+    +'<div style="font-size:13px;color:var(--text2);line-height:1.45">'+v+'.'+(ks?' Avec le calcul « Hors bornes », le manque à gagner est de :':'')+'</div>'
+    +(ks?'<div class="svr-ks" style="margin-top:10px">'+ks+'</div>':'')
+    +'<div style="display:flex;align-items:center;gap:4px;margin-top:8px;font-size:12px;color:var(--text3);cursor:pointer" onclick="var d=this.nextElementSibling,o=d.style.display===\'none\';d.style.display=o?\'\':\'none\';this.querySelector(\'i\').style.transform=o?\'rotate(90deg)\':\'\'"><i class="ti ti-chevron-right" style="transition:transform .2s"></i>Détail par mois</div>'
+    +'<div style="display:none;margin-top:6px"><div style="'+sm+';margin-bottom:8px">Comptées : bulletin, ou tableau de gestion pour les rendus. Écart : Hors bornes − Durée.</div>'
     +'<div class="sv-pr" style="cursor:default;font-size:11px;color:var(--text3)"><span class="l">variables de</span><span style="'+cw+'">comptées</span><span style="'+cw+'">Durée</span><span style="'+cw+'">Hors bornes</span><span style="width:72px;text-align:right;flex:none">écart</span></div>'
-    +rows+(tot?'<div class="sv-pr" style="cursor:default;border-top:0.5px solid var(--border2);margin-top:2px;padding-top:6px"><span class="l">Total des écarts</span><b style="color:var(--red)">'+tot+'</b></div>':'')
-    +'<div style="font-size:13px;color:var(--text2);margin-top:8px">'+v+' ('+R.length+' mois).</div></div>';}
+    +rows+'</div></div>';}
 function openBulletinsCal(y){
   if(y==null)y=window._svYear||NOW.getFullYear();window._svYear=y;
   var arr='font-size:18px;padding:0 10px;color:var(--text2);cursor:pointer;user-select:none';
   if(!document.body.classList.contains('modal-open'))_lockBodyScroll();
   document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet tabmod"><div class="sh"></div>'
     +_navPage('paie',function(){return 'Paie '+(window._svYear||NOW.getFullYear());},function(){openBulletinsCal(window._svYear);})
-    +'<div class="st" style="display:flex;align-items:center;justify-content:space-between"><span style="'+arr+'" onclick="_svYearGo('+(y-1)+')">‹</span><span>Paie '+y+'</span><span style="'+arr+'" onclick="_svYearGo('+(y+1)+')">›</span></div><div id="sv-sal" style="padding:0 12px">'+_svSalHtml(y)+'</div>'
+    +'<div class="st" style="display:flex;align-items:center;justify-content:space-between"><span style="'+arr+'" onclick="_svYearGo('+(y-1)+')">‹</span><span>Paie '+y+'</span><span style="'+arr+'" onclick="_svYearGo('+(y+1)+')">›</span></div><div id="sv-sal">'+_svSalHtml(y)+'</div>'
     +'<div style="display:flex;gap:8px;margin:14px 12px 14px"><button onclick="window._bulFrom=\'recap\';importBulletins()" style="white-space:nowrap;font-size:11px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--btn);cursor:pointer;font-family:var(--font);color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>Importer des bulletins</button>'
       +'</div>'
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
@@ -1953,7 +1971,8 @@ function openHdrMenu(){
   requestAnimationFrame(function(){veil.classList.add('on');m.classList.add('on');});}
 document.addEventListener('click',function(e){if(Date.now()-(window._eatClickAt||0)<500){window._eatClickAt=0;e.stopPropagation();e.preventDefault();}},true);
 // Barre d'onglets (téléphone) : l'onglet allumé suit la fenêtre ouverte
-function _tbGo(t){if(t==='pose'){if(!window._PM)_pmStart(null);return;} // déjà en mode pose : on reste (Quitter / Annuler pour sortir)_haptic();
+function _tbGo(t){if(t==='pose'){if(!window._PM)_pmStart(null);return;}if(window._PM){_pmEnd();if(t==='cal')return;} // autre onglet pendant la pose : la pose est quittée
+   // déjà en mode pose : on reste (Quitter / Annuler pour sortir)_haptic();
   if(t==='cal'){if(document.querySelector('#modal-root .overlay')){window._modalBack=null;window._tbRoot=null;closeModal();if(document.querySelector('#modal-root .overlay')){document.getElementById('modal-root').innerHTML='';_unlockBodyScroll();}}
     // déjà sur l'accueil : vers aujourd'hui ; déjà sur le mois en cours : actualiser (comme tirer vers le bas)
     else if(!annualOpen&&curM===NOW.getMonth()&&curY===NOW.getFullYear()&&window.scrollY<=0&&window._ptrRefresh)window._ptrRefresh();else goToday();}
@@ -2003,6 +2022,7 @@ function _tbRefresh(){if(!document.body.classList.contains('tb-pg')||document.bo
 function _tbBack(){_haptic();window._eatClickAt=0;window._tbPop=1;/* sous l'Accueil : retour à l'accueil, sauf sous-page d'une sous-page (Contrôle › Tableau Gestion) */var nb=(window._tbRoot||(window._tbStack||[]).length)&&document.querySelector('#modal-root .overlay.tbsub .nav-back');if(nb)nb.click();else closeModal();}
 function _tbSync(){var b=document.getElementById('tabbar');if(!b)return;var r=document.getElementById('modal-root'),ov=r&&r.querySelector('.overlay'),t='cal';
   if(ov)t=ov.querySelector('#sw-list')?'swap':ov.querySelector('#stc-0')?'set':ov.querySelector('#sv-root')?'suivi':'';
+  else if(window._PM)t='pose'; // mode pose : onglet Poser allumé
   var phone=_isPhone();
   // onglet ouvert : ses grandes fenêtres (bulletins, tableau, vérification…) sont des sous-pages, l'onglet reste allumé ;
   // les petites (question, saisie) passent par-dessus
@@ -2363,14 +2383,14 @@ function _pmStart(k,type,stay){if(document.querySelector('#modal-root .overlay')
   var P=window._PM={type:type||(window._PM0||'cg'),sel:{},last:null};var _y=k?+k.slice(0,4):curY,_L=_cgLeftY(_y);P.cgT=Object.keys(CG_T).filter(function(t){return _L[t]>0;})[0]||'cpp'; // aucun jour choisi d'avance : le jour ne sert qu'à montrer son mois
   if(k&&!stay){var d=new Date(k+'T12:00:00');if(d.getMonth()!==curM||d.getFullYear()!==curY){curY=d.getFullYear();curM=d.getMonth();render();}}
   ['pm-bar','pm-cap'].forEach(function(id){var e=document.getElementById(id);if(e&&e.classList.contains('out'))e.remove();}); // sortie encore en cours : repart de zéro
-  document.body.classList.remove('pm-leave','pm-back');document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();if(window.pcSync)pcSync();}
+  document.body.classList.remove('pm-leave','pm-back');document.body.classList.add('pm-on');_haptic();_pmBar();_pmPaint();_tbSync();if(window.pcSync)pcSync();}
 // sortie animée : la barre redescend, le bandeau remonte, le liseré s'efface, puis la barre d'onglets revient
-function _pmEnd(){window._PM=null;_pmPaint(true);if(window.pcSync)setTimeout(pcSync,0);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
+function _pmEnd(){window._PM=null;var _fit=document.body.classList.contains("pm-fit");_tbSync();_pmPaint(true);if(window.pcSync)setTimeout(pcSync,0);var B=document.body,els=['pm-bar','pm-cap'].map(function(id){return document.getElementById(id);}).filter(Boolean);
   if(!B.classList.contains('pm-on')){els.forEach(function(e){e.remove();});return;}
   if(B.classList.contains('pc')){els.forEach(function(e){e.remove();});B.classList.remove('pm-on','pm-leave','pm-back');return;} // PC : le panneau revient tout de suite
   B.classList.add('pm-leave');els.forEach(function(e){e.classList.add('out');});
   setTimeout(function(){els.forEach(function(e){e.remove();});},230);
-  setTimeout(function(){if(window._PM)return;B.classList.remove('pm-on','pm-leave');B.classList.add('pm-back');setTimeout(function(){B.classList.remove('pm-back');},400);},500);}
+  setTimeout(function(){if(window._PM)return;B.classList.remove('pm-on','pm-leave','pm-fit');if(_fit)return;B.classList.add('pm-back');setTimeout(function(){B.classList.remove('pm-back');},400);},500);}
 // jour sélectionnable : à poser (travaillé, libre) ou, pour Retirer, déjà posé
 // en Congé, un congé déjà posé se choisit aussi : il prend le type sélectionné (Principaux, Ancienneté…)
 // en Congé, un rendu posé se choisit aussi (il devient congé) ; en Rendu, un congé posé devient rendu
@@ -2381,13 +2401,24 @@ function _pmSameDone(k,P){var c=(S.conges||{})[k];return P.type==='cg'?c==='cg'&
 function _pmConv(k,t){var c=(S.conges||{})[k];return t==='cg'?c==='rend'||c==='rend-hist':t==='rend'?c==='cg':false;}
 function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('pm-bar');if(!b){b=document.createElement('div');b.id='pm-bar';if(window.MutationObserver)new MutationObserver(function(){requestAnimationFrame(_segSync);}).observe(b,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});var pc=document.body.classList.contains('pc')&&document.getElementById('pc-body');if(pc)pc.insertBefore(b,pc.firstChild);else document.body.appendChild(b);} // PC : dans le panneau de droite
   if(!document.getElementById('pm-cap')){var c=document.createElement('div');c.id='pm-cap';c.innerHTML='<span class="pm-dot"></span>Mode pose<button type="button" onclick="_pmEnd()">Quitter</button>';document.body.appendChild(c);}
-  b.innerHTML='<div class="pm-mo"><button type="button" onclick="_pmMonth(-1)" aria-label="Mois précédent">‹</button><b id="pm-mt">'+MC[curM]+' '+curY+'</b><button type="button" onclick="_pmMonth(1)" aria-label="Mois suivant">›</button></div>'
+  b.innerHTML='<div class="pm-mo"><button type="button" onclick="_pmMonth(-1)" aria-label="Mois précédent"><i class="ti ti-chevron-left"></i></button><b id="pm-mt">'+MC[curM]+' '+curY+'</b><button type="button" onclick="_pmMonth(1)" aria-label="Mois suivant"><i class="ti ti-chevron-right"></i></button></div>'
     +'<div class="cv-seg" id="pm-type">'+[['cg','Congé'],['rend','Rendu'],['absent','Absence'],['del','Retirer']].map(function(x){return '<button type="button" data-v="'+x[0]+'"'+(P.type===x[0]?' class="on"':'')+' onclick="_pmType(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'
     +(P.type==='cg'?'<div class="cv-seg" id="pm-cgt" style="margin-top:6px">'+Object.keys(CG_T).map(function(t){return [t,CG_TS[t]];}).map(function(x){return '<button type="button" style="font-size:12px;padding-left:2px;padding-right:2px;line-height:1.25" data-v="'+x[0]+'"'+(P.cgT===x[0]?' class="on"':'')+' onclick="_pmCgT(\''+x[0]+'\')">'+x[1]+'<span class="pm-n" data-t="'+x[0]+'" style="display:block;font-size:11px;font-family:var(--font-num)"></span></button>';}).join('')+'</div>':'')
     +(P.type==='absent'?'<div id="pm-exc" style="margin-top:8px">'+_poseExcHtml(new Date((P.last||dk(NOW))+'T12:00:00'))+'</div>':'')
     +'<div id="pm-sum"></div>'
     +'<div class="pm-btns"><button type="button" class="mb" id="pm-week" onclick="_pmWeek()"'+(P.last?'':' disabled')+'>Semaine</button><button type="button" class="mb" onclick="_pmEnd()">Annuler</button><button type="button" class="mb pri" onclick="_pmGo()">Valider</button></div>';
-  if(P.type==='absent')_excPick();_pmSum();}
+  if(P.type==='absent')_excPick();_pmSum();_pmFit();}
+// Téléphone : la barre de pose prend exactement la place des cases Soldes, Variables et Paie (une seule case fusionnée),
+// le mois écrit à gauche et la barre du bas restent visibles ; sans ces cases : barre flottante habituelle
+function _pmFit(){var b=document.getElementById('pm-bar'),sv=document.getElementById('side-v2'),B=document.body;if(!b)return;
+  // état calculé d'abord, classes posées ensuite (retirer puis remettre pm-full relancerait l'animation d'entrée)
+  var r=!B.classList.contains('pc')&&sv&&window._PM&&sv.getBoundingClientRect(),on=!!(r&&r.height>=150&&r.width>=200);
+  if(!on){b.classList.remove('pm-full');B.classList.remove('pm-fit');b.style.top=b.style.left=b.style.right=b.style.bottom='';return;}
+  var tb=document.getElementById('tabbar'),bt=r.bottom;B.classList.add('pm-fit');
+  var tr=tb&&tb.getBoundingClientRect();if(tr&&tr.height)bt=Math.min(bt,tr.top-10); // au-dessus de la barre d'onglets
+  b.classList.add('pm-full');b.style.top=Math.round(r.top)+'px';b.style.bottom=Math.round(innerHeight-bt)+'px';
+  b.style.left=Math.round(r.left)+'px';b.style.right=Math.round(innerWidth-r.right)+'px';}
+if(!window._pmFitOn){window._pmFitOn=1;window.addEventListener('resize',function(){if(window._PM)_pmFit();});window.addEventListener('scroll',function(){if(window._PM)_pmFit();},{passive:true});}
 // type des congés posés : choisi par l'user (jours restants affichés sous chaque type)
 function _pmCgT(v){var P=window._PM;if(!P)return;_haptic();P.cgT=v;P.warn=null;_pmSum();[].forEach.call(document.querySelectorAll('#pm-cgt [data-v]'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===v);});}
 function _pmMonth(n){_haptic();navDir(n);setTimeout(function(){var t=document.getElementById('pm-mt');if(t)t.textContent=MC[curM]+' '+curY;},0);}
@@ -2446,16 +2477,20 @@ function _payWk(anim){if(!document.body.classList.contains('pc-paie'))return;var
     var w;try{w=calcHSWeek(mon);}catch(e){return;}if(!w||!w.isRam)return;var b=document.createElement('div');b.className='pay-bd pay-wk';b.innerHTML='<span class="pb-'+(hsR?'rd':'hs')+'">'+lbl+'</span>';td.appendChild(b);
     if(anim&&b.animate)b.animate([{opacity:0,transform:'translateY(4px) scale(.6)'},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.3,1.4,.5,1)',fill:'backwards'});});}
 // Onglet Congés (PC) : pastilles des congés (type) et des rendus (heures) sur le calendrier, comme en mode pose ; arrivée et départ animés
+// pastille d'un jour (type de congé ou heures de rendu) : élément posé dans .dc, hors du masque de la case (coins continus)
+function _cgBadge(e,bd,ct){var dc=e.parentNode,b=dc&&dc.querySelector(':scope > .cgb');
+  if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);if(!dc)return;if(!b){b=document.createElement('span');b.className='cgb';dc.appendChild(b);}b.textContent=bd;b.setAttribute('data-k',ct);}
+  else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');if(b)b.remove();}}
 function _cgBdPaint(on,anim){var C=S.conges||{},B=document.body;
-  if(!on){if(!anim){B.classList.remove('cg-out');[].forEach.call(document.querySelectorAll('#cal .dci[data-cgt]'),function(e){e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');});return;}
+  if(!on){if(!anim){B.classList.remove('cg-out');[].forEach.call(document.querySelectorAll('#cal .dci[data-cgt]'),function(e){_cgBadge(e);});return;}
     B.classList.add('cg-out');setTimeout(function(){B.classList.remove('cg-out');if(!B.classList.contains('pc-cg')&&!window._PM)_cgBdPaint(false);},170);return;}
   B.classList.remove('cg-out');B.classList.toggle('cg-anim',!!anim);if(anim)setTimeout(function(){B.classList.remove('cg-anim');},700);
   [].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e,i){var k=e.getAttribute('data-key'),c=C[k],ct=null,bd=null;
     if(c==='cg'){ct=cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
-    if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);e.style.setProperty('--cgi',i%14);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}});}
+    _cgBadge(e,bd,ct);var b=e.parentNode&&e.parentNode.querySelector(':scope > .cgb');if(b)b.style.setProperty('--cgi',i%14);});}
 function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{},C=S.conges||{};if(!off)_pmCgSync();[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var k=e.getAttribute('data-key'),t=off?null:S2[k];
   var c=off||t==='del'||t==='absent'?null:t||C[k],ct=null,bd=null;if(c==='cg'){ct=t==='cg'?P.cgk&&P.cgk[k]:cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
-  if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}
+  _cgBadge(e,bd,ct);
   e.classList.toggle('pm-in',!!t);['cg','rend','absent','del'].forEach(function(x){e.classList.toggle('pm-'+x,t===x);});});if(!off){_pmSum();var w=document.getElementById('pm-week');if(w)w.disabled=!P.last;}}
 // Semaine : tous les jours de la semaine du dernier jour touché, au type choisi
 function _pmWeek(){var P=window._PM;if(!P||!P.last)return;var k=P.last,m=getMonday(new Date(k+'T12:00:00'));_haptic();var W=[];for(var i=0;i<7;i++){var d=new Date(m);d.setDate(m.getDate()+i);var x=dk(d);if(_pmOk(x,P.type)&&(P.type==='del'||!(S.conges||{})[x])&&!(P.sel[x]===P.type&&(P.type!=='cg'||(P.cgk||{})[x]===P.cgT)))W.push(x);}_pmAdd(P,W);_pmPaint();}
@@ -4450,7 +4485,7 @@ function openSuiviRoot(){
     cell('CET',ce?ce+' j':'—',ce?am:mu)]);
   // Paie : brut du mois (bulletin, sinon estimé), écart avec les bulletins, bulletins importés
   var pay='';try{var pm=TODAY_YM,pb=(S.bulletins||{})[pm],pe=calcPayeMois(Math.floor(pm/12),pm%12),E=_bulEcart(),eb=E&&E.nBad?E.bal:0;
-    pay=block('_openPayMonth('+pm+')','ti-receipt-2','var(--gold-pay)','Paie '+y,[
+    pay=block('_openPayMonth('+pm+')','ti-receipt-euro','var(--gold-pay)','Paie '+y,[
       cell('Brut '+['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][pm%12],pb&&pb.brut?fmtEuro(pb.brut).replace(/\s*€/,''):pe&&pe.configured?fmtEuro(pe.total).replace(/\s*€/,''):'—',pe&&pe.configured?'var(--gold-pay)':mu),
       cell('Écart',!nb?'—':Math.abs(eb)>0.05?(eb>0?'+':'−')+fmtEuro(Math.abs(eb)).replace(/\s*€/,''):'✓',!nb?mu:Math.abs(eb)>0.05?(eb<0?'var(--red)':ok):ok),
       cell('Bulletins',nb?String(nb):'—',nb?'var(--text)':mu)]);}catch(e){}
@@ -4886,7 +4921,10 @@ function _unlockBodyScroll(){var top=parseInt(document.body.style.top||'0');docu
 // Ouverte depuis l'accueil : l'Accueil en bas de la pile ; depuis un onglet (_navReset) : la page de l'onglet en bas.
 var _NAV=[];
 function _navPage(k,t,f){var ov=document.querySelector('#modal-root .overlay');
-  if(window._navReset)_NAV=[];else if(!ov)_NAV=[{k:'home',t:'Accueil',f:_navHome}];window._navReset=0;
+  // téléphone : les pages du Suivi (Paie, Contrôle, Rendus, Congés, Tableau Gestion) ouvertes depuis l'accueil sont rangées sous le Suivi :
+  // onglet Suivi allumé, et le retour mène à la page Suivi
+  var _sf=_isPhone()&&!document.body.classList.contains('pc')&&{paie:1,gestion:1,rcg:1}[k];
+  if(window._navReset)_NAV=[];else if(!ov){_NAV=_sf?[{k:'suivi',t:'Suivi',f:openSuiviRoot}]:[{k:'home',t:'Accueil',f:_navHome}];if(_sf)window._tbRoot='suivi';}window._navReset=0;
   for(var j=0;j<_NAV.length;j++)if(_NAV[j].k===k){_NAV.length=j;break;}
   _NAV.push({k:k,t:t,f:f});var p=_NAV[_NAV.length-2];
   return p?'<div class="nav-back" style="'+_navBackCss+'" onclick="_navBack()">‹ '+(typeof p.t==='function'?p.t():p.t)+'</div>':'';}
@@ -7231,7 +7269,9 @@ function _verCheck(){
       // nouvelle version : numéro différent, ou même numéro mais code différent (empreinte posée à la publication)
       var m=html.match(/name="app-version" content="([^"]+)"/),mb=html.match(/name="app-build" content="([^"]+)"/),_b0=(document.querySelector('meta[name="app-build"]')||{}).content||'';
       if(m&&mb&&mb[1]!=='dev'&&_b0&&_b0!=='dev'&&mb[1]!==_b0&&m[1]===_appVer)m=[m[0],m[1]+' ('+mb[1].slice(0,6)+')'];
-      if(!m||m[1]===_appVer||_syncAbort)return false;
+      if(!m||m[1]===_appVer)return false;
+      // synchro Google Agenda en cours : la nouvelle version est quand même notée (menu, installation en quittant l'app), pas de rechargement à l'écran
+      if(_syncAbort&&!document.getElementById('setup')){window._verPending=m[1];return false;}
       // inscription : rechargée tant qu'il n'y a rien à perdre (début), sinon un lien le propose
       if(document.getElementById('setup')&&SU)_suSave(); // inscription : saisie gardée, reprise à la même étape après rechargement
       // déjà tenté pour cette version il y a moins d'une minute : on attend (avant, une tentative ratée bloquait cette version pour de bon)
@@ -7265,7 +7305,7 @@ document.addEventListener('pointerdown',function(){window._tapAt=Date.now();},tr
 function _verBusy(){var ov=document.querySelector('#modal-root .overlay');return !!(ov&&!ov.classList.contains('tbpage'))||!!document.getElementById('ask')||!!document.getElementById('setup');}
 // Nouvelle version trouvée juste après l'ouverture ou le retour, avant le moindre appui : l'écran d'ouverture revient et l'app se recharge dessous
 function _verNow(t0){
-  if(!window._verPending||document.hidden||window._tapAt>t0||Date.now()-t0>6000||_verBusy())return;
+  if(!window._verPending||document.hidden||window._tapAt>t0||Date.now()-t0>6000||_verBusy()||_syncAbort)return;
   var c=window._bootCopy&&window._bootCopy.cloneNode(true);
   if(c&&_isPhone()){c.classList.add('logo');c.style.opacity='0';c.style.transition='opacity .22s ease';document.body.appendChild(c);void c.offsetWidth;c.style.opacity='1';setTimeout(_verApply,260);}
   else _verApply();}
