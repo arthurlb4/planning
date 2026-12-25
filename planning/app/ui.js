@@ -3,6 +3,20 @@
 function _isPhone(){return innerWidth<=720||(innerHeight<=500&&!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches));}
 function _isLand(){return _isPhone()&&innerWidth>innerHeight;}
 
+// Coins continus (courbure G2, façon iOS) : coin en super-ellipse (exposant 3,3), au lieu d'un quart de cercle ;
+// découpé en 9 parties (mask-border) : les coins gardent leur forme, les bords s'étirent. Plein (fond) et contours (liserés).
+(function(){var N=3.3,S=100,E=40,pts=function(o,e){var c=[],k,t,q=function(v){return Math.pow(Math.max(v,0),2/N);},P=[];
+    for(k=0;k<=12;k++){t=k/12*Math.PI/2;c.push([e*(1-q(Math.cos(t))),e*(1-q(Math.sin(t)))]);}
+    var f=function(x){return +x.toFixed(2);};
+    c.forEach(function(p){P.push([o+p[0],o+p[1]]);}); // haut-gauche : de (o, o+e) à (o+e, o)
+    c.slice().reverse().forEach(function(p){P.push([S-o-p[0],o+p[1]]);}); // haut-droit
+    c.forEach(function(p){P.push([S-o-p[0],S-o-p[1]]);}); // bas-droit
+    c.slice().reverse().forEach(function(p){P.push([o+p[0],S-o-p[1]]);}); // bas-gauche
+    return 'M'+P.map(function(p){return f(p[0])+' '+f(p[1]);}).join('L')+'Z';},
+  svg=function(d){return 'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><path fill-rule="evenodd" d="'+d+'"/></svg>')+'")';},
+  ring=function(w){return svg(pts(0,E)+pts(w,E-w));},R=document.documentElement&&document.documentElement.style;if(!R||!R.setProperty)return;
+  // 1 px d'écran ≈ 40/24 unités (coin de 24 px, comme un rayon de 16 px en coin continu)
+  R.setProperty('--sqF',svg(pts(0,E)));R.setProperty('--sqR05',ring(.85));R.setProperty('--sqR15',ring(2.5));R.setProperty('--sqR25',ring(4.2));})();
 var _appVer=(document.querySelector('meta[name="app-version"]')||{}).content||''; // une seule source : la balise app-version
 
 var BASE=location.pathname.indexOf('/planning/')===0?'/planning/':'/'; // ancienne adresse (GitHub Pages, sous /planning/) ou domaine de l'app (à la racine)
@@ -2463,16 +2477,20 @@ function _payWk(anim){if(!document.body.classList.contains('pc-paie'))return;var
     var w;try{w=calcHSWeek(mon);}catch(e){return;}if(!w||!w.isRam)return;var b=document.createElement('div');b.className='pay-bd pay-wk';b.innerHTML='<span class="pb-'+(hsR?'rd':'hs')+'">'+lbl+'</span>';td.appendChild(b);
     if(anim&&b.animate)b.animate([{opacity:0,transform:'translateY(4px) scale(.6)'},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.3,1.4,.5,1)',fill:'backwards'});});}
 // Onglet Congés (PC) : pastilles des congés (type) et des rendus (heures) sur le calendrier, comme en mode pose ; arrivée et départ animés
+// pastille d'un jour (type de congé ou heures de rendu) : élément posé dans .dc, hors du masque de la case (coins continus)
+function _cgBadge(e,bd,ct){var dc=e.parentNode,b=dc&&dc.querySelector(':scope > .cgb');
+  if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);if(!dc)return;if(!b){b=document.createElement('span');b.className='cgb';dc.appendChild(b);}b.textContent=bd;b.setAttribute('data-k',ct);}
+  else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');if(b)b.remove();}}
 function _cgBdPaint(on,anim){var C=S.conges||{},B=document.body;
-  if(!on){if(!anim){B.classList.remove('cg-out');[].forEach.call(document.querySelectorAll('#cal .dci[data-cgt]'),function(e){e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');});return;}
+  if(!on){if(!anim){B.classList.remove('cg-out');[].forEach.call(document.querySelectorAll('#cal .dci[data-cgt]'),function(e){_cgBadge(e);});return;}
     B.classList.add('cg-out');setTimeout(function(){B.classList.remove('cg-out');if(!B.classList.contains('pc-cg')&&!window._PM)_cgBdPaint(false);},170);return;}
   B.classList.remove('cg-out');B.classList.toggle('cg-anim',!!anim);if(anim)setTimeout(function(){B.classList.remove('cg-anim');},700);
   [].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e,i){var k=e.getAttribute('data-key'),c=C[k],ct=null,bd=null;
     if(c==='cg'){ct=cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
-    if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);e.style.setProperty('--cgi',i%14);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}});}
+    _cgBadge(e,bd,ct);var b=e.parentNode&&e.parentNode.querySelector(':scope > .cgb');if(b)b.style.setProperty('--cgi',i%14);});}
 function _pmPaint(off){var P=window._PM,S2=P&&(P.tmp||P.sel)||{},C=S.conges||{};if(!off)_pmCgSync();[].forEach.call(document.querySelectorAll('#cal .dci[data-key]'),function(e){var k=e.getAttribute('data-key'),t=off?null:S2[k];
   var c=off||t==='del'||t==='absent'?null:t||C[k],ct=null,bd=null;if(c==='cg'){ct=t==='cg'?P.cgk&&P.cgk[k]:cgTypeOf(k);if(ct&&_CGS[ct])bd=_CGS[ct];else ct=null;}else if(c==='rend'||c==='rend-hist'){ct='rend';bd=fmtMin(getDur(new Date(k+'T12:00:00')));}
-  if(bd){e.setAttribute('data-cgt',bd);e.setAttribute('data-cgk',ct);}else{e.removeAttribute('data-cgt');e.removeAttribute('data-cgk');}
+  _cgBadge(e,bd,ct);
   e.classList.toggle('pm-in',!!t);['cg','rend','absent','del'].forEach(function(x){e.classList.toggle('pm-'+x,t===x);});});if(!off){_pmSum();var w=document.getElementById('pm-week');if(w)w.disabled=!P.last;}}
 // Semaine : tous les jours de la semaine du dernier jour touché, au type choisi
 function _pmWeek(){var P=window._PM;if(!P||!P.last)return;var k=P.last,m=getMonday(new Date(k+'T12:00:00'));_haptic();var W=[];for(var i=0;i<7;i++){var d=new Date(m);d.setDate(m.getDate()+i);var x=dk(d);if(_pmOk(x,P.type)&&(P.type==='del'||!(S.conges||{})[x])&&!(P.sel[x]===P.type&&(P.type!=='cg'||(P.cgk||{})[x]===P.cgT)))W.push(x);}_pmAdd(P,W);_pmPaint();}
