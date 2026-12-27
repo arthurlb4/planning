@@ -7603,13 +7603,15 @@ async function renderVod() {
     // Titres (tolérant aux fautes de frappe), puis via TMDB : acteurs, titres originaux ou étrangers, genres
     /* classement : titre identique, puis qui commence par la recherche, puis dont un mot commence par chaque mot cherché,
        puis qui la contient ; les récents bien notés passent devant ; à égalité, les mieux notés et les plus récents ; enfin les titres proches (fautes de frappe) */
-    const w = q.split(/\s+/).filter(Boolean), exact = all.filter(i => w.every(x => norm(i.name).includes(x)));
-    const rk = i => { const n = norm(i.name).replace(/\s*\(\d{4}\)\s*$/, '').trim(), ws = n.split(/[^a-z0-9]+/);
+    const w = q.split(/\s+/).filter(Boolean), exact = all.filter(i => w.every(x => nnOf(i).includes(x)));
+    const rk = i => { const n = nnOf(i).replace(/\s*\(\d{4}\)\s*$/, '').trim(), ws = n.split(/[^a-z0-9]+/);
       return n === q ? 0 : n.startsWith(q) ? 1 : w.every(x => ws.some(y => y.startsWith(x))) ? 2 : 3; };
     // films et séries récents (moins de 5 ans) bien notés (7/10 et plus) mis en avant, juste après le titre identique
     const yr = new Date().getFullYear(), top = i => (i.year || 0) >= yr - 5 && vRate(i) >= 7 ? 0 : 1, rk2 = i => { const r = rk(i); return r === 0 ? 0 : 1 + top(i) * 4 + r; };
-    exact.sort((a, b) => rk2(a) - rk2(b) || vRate(b) - vRate(a) || (b.year || 0) - (a.year || 0));
-    const res = exact.concat(all.filter(i => !exact.includes(i) && fuzzyHit(i.name, w))).slice(0, 120);
+    // rang et note calculés une fois par titre (avant : à chaque comparaison du tri — recherche lente, clavier gelé sur téléphone)
+    const K = new Map(exact.map(i => [i, [rk2(i), vRate(i), i.year || 0]]));
+    exact.sort((a, b) => { const x = K.get(a), y = K.get(b); return x[0] - y[0] || y[1] - x[1] || y[2] - x[2]; });
+    const exS = new Set(exact), res = (exact.length >= 120 ? exact : exact.concat(!w.some(x => x.length >= 5) ? [] : all.filter(i => !exS.has(i) && fuzzyHit(i.name, w)).slice(0, 120 - exact.length))).slice(0, 120);
     // (plus de chaînes ni de matchs ici : la recherche de Films & séries ne montre que des films et des séries)
     const X = V.x = { ch: [], ev: [], vod: [] };
     const PL = platOf(q); if (PL) h += await platRows(PL, all);
@@ -7979,14 +7981,16 @@ const QS = { el: null, list: [], sel: -1 };
 const qHist = () => LS.get('vod.qhist', []);
 function qHistPut(q) { q = (q || '').trim(); if (q.length < 2) return; LS.set('vod.qhist', [q].concat(qHist().filter(x => norm(x) !== norm(q))).slice(0, 8)); }
 function qsClose() { if (QS.el) QS.el.remove(); QS.el = null; QS.list = []; QS.sel = -1; }
+// nom du titre sans accents ni majuscules, gardé sur le titre (recalculé si le nom change : titre français…)
+function nnOf(i) { return i._nnS === i.name ? i._nn : (i._nnS = i.name, i._nn = norm(i.name || '')); }
 function qsBuild(v) {
   const q = norm(v).trim(), out = [];
   if (!q) { qHist().forEach(x => out.push({ k: 'q', q: x, l: x, sub: 'recherche récente', ic: '↺' })); return out; }
   PLAT_ALIAS.forEach(([svc, a]) => { if (a.some(x => x.startsWith(q) || (q.length >= 3 && q.startsWith(x)))) out.push({ k: 'q', q: svc, l: svc, sub: 'tops, populaires, nouveautés', ic: '▶' }); });
   if (q.length >= 3) VGENRES.forEach(([label]) => { if (norm(label).split(/\W+/).some(x => x.startsWith(q))) out.push({ k: 'q', q: label.split(' ').find(x => x.length > 3) || label, l: label, sub: 'genre', ic: '#' }); });
   const D = V.data; if (D && D.items) {
-    const w = q.split(/\s+/).filter(Boolean), pool = D.items.filter(it => langVisible(it) && qualVisible(it)), seen = new Set();
-    const starts = pool.filter(it => norm(it.name).startsWith(q)), inc = pool.filter(it => !starts.includes(it) && w.every(x => norm(it.name).includes(x)));
+    const w = q.split(/\s+/).filter(Boolean), vis = it => langVisible(it) && qualVisible(it), seen = new Set();   // visibilité vérifiée seulement sur les titres trouvés
+    const starts = [], inc = []; for (const it of D.items) { const n = nnOf(it); if (n.startsWith(q)) { if (starts.length < 40 && vis(it)) starts.push(it); } else if (inc.length < 40 && w.every(x => n.includes(x)) && vis(it)) inc.push(it); }
     starts.concat(inc).forEach(it => { const k = itemKey(it); if (seen.has(k) || seen.size >= 7) return; seen.add(k); out.push({ k: 'it', it, l: it.name, sub: [it.kind === 'series' ? 'Série' : 'Film', it.year].filter(Boolean).join(' · ') }); });
   }
   return out.slice(0, 11);
