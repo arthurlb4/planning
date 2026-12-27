@@ -2244,7 +2244,10 @@ function tvSearchFill() {
   box.innerHTML = F.subs.length ? `<div class="hsec tvrow"><h2>Chaînes <small>${l.length > 60 ? '60 sur ' + l.length : l.length}</small></h2><div class="tvgrid">${F.subs.map((x, j) => tvCard(F, i, j, prog(x.list[0]))).join('')}</div></div>` : '<div class="empty">Aucune chaîne trouvée.</div>';
   fillTileEpg(); setTimeout(tvCrests, 0);
 }
-document.addEventListener('input', e => { if (e.target.id !== 'tvSearch') return; clearTimeout(S.tvqT); S.tvqT = setTimeout(() => { S.tvq = e.target.value; tvSearchFill(); }, 120); });
+/* frappe : la recherche attend une courte pause (plus longue sur téléphone, où chaque calcul gelait le clavier lettre par lettre) ;
+   rien pendant la composition (accents, saisie prédictive d'iOS) */
+const qDelay = d => (navigator.maxTouchPoints > 0 && matchMedia('(pointer:coarse)').matches) ? Math.max(d * 2.5, 350) : d;
+document.addEventListener('input', e => { if (e.target.id !== 'tvSearch' || e.isComposing) return; clearTimeout(S.tvqT); S.tvqT = setTimeout(() => { S.tvq = e.target.value; tvSearchFill(); }, qDelay(120)); });
 document.addEventListener('keydown', e => { if (e.target.id !== 'tvSearch') return;
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.target.value = ''; S.tvq = ''; tvSearchFill(); }
   else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); clearTimeout(S.tvqT); S.tvq = e.target.value; tvSearchFill(); const b = $('#tvRes [data-play]'); if (b) b.click(); } }, true);
@@ -2904,7 +2907,7 @@ $('#rows').addEventListener('click', e => {
   const r = e.target.closest('.ch'); if (r) play(S.view[+r.dataset.i]);
 });
 let qT;
-$('#search').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { S.query = e.target.value; applyFilter(true); }, 120); });
+$('#search').addEventListener('input', e => { if (e.isComposing) return; clearTimeout(qT); qT = setTimeout(() => { S.query = e.target.value; applyFilter(true); }, qDelay(120)); });
 
 function toggleFav(c) {
   if (!c) return;
@@ -7565,7 +7568,7 @@ const vodNoSub = () => !S.pl || !epgCtx() || vodNoIptv() || (vodSrc() === 'tor' 
 const mixHid = it => { const o = LS.get('vod.mixhide', {}) || {}, t = o[gKey(it)]; return !!t && Date.now() - t < 365 * 864e5; };
 function popList(idsArr, P, meta, kinds) { const seen = new Set(), out = []; for (const id of idsArr) { if (!kinds.includes(id[0])) continue; const it = popMatch(id, P, meta) || (((V.data && V.data.noSub) || vodNoSub()) && meta[id] && meta[id].t ? virtItem(id, meta[id]) : ixVirtual(id, meta[id])); if (it && !seen.has(it)) { seen.add(it); out.push(it); } } return out; }
 async function renderVod() {
-  const box = $('#vodInner'), tab0 = V.tab;
+  const box = $('#vodInner'), tab0 = V.tab, q0 = V.q;
   // Sans liste (ou liste sans films : pas de connexion Xtream) : catalogue vide, les rangées viennent de TMDB et chaque titre
   // se lit par les autres sources (torrent, Ma médiathèque)
   // mode torrent (Paramètres › Lecture) : le serveur IPTV n'est pas interrogé, tout le catalogue vient de TMDB et se lit en torrent
@@ -7890,7 +7893,7 @@ async function renderVod() {
   /* tri (déjà vus, au cinéma, doublons) fait sur une copie hors écran avant l'affichage (avant : sous les yeux, titre par
      titre) ; 1,2 s au plus, le reste se termine ensuite sur la page */
   const hf = await vodBuild(h);
-  if (V.tab !== tab0) return;
+  if (V.tab !== tab0 || V.q !== q0) return;   // autre lettre tapée entre-temps : une autre recherche est en cours
   const st = $('#vod').scrollTop;
   box.innerHTML = hf; if (V.tab === 'dl') { if (Date.now() - (DLW.at || 0) < 6000) dlPaint(); dlPoll(); }
   if (bg) { $('#vod').scrollTop = st; V.lastTab = V.tab; vodPost(box); return; }
@@ -8020,9 +8023,9 @@ $('#vodInner').addEventListener('keydown', e => {
 });
 window.addEventListener('resize', qsClose);
 $('#vod').addEventListener('scroll', () => { if (QS.el) qsClose(); }, { passive: true });
-let vodQT;
+let vodQT, vodQS;
 let vodQH;
-$('#vodInner').addEventListener('input', e => { if (e.target.id !== 'vodQ') return; qsRender(); clearTimeout(vodQT); vodQT = setTimeout(() => { V.q = e.target.value; renderVod().then(() => { if (QS.el) qsRender(); }); }, 250);
+$('#vodInner').addEventListener('input', e => { if (e.target.id !== 'vodQ' || e.isComposing) return; clearTimeout(vodQS); vodQS = setTimeout(qsRender, qDelay(60)); clearTimeout(vodQT); vodQT = setTimeout(() => { V.q = e.target.value; renderVod().then(() => { if (QS.el) qsRender(); }); }, qDelay(250));
   // recherche gardée dans l'historique quand la frappe s'arrête 2 s (pas seulement avec Entrée)
   clearTimeout(vodQH); const v = e.target.value; vodQH = setTimeout(() => { if (v.trim().length >= 3 && V.q === v) qHistPut(v); }, 2000); });
 $('#vodInner').addEventListener('click', e => {
