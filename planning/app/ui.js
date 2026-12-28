@@ -6502,10 +6502,10 @@ function _dayFiche(key){var D=window._cvDay||{},d=new Date(key+'T12:00:00'),g=ge
   var x=(S.extraRendus||{})[key],n=(S.notes||{})[key];
   var h='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet dfiche"><div class="sh"></div>'+(D.head||'')+_dayChgHtml(key)
     +'<div class="cv-sec">Ce jour-là</div><div class="df-rows">'
-    +row('ti-switch-horizontal','Autre vacation ou autres horaires','échange avec un collègue, dépassement d’horaires',"_dayPg('vac')")
+    +row('ti-calendar-time','Autre vacation ou autres horaires','échange avec un collègue, dépassement d’horaires',"_dayPg('vac')")
     +row('ti-arrows-exchange','Échange avec un autre jour','ou toute la semaine',"_dayPg('other')")
     +row('ti-school','Formation, détachement…','formateur, délégation syndicale',"_dayPg('named')")
-    +(wk?row('ti-calendar-plus','Congé, rendu, absence','mode pose, ce jour déjà coché',"_dayTab('pose')"):'')
+    +(wk?row('ti-beach','Congé, rendu, absence','mode pose, ce jour déjà coché',"_dayTab('pose')"):'')
     +row('ti-clock-plus',x&&x.dur>0?'Heures de rendus acquises':'Ajouter des heures de rendus',x&&x.dur>0?'+'+fmtMin(x.dur)+(x.label?' · '+_h(x.label):''):'réunion, formation…',"window._addFrom=null;openExtraRenduModal(\''+key+'\')")
     +'</div><div class="cv-lnks"><button type="button" class="cv-lnk" onclick="window._addFrom=null;openNoteModal(\''+key+'\')">'+(n?'Modifier la note':'+ Note')+'</button></div>'
     +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button type="button" class="cv-lnk" style="display:block;margin:-4px 4px 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px"></i>Proposer à l’équipe</button>':'')
