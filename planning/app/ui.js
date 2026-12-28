@@ -1716,7 +1716,7 @@ function openDay(key){
   if(!hasCg&&!absent){
     window._cvDay={k:key,head:_dayBox.replace(' onclick="openCustomVacModal()" style="cursor:pointer;',' style="').replace(/<button class="adj-pill"[^>]*onclick="event\.stopPropagation\(\);openCustomVacModal\(\)">Modifier<\/button>/,'')+(key?_ruleHtml(key):'')+_excDayLine(key),act:'',sub:0};
     window._cvDay.act='';window._cvDay.tabs=vac&&vac!=='RH'?'<div class="cv-seg dtabs" id="d-tabs">'+[['mod','Modifier'],['pose','Poser']].map(function(x){return '<button type="button" data-t="'+x[0]+'"'+(x[0]==='mod'?' class="on"':'')+' onclick="_dayTab(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>':'';
-    openCustomVacModal();
+    window._cvPg=null;if(_dayV1())openCustomVacModal();else _dayFiche(key);
     var _sh=document.querySelector('#modal-root .sheet');if(_sh)_sh.classList.add('daymod');
     if(_note){var _ns=document.querySelector('#modal-root .dbox .ti-note');if(_ns&&_ns.nextElementSibling)_ns.nextElementSibling.textContent=_note;} // texte de la note posé après coup (jamais interprété comme du HTML)
     _dayNavSetup(key);return;}
@@ -5543,6 +5543,8 @@ function openSettingsModal(tab){
     // ─ Compte ─
     +'<div class="srow" '+_sr+'><div class="slbl">Vibrations <span style="display:block;color:var(--text3);font-size:11px;margin-top:2px;line-height:1.35">petit retour aux appuis (iPhone : Retour haptique du système activé)</span></div>'
     +'<label class="tgl" style="flex-shrink:0"><input type="checkbox" id="hap-tgl"'+(_hapOff()?'':' checked')+' onchange="try{localStorage.setItem(\'hap_off\',this.checked?\'0\':\'1\');}catch(e){}"><span class="tgl-s"></span></label></div>'
+    +'<div class="srow" '+_sr+'><div class="slbl">Ancienne fiche jour <span style="display:block;color:var(--text3);font-size:11px;margin-top:2px;line-height:1.35">tout sur une page, comme avant la v10.53</span></div>'
+    +'<label class="tgl" style="flex-shrink:0"><input type="checkbox"'+(_dayV1()?' checked':'')+' onchange="try{localStorage.setItem(\'day_v1\',this.checked?\'1\':\'0\');}catch(e){}"><span class="tgl-s"></span></label></div>'
     +_sh+'Compte</div>'+_co
     +'<div class="srow" '+_sr+'><div class="slbl">Changer d’utilisateur</div><button '+_bS+' onclick="signOut()">Changer</button></div>'
     +'<div class="srow" '+_sr+'><div class="slbl" style="color:var(--red)">Supprimer le profil</div><button class="mb del" style="width:120px;height:32px;min-height:32px;padding:0;font-size:13px;border:none" onclick="deleteCurrentProfile()">Supprimer</button></div>'
@@ -6412,7 +6414,7 @@ function openCustomVacModal(){
   var mB=function(k,l){return '<option value="'+k+'"'+(motif===k?' selected':'')+'>'+l+'</option>';};
   // « Pourquoi ce changement ? » : chaque choix montre directement ce qu'il implique pour les primes
   if(key&&W.when==='other'&&motif==='autre'){motif='echange';window._cvMotif=motif;}
-  var opts=(key?'<div class="cv-sec">Motif</div><div id="cv-motif" style="display:flex;align-items:center;gap:12px;margin-bottom:'+(W.ad||W.when==='other'?'8px':'14px')+'"><select id="cv-motif-sel" onchange="_cvSetMotif(this.value)" style="flex:1;min-width:0;width:auto;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--r);font-size:15px;background:var(--bg2);color:var(--text);font-family:var(--font);-webkit-appearance:none">'
+  var opts=(key?'<div class="cv-sec" id="cv-motif-t">Motif</div><div id="cv-motif" style="display:flex;align-items:center;gap:12px;margin-bottom:'+(W.ad||W.when==='other'?'8px':'14px')+'"><select id="cv-motif-sel" onchange="_cvSetMotif(this.value)" style="flex:1;min-width:0;width:auto;padding:10px 12px;border:0.5px solid var(--border);border-radius:var(--r);font-size:15px;background:var(--bg2);color:var(--text);font-family:var(--font);-webkit-appearance:none">'
       +(W.when==='other'?'':mB('autre','Horaires modifiés'))+mB('echange','Échange')+mB('forme','Formation suivie')+mB('formateur','Formateur')+mB('detache','Détachement')+mB('syndic','Délégation syndicale')+'</select>'+_cvAutreTg(W)+'</div>':'')
     ;
   window._cvCalcRef=cI?{n:cN,dur:cI.dur||0,nuit:calcNuitMinShift(cI),deb:cI.deb,fin:cI.fin}:{n:'',dur:0}; // mixte comprise : ses bornes servent au calcul « hors bornes »
@@ -6480,7 +6482,63 @@ function openCustomVacModal(){
     var sp=document.getElementById('custom-prime');if(sp&&motif!=='formateur')_cvPrimeSync(sp,1);_cvRmSync();_cvCalc();}
   window._cvDraft=null;
   _cvExTSet();if(key){_cvMotifView();_cvSyncF();}
+  if(key&&window._cvPg&&!_dayV1())_cvPgDress();
 }
+// ===== Fiche jour (v10.53) : la fiche se lit ; chaque changement a sa page, qui reprend le formulaire complet en n'en montrant que sa partie =====
+// (Réglages › Ancienne fiche jour : tout sur une page, comme avant)
+function _dayV1(){try{return localStorage.getItem('day_v1')==='1';}catch(e){return false;}}
+var _MOTIF_L={echange:'Échange',autre:'Horaires modifiés',forme:'Formation suivie',formateur:'Formateur',detache:'Détachement',syndic:'Délégation syndicale'};
+// Ce qui a changé ce jour : l'échange (avec son annulation), sinon la vacation faite et le motif, avec retour à l'original
+function _dayChgHtml(key){var o=(S.overrides||{})[key];if(!o)return '';if(o.echange)return _exCurHtml(key);
+  var d=new Date(key+'T12:00:00'),VAC=getVAC(d),cv=getCycleVac(d).cycleVac,cur=getVac(d).vac,m=o.motif||(o.formation?'forme':'autre');
+  var v=cur&&cur!=='RH'&&VAC[cur]?vLbl(cur,VAC):'Sans vacation',p=cv&&cv!=='RH'&&cv!==cur&&VAC[cv]?' au lieu de '+vLbl(cv,VAC):'';
+  var pg=_cvNamed(m)?'named':'vac';
+  return '<div class="df-chg"><span><small>'+(_MOTIF_L[m]||'Modifié')+'</small><b>'+_h(v)+'</b>'+p+'</span>'
+    +'<button type="button" class="cv-lnk" onclick="_dayPg(\''+pg+'\')">Modifier</button><button type="button" class="cv-lnk" style="color:var(--text2)" onclick="_dayRevert()">Revenir à l’original</button></div>';}
+function _dayRevert(){var k=pendingKey;if(!k||!(S.overrides||{})[k])return;_haptic();pushUndo('Vacation remise');
+  delete S.overrides[k];if(S.dayPrimes)delete S.dayPrimes[k];removeHistoryForKey(k);saveState();render();gcalTrigger();openDay(k);}
+function _dayFiche(key){var D=window._cvDay||{},d=new Date(key+'T12:00:00'),g=getVac(d),wk=g.vac&&g.vac!=='RH'&&!g.absent;
+  var row=function(ic,t,sub,f){return '<button type="button" class="df-r" onclick="'+f+'"><i class="ti '+ic+'"></i><span><b>'+t+'</b><small>'+sub+'</small></span><i class="ti ti-chevron-right df-ch"></i></button>';};
+  var x=(S.extraRendus||{})[key],n=(S.notes||{})[key];
+  var h='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet dfiche"><div class="sh"></div>'+(D.head||'')+_dayChgHtml(key)
+    +'<div class="cv-sec">Ce jour-là</div><div class="df-rows">'
+    +row('ti-switch-horizontal','Autre vacation ou autres horaires','échange avec un collègue, dépassement d’horaires',"_dayPg('vac')")
+    +row('ti-arrows-exchange','Échange avec un autre jour','ou toute la semaine',"_dayPg('other')")
+    +row('ti-school','Formation, détachement…','formateur, délégation syndicale',"_dayPg('named')")
+    +(wk?row('ti-calendar-plus','Congé, rendu, absence','mode pose, ce jour déjà coché',"_dayTab('pose')"):'')
+    +'</div><div class="cv-lnks"><button type="button" class="cv-lnk" onclick="window._addFrom=null;openExtraRenduModal(\''+key+'\')">'+(x&&x.dur>0?'Heures de rendu acquises':'+ Heures de rendu acquises')+'</button>'
+    +'<button type="button" class="cv-lnk" onclick="window._addFrom=null;openNoteModal(\''+key+'\')">'+(n?'Modifier la note':'+ Note')+'</button></div>'
+    +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button type="button" class="cv-lnk" style="display:block;margin:-4px 4px 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px"></i>Proposer à l’équipe</button>':'')
+    +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
+  document.getElementById('modal-root').innerHTML=h;}
+// Ouvre une page de la fiche : vac (autre vacation ou horaires), other (autre jour), named (formation, détachement…)
+function _dayPg(pg){var k=pendingKey;if(!k)return;_haptic();var o=(S.overrides||{})[k]||{},m=o.motif||(o.formation?'forme':o.vac?'autre':'echange');
+  window._cvPg=pg;window._cvRe=0;
+  window._cvReq=pg==='other'?{when:'other',motif:_cvNamed(m)?m:'echange'}:pg==='named'?{when:'day',motif:_cvNamed(m)?m:'forme'}:{when:o.echange&&o.pair?'other':'day',motif:_cvNamed(m)?'echange':m};
+  if(pg==='vac'&&o.echange&&o.pair)window._cvPg='other';
+  openCustomVacModal();var W=window._cvW;if(window._cvPg==='other'&&W&&!W.ad&&W.when!=='other'){W.ad=true;_cvRerender();}
+  var sh=document.querySelector('#modal-root .sheet');if(sh)sh.scrollTop=0;}
+var _PG_T={vac:'Autre vacation ou autres horaires',other:'Échange avec un autre jour',named:'Formation, détachement…'};
+function _cvPgDress(){var pg=window._cvPg,sh=document.querySelector('#modal-root .sheet');if(!sh)return;
+  sh.classList.add('cvpg','cvpg-'+pg);
+  // retour à la fiche, titre de la page
+  var hd=sh.querySelector('.dbox');var t=document.createElement('div');t.className='pg-hd';
+  t.innerHTML='<button type="button" class="cv-lnk pg-back" onclick="window._cvPg=null;openDay(pendingKey)"><i class="ti ti-chevron-left"></i>Fiche</button><div class="pg-t">'+_PG_T[pg]+'</div>';
+  sh.insertBefore(t,sh.children[1]||null);
+  var an=sh.querySelector('.mbtns .mb:not(.pri)');if(an)an.setAttribute('onclick','window._cvPg=null;openDay(pendingKey)');
+  // formation, détachement… : le type en boutons à la place de la liste
+  if(pg==='named'){var mt=document.getElementById('cv-motif-t'),mm=document.getElementById('cv-motif');if(mt)mt.textContent='Type';
+    if(mm&&!document.getElementById('cv-type')){var sg=document.createElement('div');sg.className='cv-seg cv-type';sg.id='cv-type';
+      sg.innerHTML=[['forme','Formation'],['formateur','Formateur'],['detache','Détachement'],['syndic','Délégation']].map(function(x){return '<button type="button" data-m="'+x[0]+'" class="'+(window._cvMotif===x[0]?'on':'')+'" onclick="_cvTypePick(\''+x[0]+'\')">'+x[1]+'</button>';}).join('');
+      mm.after(sg);}}
+  _pg1Sync();}
+function _cvTypePick(k){_haptic();_cvSetMotif(k);[].forEach.call(document.querySelectorAll('#cv-type button'),function(b){b.classList.toggle('on',b.getAttribute('data-m')===k);});}
+// Autre vacation ou horaires : le motif suit ce qui est choisi (même vacation aux horaires changés → « Horaires modifiés », sinon échange) ;
+// le calcul des heures sup n'apparaît que si quelque chose change
+var _pg1In=0;function _pg1Sync(){if(window._cvPg!=='vac'||_pg1In)return;var W=window._cvW,k=pendingKey;if(!W||!k)return;_pg1In=1;
+  try{var cv=getCycleVac(new Date(k+'T12:00:00')).cycleVac,same=W.exVac===cv,want=same&&W.exHr?'autre':'echange';if(window._cvMotif!==want)_cvSetMotif(want);
+    var hs=document.getElementById('cv-hsw');if(hs)hs.style.display=same&&!W.exHr?'none':'';}finally{_pg1In=0;}}
+(function(){var a=_cvPickExVac,b=_cvExHr;_cvPickExVac=function(x){a(x);_pg1Sync();};_cvExHr=function(on){b(on);_pg1Sync();};})();
 
 
 
