@@ -2938,7 +2938,8 @@ function _cvExGrid(fk){var W=window._cvW||{},d=new Date(fk+'T12:00:00'),VAC=getV
   // tuiles (vacation faite, horaires modifiés) : masquées pour formation, formateur, détachement, délégation (nom et horaires à saisir)
   return '<div id="cv-tiles"><div style="font-size:11px;color:var(--text2);margin:2px 0 6px">'+(fk&&!isNaN(d)?'Vacation faite le '+_cvSd(fk):'Vacation faite : choisir d’abord le jour')+'</div>'
     +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'+typ.map(bt).join('')
-    +(oth?'<button type="button" class="mb vt" style="background:var(--bg0);color:var(--text2);font-weight:700" onclick="var o=document.getElementById(\'cv-exo\');o.style.display=o.style.display?\'\':\'none\'">Autres</button>':'')+'</div>'
+    // « Autres » : ouvre les autres vacations du jour (par catégorie) puis disparaît ; absent si déjà ouvert
+    +(oth&&!open?'<button type="button" class="mb vt" style="background:var(--bg0);color:var(--text2);font-weight:700" onclick="document.getElementById(\'cv-exo\').style.display=\'\';this.remove()">Autres</button>':'')+'</div>'
     +(oth?'<div id="cv-exo"'+(open?'':' style="display:none"')+'>'+oth+'</div>':'')
     +'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 2px 0"><span style="font-size:13px">Horaires modifiés</span>'
     +'<label class="tgl"><input type="checkbox" id="cv-exhr"'+(W.exHr?' checked':'')+' onchange="_cvExHr(this.checked)"><span class="tgl-s"></span></label></div>'
