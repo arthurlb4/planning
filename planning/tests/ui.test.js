@@ -184,7 +184,7 @@ function mockApi(route) {
         openDay(k); out.push(!!m.querySelector('.df-chg') || /échange/i.test(m.textContent)); _dayRevert(); out.push(!(S.overrides || {})[k]);
         openDay(k); _dayPg('other'); out.push(!!document.querySelector('#modal-root .cvpg-other #cv-exg'));
         closeModal(); localStorage.setItem('day_v1', '1'); render(); return out; });
-      ok('Fiche jour : 5 lignes, pas de formulaire ; page Autre vacation sans motif ; échange enregistré ; retour à l’original ; page Échange avec un autre jour', r[0] === 5 && r[1] && r[2] && r[3] === 'echange' && r[4] && r[5] && r[6] && r[7], JSON.stringify(r)); }
+      ok('Fiche jour : 6 lignes, pas de formulaire ; page Autre vacation sans motif ; échange enregistré ; retour à l’original ; page Échange avec un autre jour', r[0] === 6 && r[1] && r[2] && r[3] === 'echange' && r[4] && r[5] && r[6] && r[7], JSON.stringify(r)); }
     // Page du jour unifiée : fiche en tête, motif (échange par défaut), vacation faite dans la grille, toggle heures sup, Congé · Rendu · Absence
     { const r = await p.evaluate(() => { const k = [...document.querySelectorAll('#cal .dci[data-key]')].map(e => e.dataset.key).find(k => k > dk(NOW) && !(S.overrides || {})[k] && !(S.conges || {})[k] && getVac(new Date(k + 'T12:00:00')).vac && getVac(new Date(k + 'T12:00:00')).vac !== 'RH');
         openDay(k); const m = document.getElementById('modal-root'), out = [window._cvMotif, !!m.querySelector('.dbox'), !!m.querySelector('#cv-exg [data-exv]'), !!m.querySelector('#d-tabs [data-t="pose"]') && !m.querySelector('.cv-days') && _cvHsM() === 'duree'];
