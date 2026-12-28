@@ -538,7 +538,7 @@ html .vtop .chip:hover{color:var(--text2)}
 html .vtop .chip.on,html.verre .vtop .chip.on{color:var(--text)!important}
 html .vtop .chip.on::after{content:"";position:absolute;left:6px;right:6px;top:calc(50% + 15px);height:2px;border-radius:2px;background:var(--text)}
 /* trait qui glisse d'un onglet à l'autre (remplace celui de l'onglet actif) */
-.tline{position:absolute;height:2px;border-radius:2px;background:var(--text);pointer-events:none;transition:left .3s cubic-bezier(.2,.8,.2,1),width .3s cubic-bezier(.2,.8,.2,1)}
+.tline{position:absolute;left:0;width:100px;height:2px;background:var(--text);pointer-events:none;transform-origin:0 0;will-change:transform;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 .tlhost .chip.on::after{display:none}
 html .vtop .vtabs,html .vtop.tvtabs{gap:10px}
 /* recherche : même allure que les onglets (texte gris, sans pastille), plus claire au survol et pendant la saisie */
@@ -2372,7 +2372,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-tvt]
   // d'un onglet TV à l'autre : la page ne glisse pas (passage direct, comme entre Généralistes et Sport)
   document.body.classList.add('tvswitch');   // retiré en quittant l'onglet TV (le retirer plus tôt relançait l'animation d'arrivée)
   S.arrive = Date.now();   // mais les rangées du nouvel onglet arrivent en cascade, comme dans Films & séries
-  setHomeView(true, true, b.dataset.tvt === 'agenda' ? 'agenda' : ''); });
+  const pg = b.dataset.tvt === 'agenda' ? 'agenda' : ''; requestAnimationFrame(() => setTimeout(() => setHomeView(true, true, pg), 0)); });
 // onglets TV (Généralistes, Sport, Favoris, Agenda) : passage direct de l'un à l'autre, sans animation
 function tvFade() { S.tvFade = false; }
 function renderHome() {
@@ -6030,23 +6030,35 @@ const TLP = {};
 /* Trait sous l'onglet choisi (ou sous la recherche quand on s'en sert), qui glisse de l'un à l'autre.
    Porté par la barre elle-même (.vtop, collante : déjà positionnée), et cette barre est gardée telle quelle quand la page
    se redessine (voir plus bas) : plus de clignotement ni de trait qui repart de travers */
-function tabLine() {
+// trait déplacé par transformation : il glisse même pendant que la page se prépare (le calcul de la page ne le bloque pas)
+const tlT = p => `translateX(${p.l}px) scaleX(${(p.w / 100).toFixed(3)})`;
+/* appui sur un onglet : il s'allume et le trait part tout de suite, avant que la page ne se prépare
+   (souris : dès l'appui ; doigt : au toucher validé, pour ne pas gêner le défilement de la barre) */
+const tlPress = e => { const c = e.target.closest && e.target.closest('#vodInner > .vtop .chip[data-tab], #homeInner > .vtop .chip[data-tvt], #agendaInner > .vtop .chip[data-tvt]');
+  if (!c || c.classList.contains('on') || (e.type === 'pointerdown' && (e.button || e.pointerType === 'touch'))) return;
+  tabLine(c); };
+document.addEventListener('pointerdown', tlPress, true); document.addEventListener('click', tlPress, true);
+function tabLine(press) {
+  // onglet appuyé mais pas encore allumé (la page se prépare) : le trait reste en route vers lui
+  if (press) tabLine.p = { c: press, at: Date.now() }; else if (tabLine.p && !tabLine.p.c.classList.contains('on') && tabLine.p.c.isConnected && Date.now() - tabLine.p.at < 1500) press = tabLine.p.c; else tabLine.p = null;
   document.querySelectorAll('#vodInner > .vtop, #homeInner > .vtop.tvtabs, #agendaInner > .vtop.tvtabs').forEach(bar => {
     if (!bar.offsetWidth) return;
     if (!bar.classList.contains('tlhost')) bar.classList.add('tlhost');
     let ln = bar.querySelector(':scope > .tline'); if (!ln) { ln = document.createElement('i'); ln.className = 'tline'; bar.append(ln); }
     const sb = bar.querySelector('.searchbar'), inp = sb && sb.querySelector('input');
     const sbOn = sb && sb.offsetWidth && inp && (document.activeElement === inp || inp.value);
-    const on = sbOn ? sb : bar.querySelector('.chip.on');
+    const on = press && bar.contains(press) ? press : sbOn ? sb : bar.querySelector('.chip.on');
     if (!on || !on.offsetWidth) { ln.style.opacity = '0'; return; }
     const B = bar.getBoundingClientRect(), R = on.getBoundingClientRect(), pad = sbOn ? 10 : 6;
     const l = Math.round(R.left - B.left + bar.scrollLeft + pad), w = Math.round(R.width - pad * 2), t = Math.round(R.top - B.top + R.height / 2 + 15);
     const key = bar.parentElement.id === 'vodInner' ? 'v' : 't', P = TLP[key], fresh = !P || P.bar !== bar;
-    TLP[key] = { l, w, bar }; ln.style.opacity = ''; ln.style.top = t + 'px';
+    // où l'ancien trait en est s'il glissait encore (estimé sur sa courbe : l'autre barre est peut-être déjà cachée)
+    const P0 = P && P.from && Date.now() - P.at < 300 ? (k => ({ l: P.from.l + (P.l - P.from.l) * k, w: P.from.w + (P.w - P.from.w) * k }))(1 - Math.pow(1 - (Date.now() - P.at) / 300, 3)) : P;
+    TLP[key] = P && !fresh && (P.l !== l || P.w !== w) ? { l, w, bar, from: { l: P.l, w: P.w }, at: Date.now() } : P && !fresh && P.from ? { ...P, l, w } : { l, w, bar }; ln.style.opacity = ''; ln.style.top = t + 'px';
     if (fresh) {   // autre barre que la dernière dessinée (TV ↔ Agenda, page refaite) : le trait part de sa dernière place connue
-      const fr = P || { l, w }; ln.style.transition = 'none'; ln.style.left = fr.l + 'px'; ln.style.width = fr.w + 'px'; ln.offsetWidth; ln.style.transition = '';
-      requestAnimationFrame(() => { ln.style.left = l + 'px'; ln.style.width = w + 'px'; });
-    } else if (ln.style.left !== l + 'px' || ln.style.width !== w + 'px') { ln.offsetWidth; ln.style.left = l + 'px'; ln.style.width = w + 'px'; }
+      const fr = P0 && P0.w ? P0 : { l, w }; ln.style.transition = 'none'; ln.style.transform = tlT(fr); ln.offsetWidth; ln.style.transition = '';
+      requestAnimationFrame(() => { ln.style.transform = tlT({ l, w }); });
+    } else if (ln.style.transform !== tlT({ l, w })) { ln.offsetWidth; ln.style.transform = tlT({ l, w }); }
   });
 }
 /* page redessinée : sa barre d'onglets n'est pas refaite si ce sont les mêmes onglets, elle est seulement mise à jour
@@ -6070,11 +6082,11 @@ function tabLine() {
     } }));
 }
 ['vodInner', 'homeInner', 'agendaInner'].forEach(id => new MutationObserver(() => {
-  clearTimeout(tabLine.t); tabLine.t = setTimeout(tabLine, 0);
+  clearTimeout(tabLine.t); tabLine.t = setTimeout(() => tabLine(), 0);
 }).observe(document.getElementById(id), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }));
-document.addEventListener('focusin', e => { if (e.target.closest && e.target.closest('.vtop .searchbar')) setTimeout(tabLine, 0); });
-document.addEventListener('focusout', e => { if (e.target.closest && e.target.closest('.vtop .searchbar')) setTimeout(tabLine, 0); });
-addEventListener('resize', () => { clearTimeout(tabLine.t); tabLine.t = setTimeout(tabLine, 100); });
+document.addEventListener('focusin', e => { if (e.target.closest && e.target.closest('.vtop .searchbar')) setTimeout(() => tabLine(), 0); });
+document.addEventListener('focusout', e => { if (e.target.closest && e.target.closest('.vtop .searchbar')) setTimeout(() => tabLine(), 0); });
+addEventListener('resize', () => { clearTimeout(tabLine.t); tabLine.t = setTimeout(() => tabLine(), 100); });
 // téléphone : barre d'onglets rangée en descendant, ressortie en remontant (ou en haut de page)
 document.addEventListener('scroll', e => { const t = e.target; if (innerWidth > 700 || !t || !(t.id === 'vod' || t.id === 'home')) return;
   const v = t.querySelector('.vtop'); if (!v) return; const y = t.scrollTop, d = y - (t._lastY || 0); t._lastY = y;
