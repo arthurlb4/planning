@@ -1254,6 +1254,9 @@ body.hassrc #vbar .vsrc{display:inline-flex}
 @keyframes dlDone{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(59,130,246,.7)}30%{transform:scale(1.25)}60%{transform:scale(.96)}100%{transform:scale(1);box-shadow:0 0 0 18px rgba(59,130,246,0)}}@keyframes dlip{50%{opacity:.45}}
 #epMenu .el button .dli{margin-left:auto}
 #epMenu .ssn button{display:inline-flex;align-items:center;gap:7px}#epMenu .ssn .dli{width:20px;height:20px;margin-right:-6px}#epMenu .ssn .dli svg{width:11px;height:11px}
+#vodTorS .tspick{display:flex;align-items:center;gap:10px;margin:4px 0 10px;font-size:13px;color:var(--text3)}
+#vodTorS .tspick select{flex:1;min-width:0;max-width:520px;height:34px;padding:0 30px 0 12px;border-radius:10px;border:.5px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aaa' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center/14px;color:var(--text);font:inherit;font-size:13px;appearance:none;-webkit-appearance:none;cursor:pointer;text-overflow:ellipsis}
+#vodTorS .tspick option{background:#1e1e20;color:#fff}
 #vodTorS .ep .dli{margin-left:6px}.tsea .chip{display:inline-flex;align-items:center;gap:7px}.row .mdlp{width:34px;height:34px;align-self:center;margin-left:6px;flex:none}.row .mdlp svg{width:15px;height:15px}
 .row .dli[data-mdl]{width:38px;height:38px;align-self:center;margin-left:6px}.row .dli[data-mdl] svg{width:16px;height:16px}
 .tsea .chip .dli{width:20px;height:20px;margin-right:-6px}.tsea .chip .dli svg{width:11px;height:11px}
@@ -3565,6 +3568,10 @@ async function vodTorSeries(it) {
   vodTorSeason(it, seasons.some(x => x.season_number === +s0) ? +s0 : seasons[0].season_number);
 }
 // recherche d'une saison dans les indexeurs (gardée pour la session) : meilleures saisons complètes, meilleur torrent par épisode
+const tsKey = x => String(x.infoHash || x.title || '').toLowerCase();
+// libellé d'un torrent de saison dans le choix de la fiche : saisons couvertes, qualité, langue, taille, sources
+const tsLab = (x, s) => { const t = x._t || torTags(x.title), P = x._p || {};
+  return [P.full ? 'Série complète' : P.s2 ? 'Saisons ' + P.season + ' à ' + P.s2 : 'Saison ' + s, torQ(x), t.l, t.hevc ? 'HEVC' : '', torMo(x.size), torSd(x)].filter(Boolean).join(' · '); };
 function torSeasonR(it, tm, s, g) {
   const ck = tm.id + ':' + s, R = VTS.cache.get(ck) || { p: null, done: false };
   if (!R.p) { R.p = torFindSeason([tm.name, tm.orig, it.name], s).catch(() => []).then(rel => {
@@ -3574,6 +3581,8 @@ function torSeasonR(it, tm, s, g) {
     const epRel = {}, epAll = {}; ok.filter(x => x._p.ep != null).forEach(x => { const n = x._p.ep; (epAll[n] = epAll[n] || []).push(x); if (!epRel[n] || torScore(x, g) > torScore(epRel[n], g)) epRel[n] = x; });
     Object.values(epAll).forEach(l => l.sort((a, b) => torScore(b, g) - torScore(a, g)));
     Object.assign(R, { done: true, packs, bp: packs[0] || null, epRel, epAll });
+    // torrent choisi dans la fiche pour cette saison (gardé) : à la place du meilleur
+    const pk = LS.get('tspick.' + ck, ''); if (pk === 'ep' && Object.keys(epRel).length) R.bp = null; else if (pk) { const f = packs.find(x => tsKey(x) === pk); if (f) R.bp = f; }
     // série trouvée depuis sa fiche (saison avec au moins un épisode) : son bouton Regarder revient
     if (R.bp || Object.keys(epRel || {}).length) { const tr = $('#torRow'); if (tr && V.open && V.open.it === it) tr.classList.remove('nada'); }
     return R;
@@ -3744,10 +3753,13 @@ async function vodTorSeason(it, s) {
   if (!V.open || V.open.it !== it || VTS.s !== s || !$('#vodTorSB')) return;
   VTS.eplist = eps || [];
   const desc = x => [torQ(x), torMo(x.size), torSd(x)].filter(Boolean).join(' · ');
-  const head = () => !R.done ? '<p class="hint tshead">Recherche…</p>'
+  /* plusieurs possibilités (saisons complètes, ou épisodes un par un) : choix du torrent, gardé pour cette saison */
+  const pick = () => { const P = R.packs || [], ne = Object.keys(R.epRel || {}).length; if (P.length + (ne ? 1 : 0) < 2) return '';
+    return `<label class="tspick"><span>Torrent</span><select data-tspick="${s}">${P.slice(0, 12).map((x, k) => `<option value="${k}"${x === R.bp ? ' selected' : ''} title="${esc(x.title || '')}">${esc(tsLab(x, s))}${k === 0 ? ' · conseillé' : ''}</option>`).join('')}${ne ? `<option value="ep"${!R.bp ? ' selected' : ''}>Épisodes un par un (${ne} trouvé${ne > 1 ? 's' : ''})</option>` : ''}</select></label>`; };
+  const head = () => pick() + (!R.done ? '<p class="hint tshead">Recherche…</p>'
     : R.bp ? '<span class="tshead"></span>'                // saison complète trouvée : rien à dire (choix possible dans le lecteur)
     : Object.keys(R.epRel).length ? '<span class="tshead"></span>'   // épisodes seuls : rien à dire
-    : `<p class="hint tshead">${0 ? '' : 'Rien pour la saison ' + s + ' dans vos indexeurs. <button class="btn" data-ixver="' + esc(name) + '" style="margin-left:8px">Vérifier</button>'}</p>`;
+    : `<p class="hint tshead">${0 ? '' : 'Rien pour la saison ' + s + ' dans vos indexeurs. <button class="btn" data-ixver="' + esc(name) + '" style="margin-left:8px">Vérifier</button>'}</p>`);
   const src = n => !R.done ? '' : R.bp ? '' : R.epRel[n] ? desc(R.epRel[n]) : 'introuvable';   // (saison complète : rien d'écrit)
   const list = (eps && eps.length ? eps : []).slice().sort((a, b) => a.n - b.n);
   const SP = serProg(it), vu = n => SP.seen(s, n), cur = n => !vu(n) && SP.rp && SP.rp[0] === s && SP.rp[1] === n ? SP.pct : 0;
@@ -6089,6 +6101,11 @@ function tabLine(press) {
 ['vodInner', 'homeInner', 'agendaInner'].forEach(id => new MutationObserver(() => {
   clearTimeout(tabLine.t); tabLine.t = setTimeout(() => tabLine(), 0);
 }).observe(document.getElementById(id), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }));
+document.addEventListener('change', e => { const sl = e.target.closest && e.target.closest('#vodTorS [data-tspick]'); if (!sl || !VTS.ti) return;
+  const s = +sl.dataset.tspick, R = VTS.cache.get(VTS.ti.id + ':' + s); if (!R || !R.done) return;
+  const v = sl.value, x = v === 'ep' ? null : (R.packs || [])[+v]; R.bp = x || null;
+  LS.set('tspick.' + VTS.ti.id + ':' + s, v === 'ep' ? 'ep' : v === '0' ? '' : tsKey(x));   // le conseillé : rien de gardé (suit les nouveautés)
+  vodTorSeason(VTS.it, s); });
 document.addEventListener('focusin', e => { if (e.target.closest && e.target.closest('.vtop .searchbar')) setTimeout(() => tabLine(), 0); });
 document.addEventListener('focusout', e => { if (e.target.closest && e.target.closest('.vtop .searchbar')) setTimeout(() => tabLine(), 0); });
 addEventListener('resize', () => { clearTimeout(tabLine.t); tabLine.t = setTimeout(() => tabLine(), 100); });
@@ -7890,12 +7907,15 @@ async function renderVod() {
       .filter((x, i, a) => a.findIndex(y => y.it === x.it || y.e.k === x.e.k || (x.e.g && y.e.g === x.e.g)) === i)   // une seule fois par titre (la plus récente)
       .filter(({ e, it }) => it.kind !== 'movie' || movResumable(it, e))   // film fini (générique atteint, ou vu depuis) : plus à reprendre
       .filter(({ e, it }) => !(it.kind === 'series' && !(e.pos > 0) && e.lab && nxUnaired(it, e.lab)));   // épisode suivant pas encore sorti : revient à sa sortie
+    /* séries avec de nouveaux épisodes : en tête de Reprendre, marquées « Nouveau » (plus de rangée à part) — même si leur
+       épisode suivant était jusque-là « pas encore sorti » */
     { const NE = kinds.includes('s') ? followNew().map(([k, o]) => ({ o, it: itemOf({ k, g: o.g }) || (o.tm && o.name ? virtItem('s' + o.tm, { t: o.name }) : null) })).filter(x => x.it) : [];
       if (NE.length) { const ks = new Set(NE.map(x => x.it)); for (let i = hist.length - 1; i >= 0; i--) if (ks.has(hist[i].it)) hist.splice(i, 1);
-        h += `<div class="vrow" data-dd="keep"><h3>Nouveaux épisodes</h3><div class="vwrap"><div class="vscroll">${NE.map(({ o, it }) => posterHtml(it, V.shown.push(it) - 1, 0, { pct: 0, lab: o.new > 1 ? o.new + ' nouveaux épisodes' : 'Nouvel épisode · S' + o.ls + 'E' + o.le }).replace(/<span class="pvu"[^>]*>.*?<\/span>/, '').replace('<div class="im">', '<div class="im"><span class="nsb">Nouveau</span>')).join('')}</div></div></div>`; } }
-    if (hist.length) h += `<div class="vrow" data-dd="keep"><h3>Reprendre</h3><div class="vwrap"><div class="vscroll">${hist.slice(0, 20).map(({ e, it }) => posterHtml(it, V.shown.push(it) - 1, 0, { pct: e.dur ? e.pos / e.dur * 100 : 0, lab: !e.lab ? '' : e.pos > 0 ? e.lab : 'À suivre · ' + e.lab }).replace(/<span class="pvu"[^>]*>.*?<\/span>/, '').replace('<button class="poster"', `<button class="poster" data-hist="${esc(e.k)}"`).replace('<div class="im">', `<div class="im"><span class="hxb"><span class="hpl" data-hplay="${esc(e.k)}" title="${it.kind === 'series' ? 'Reprendre l\'épisode' : 'Reprendre la lecture'}"><svg viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg></span><span data-trash="h:${esc(e.k)}" title="Supprimer (de l'appli et du disque)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></span></span>`)).join('')}</div></div></div>`;
+        const H = histAll().slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+        hist.unshift(...NE.map(({ o, it }) => ({ ne: o, it, e: H.find(e => itemOf(e) === it) || null }))); } }
+    if (hist.length) h += `<div class="vrow" data-dd="keep"><h3>Reprendre</h3><div class="vwrap"><div class="vscroll">${hist.slice(0, 20).map(({ e, it, ne }) => !e ? posterHtml(it, V.shown.push(it) - 1, 0, { pct: 0, lab: ne.new > 1 ? ne.new + ' nouveaux épisodes' : 'Nouvel épisode · S' + ne.ls + 'E' + ne.le }).replace(/<span class="pvu"[^>]*>.*?<\/span>/, '').replace('<div class="im">', '<div class="im"><span class="nsb">Nouveau</span>') : posterHtml(it, V.shown.push(it) - 1, 0, { pct: ne ? 0 : e.dur ? e.pos / e.dur * 100 : 0, lab: ne ? (ne.new > 1 ? ne.new + ' nouveaux épisodes' : 'Nouvel épisode · S' + ne.ls + 'E' + ne.le) : !e.lab ? '' : e.pos > 0 ? e.lab : 'À suivre · ' + e.lab }).replace(/<span class="pvu"[^>]*>.*?<\/span>/, '').replace('<div class="im">', ne ? '<div class="im"><span class="nsb">Nouveau</span>' : '<div class="im">').replace('<button class="poster"', `<button class="poster" data-hist="${esc(e.k)}"`).replace('<div class="im">', `<div class="im"><span class="hxb"><span class="hpl" data-hplay="${esc(e.k)}" title="${it.kind === 'series' ? 'Reprendre l\'épisode' : 'Reprendre la lecture'}"><svg viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg></span><span data-trash="h:${esc(e.k)}" title="Supprimer (de l'appli et du disque)"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></span></span>`)).join('')}</div></div></div>`;
     // Ma liste sans ce qui est déjà dans Reprendre (affiché juste au-dessus)
-    const rpk = new Set(hist.slice(0, 20).flatMap(({ e, it }) => [itemKey(it), gKey(it), e.g].filter(Boolean)));
+    const rpk = new Set(hist.slice(0, 20).flatMap(({ e, it }) => [itemKey(it), gKey(it), e && e.g].filter(Boolean)));
     const ml = myListItems(kinds).filter(it => !rpk.has(itemKey(it)) && !rpk.has(gKey(it)));
     h += '<!--ML-->';                                    // Ma liste, puis ce qui n'a jamais été regardé dans Ma médiathèque
     // À voir dans Ma médiathèque : seulement ce qui n'a jamais été regardé (le reste est dans son onglet)
@@ -8476,6 +8496,9 @@ function histPut(e) { const h = histAll().filter(x => x.k !== e.k); h.unshift(Ob
 function followEp(it, sn, n) {
   let g = ''; try { g = gKey(it); } catch (e) {} const k = itemKey(it), F = LS.get('vod.follow', {}) || {}, o = F[k] || {};
   if (o.s > sn || (o.s === sn && o.n >= n)) { o.at = Date.now(); } else Object.assign(o, { s: sn, n, at: Date.now(), new: 0 });
+  /* série commencée maintenant : les épisodes déjà sortis ne sont pas « nouveaux » (seuls ceux qui sortiront ensuite le
+     seront) — avant, commencer une série sortie il y a des mois la signalait avec tous ses épisodes « nouveaux » */
+  if (!F[k]) Object.assign(o, { seed: 1, since: Date.now() });
   F[k] = Object.assign(o, { g, tm: it.tmdb || o.tm || 0, name: it.name }); LS.set('vod.follow', F);
 }
 async function followScan(force) {
@@ -8486,13 +8509,15 @@ async function followScan(force) {
     histAll().forEach(e => { const m = /^S(\d+)E(\d+)$/.exec(e.lab || ''); if (!m || F[e.k] || now - (e.at || 0) > 120 * 864e5) return;
       const g = /^st(\d+)$/.exec(e.g || '') || /^st(\d+)$/.exec(e.k || ''), M = (LS.get('vod.itmeta', {}) || {})[e.k] || {}, it = itemOf(e);
       const tm = (it && it.tmdb) || M.tm || (g ? +g[1] : 0); if (!tm && !it) return;
-      F[e.k] = { s: +m[1], n: +m[2] - 1, at: e.at || now, g: e.g || '', tm, name: (it && it.name) || M.n || '', new: 0, seed: 1 }; });
+      F[e.k] = { s: +m[1], n: +m[2] - 1, at: e.at || now, g: e.g || '', tm, name: (it && it.name) || M.n || '', new: 0, seed: 1, since: now }; });
     for (const [k, o] of Object.entries(F)) {
       if (now - (o.at || 0) > 120 * 864e5) { delete F[k]; continue; }   // plus regardée depuis 4 mois : plus suivie
+      if (!o.since) { o.since = now; o.seed = 1; o.new = 0; o.chk = 0; }   // (tout de suite, sans attendre la vérification horaire)
       if (!force && now - (o.chk || 0) < 3600e3) continue;
       const it = itemOf({ k, g: o.g }); const id = o.tm || (it && await tmdbIdOf(it).catch(() => null)); if (!id) continue;
       const d = await tmdb('/tv/' + id, { _: Math.floor(now / 3600e3) }).catch(() => null); o.chk = now; if (!d) continue; o.tm = id;
       const L = d.last_episode_to_air; if (!L || !L.season_number || !L.episode_number || (L.air_date && Date.parse(L.air_date) > now)) continue;
+      if (!o.since) { o.since = now; o.seed = 1; }   // suivie d'avant cette date : remise à zéro une fois (faux « nouveaux épisodes »)
       // suivie depuis l'historique : épisodes déjà sortis connus (seuls ceux qui sortiront ensuite sont signalés)
       if (o.seed) { o.seed = 0; if (L.season_number > o.s || (L.season_number === o.s && L.episode_number > o.n)) { o.s = L.season_number; o.n = L.episode_number; } o.seenTag = o.s + ':' + o.n; o.new = 0; continue; }
       const ls = L.season_number, le = L.episode_number, nw = ls > o.s ? le : ls === o.s ? le - o.n : 0;
