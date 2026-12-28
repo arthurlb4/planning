@@ -1987,10 +1987,12 @@ function _tbGo(t){if(t==='pose'){if(!window._PM)_pmStart(null);return;}if(window
 document.addEventListener('scroll',function(e){var el=e.target,ov=el&&el.closest&&el.closest('.overlay.tbpage');if(ov){(ov._sc||(ov._sc=new Map())).set(el,el.scrollTop);}},true);
 (function(){
   var sx=0,sy=0,t0=0,lock=0,sh=null,W=0,un=null,ovC=null;
-  function under(ov){var st=window._tbStack||[],pv=st[st.length-1];ovC=ov;ov.style.setProperty('background','transparent','important');
-    // page du Suivi ouverte depuis l'accueil : le retour mène au Suivi, c'est donc lui qu'on voit dessous (dessiné pour l'occasion)
-    if(!pv&&!st.length&&window._tbRoot==='suivi'&&_NAV.length>1&&_NAV[_NAV.length-2].k==='suivi'){window._svGhostMk=1;try{openSuiviRoot();}catch(e){}var h=window._svGhostMk;window._svGhostMk=0;
-      if(typeof h==='string'){var tw=document.createElement('div');tw.innerHTML=h;pv=tw.firstChild;pv.classList.add('tbpage');var cv=pv.querySelector('.svr-cv');if(cv)cv.classList.add('done');}}
+  // dessous : la page où mène le retour (celle d'avant dans _NAV), telle qu'elle était affichée ; Suivi redessiné s'il n'a pas été vu ; rien (accueil) sinon
+  function under(ov){var pv=null;ovC=ov;ov.style.setProperty('background','transparent','important');
+    var dest=(window._tbRoot||(window._tbStack||[]).length)&&ov.querySelector('.nav-back')&&_NAV.length>1?_NAV[_NAV.length-2]:null;
+    if(dest&&dest.k!=='home'){var sn=window._tbSnap&&window._tbSnap[dest.k];if(sn&&sn!==ov&&!sn.isConnected)pv=sn;
+      else if(dest.k==='suivi'){window._svGhostMk=1;try{openSuiviRoot();}catch(e){}var h=window._svGhostMk;window._svGhostMk=0;
+        if(typeof h==='string'){var tw=document.createElement('div');tw.innerHTML=h;pv=tw.firstChild;pv.classList.add('tbpage');}}}
     if(!pv)return; // sous-page de l'Accueil : l'accueil est déjà dessous
     un=document.createElement('div');un.id='tb-under';pv.classList.remove('tbpush','tbpop','tbanim','tbswap');pv.style.zIndex='199';pv.style.pointerEvents='none';
     un.appendChild(pv);document.body.appendChild(un);if(pv._sc)pv._sc.forEach(function(y,el){el.scrollTop=y;});}
@@ -2045,6 +2047,7 @@ function _tbSync(){var b=document.getElementById('tabbar');if(!b)return;var r=do
   document.body.classList.toggle('tb-pg',!!page);
   // même sous-page redessinée (autre mois…) : sans animation ; nouvelle sous-page : glisse depuis la droite ; retour : depuis la gauche
   var _sk=sub&&_sh?_sh.className+'|'+_stx.split(' ')[0]:'';
+  if(ov&&page){var _tk=_NAV.length&&_NAV[_NAV.length-1].k;if(_tk)ov._nk=_tk;}
   if(ov&&page&&!ov.classList.contains('tbpage')){ov.classList.add('tbpage');
     var pop=window._tbPop;window._tbPop=0;
     // pages du dessus gardées telles quelles (affichées sous la sous-page pendant le glissé retour)
@@ -2054,7 +2057,7 @@ function _tbSync(){var b=document.getElementById('tabbar');if(!b)return;var r=do
     else if(sub){if(_sk!==window._tbSubK&&!pop)ov.classList.add('tbpush');}
     else if(window._tbLast!==t)ov.classList.add(_TB_PAGE[window._tbLast]?'tbswap':'tbanim');
     window._tbNoPop=0;}
-  if(ov&&page)window._tbSubK=_sk;else if(!ov){window._tbSubK='';window._tbPop=window._tbNoPop=0;window._tbStack=[];window._tbGone=null;}
+  if(ov&&page)window._tbSubK=_sk;else if(!ov){window._tbSubK='';window._tbPop=window._tbNoPop=0;window._tbStack=[];window._tbGone=null;window._tbSnap={};}
   document.body.classList.toggle('tb-sheet',!!(phone&&ov&&!page));_sbTint();
   if(ov&&!page)return; // fenêtre par-dessus : la barre s'efface, l'onglet ne change pas
   var on=null;b.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x.dataset.t===t);if(x.dataset.t===t)on=x;});
@@ -2071,7 +2074,7 @@ function _tbSync(){var b=document.getElementById('tabbar');if(!b)return;var r=do
 window.addEventListener('resize',function(){_tbSync();});
 document.addEventListener('DOMContentLoaded',function(){setTimeout(_tbSync,50);});
 _tbSync();
-document.addEventListener('DOMContentLoaded',function(){var r=document.getElementById('modal-root');if(r)try{new MutationObserver(function(rs){rs.forEach(function(m){[].forEach.call(m.removedNodes,function(n){if(n.classList&&n.classList.contains('tbpage'))window._tbGone=n;});});_tbSync();_shMini();}).observe(r,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});}catch(e){}});
+document.addEventListener('DOMContentLoaded',function(){var r=document.getElementById('modal-root');if(r)try{new MutationObserver(function(rs){rs.forEach(function(m){[].forEach.call(m.removedNodes,function(n){if(n.classList&&n.classList.contains('tbpage')){window._tbGone=n;if(n._nk)(window._tbSnap||(window._tbSnap={}))[n._nk]=n;}});});_tbSync();_shMini();}).observe(r,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});}catch(e){}});
 
 
 async function _swapApi(path,body){
@@ -3211,7 +3214,8 @@ function rhCompareShow(rh,silent){
     if(JSON.stringify(_g)!==JSON.stringify(S.profile.rhGrace||{})){if(Object.keys(_g).length)S.profile.rhGrace=_g;else delete S.profile.rhGrace;try{saveState();}catch(e){}}}}catch(e){}
   let R=_verifSim(rh);if(_rhAutoUnaccept(rh,R).length)R=_verifSim(rh);
   const fd=k=>new Date(k+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}).replace(/^1 /,'1er ');
-  const head='<div class="sh"></div>'+_navPage('gestion','Tableau Gestion',function(){var r=_rhStored();if(r)rhCompareShow(r);else _navBack();})
+  // recalcul silencieux (ouverture du Suivi, changement du planning) : rien n'est affiché, donc rien d'ajouté à l'historique de navigation
+  const head=silent?'':'<div class="sh"></div>'+_navPage('gestion','Tableau Gestion',function(){var r=_rhStored();if(r)rhCompareShow(r);else _navBack();})
     +'<div class="st" style="display:flex;justify-content:center;text-align:center;margin-bottom:2px">Tableau Gestion</div>';
   const btn='<button class="rv-b2" onclick="rhCompareOpen()">Importer un tableau plus récent</button>';
   if(!R){if(S.profile)delete S.profile.rhCmp;if(silent)return;
