@@ -1972,7 +1972,9 @@ function openHdrMenu(){
   requestAnimationFrame(function(){veil.classList.add('on');m.classList.add('on');});}
 document.addEventListener('click',function(e){if(Date.now()-(window._eatClickAt||0)<500){window._eatClickAt=0;e.stopPropagation();e.preventDefault();}},true);
 // Barre d'onglets (téléphone) : l'onglet allumé suit la fenêtre ouverte
-function _tbGo(t){if(t==='pose'){if(!window._PM)_pmStart(null);return;}if(window._PM){_pmEnd();if(t==='cal')return;} // autre onglet pendant la pose : la pose est quittée
+function _tbGo(t){if(t==='pose'){if(!window._PM){ // la pose se fait sur le calendrier : retour à l'accueil d'abord, quelle que soit la page ouverte
+    if(document.querySelector('#modal-root .overlay')){window._modalBack=null;window._tbRoot=null;closeModal();if(document.querySelector('#modal-root .overlay')){document.getElementById('modal-root').innerHTML='';_unlockBodyScroll();}}
+    _pmStart(null);}return;}if(window._PM){_pmEnd();if(t==='cal')return;} // autre onglet pendant la pose : la pose est quittée
    // déjà en mode pose : on reste (Quitter / Annuler pour sortir)_haptic();
   if(t==='cal'){if(document.querySelector('#modal-root .overlay')){window._modalBack=null;window._tbRoot=null;closeModal();if(document.querySelector('#modal-root .overlay')){document.getElementById('modal-root').innerHTML='';_unlockBodyScroll();}}
     // déjà sur l'accueil : vers aujourd'hui ; déjà sur le mois en cours : actualiser (comme tirer vers le bas)
@@ -2000,7 +2002,7 @@ document.addEventListener('scroll',function(e){var el=e.target,ov=el&&el.closest
   function drop(){if(un){un.remove();un=null;}if(ovC){ovC.style.removeProperty('background');ovC=null;}}
   document.addEventListener('touchstart',function(e){window._edgeOn=false;sh=null;
     if(!_isPhone()||e.touches.length>1)return;var x=e.touches[0].clientX;if(x>24)return;
-    var ov=document.querySelector('#modal-root .overlay.tbsub');if(!ov||!ov.contains(e.target))return;
+    var ov=document.querySelector('#modal-root .overlay.tbsub')||document.querySelector('#modal-root .overlay.tbpage');if(!ov||!ov.contains(e.target))return;
     sh=ov.querySelector('.sheet');sx=x;sy=e.touches[0].clientY;t0=Date.now();lock=0;W=innerWidth;window._edgeOn=true;},{capture:true,passive:true});
   document.addEventListener('touchmove',function(e){if(!window._edgeOn||!sh)return;
     var dx=e.touches[0].clientX-sx,dy=e.touches[0].clientY-sy;
@@ -7694,7 +7696,14 @@ function _saveBootGeo(){try{if(_isLand()){if(!document.querySelector('#modal-roo
   var mbE=document.querySelector('.mbar'),mbR=mbE&&mbE.getBoundingClientRect();
   var mb=mbE?[].filter.call(mbE.querySelectorAll('button'),vis).map(function(e){return RB(e,mbR);}):[],mt=document.getElementById('mtit');
   localStorage.setItem('pl_boot_geo',JSON.stringify({w:innerWidth,h:hd?Math.round(hd.getBoundingClientRect().height):0,hb:hb,mb:mb,mt:mt&&mbR?RB(mt,mbR):null,
-    bar:R(document.querySelector('.mbar')),cal:R(document.querySelector('.cal-wrap')),sm:R(document.getElementById('side-month')),bl:Math.round(bl[0].getBoundingClientRect().left-lyL),b:[].map.call(bl,function(e){var r=e.getBoundingClientRect();return[Math.round(r.top),Math.round(r.height)];})}));}catch(e){}}
+    bar:R(document.querySelector('.mbar')),cal:R(document.querySelector('.cal-wrap')),sm:R(document.getElementById('side-month')),bl:Math.round(bl[0].getBoundingClientRect().left-lyL),b:[].map.call(bl,function(e){var r=e.getBoundingClientRect();return[Math.round(r.top),Math.round(r.height)];}),
+    // contenu de chaque case (titres, cases internes, pastilles, ligne de paie) : le squelette en reprend la forme
+    s:[].map.call(bl,_bootShapes)}));}catch(e){}}
+function _bootShapes(e){var o=e.getBoundingClientRect(),S=[],P=function(r,k){if(r.width<3||r.height<3)return;S.push([Math.round(r.left-o.left),Math.round(r.top-o.top),Math.round(r.width),Math.round(r.height),k]);};
+  try{[].forEach.call(e.querySelectorAll('.sv2-t,.sv2-pay'),function(z){var w=document.createTreeWalker(z,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())){if(!n.textContent.trim())continue;var g=document.createRange();g.selectNodeContents(n);var r=g.getBoundingClientRect();if(r.width)P(r,'t');}});
+    [].forEach.call(e.querySelectorAll('.sv2-col'),function(z){P(z.getBoundingClientRect(),'k');});
+    [].forEach.call(e.querySelectorAll('.sv2-chip'),function(z){P(z.getBoundingClientRect(),'c');});}catch(x){}
+  return S;}
 function _revealBody(){
   setTimeout(_saveBootGeo,1600);
   var b=document.getElementById('boot');if(!b){if(window._ptrDone)window._ptrDone();return;}
