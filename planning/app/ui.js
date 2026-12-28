@@ -6718,7 +6718,9 @@ function init(){
       var bar=bc.querySelector('.bt-bar'),w=document.createElement('div');w.className='bt-ptr';
       w.innerHTML=window._bootSpinSvg||'';if(bar)bar.appendChild(w);
       // phases calculées au moment où la copie apparaît (pulsation et roue en phase avec la page rechargée : pas de saut)
-      setTimeout(function(){bc.style.setProperty('--btd',(-(Date.now()%1300)/1000)+'s');w.style.setProperty('--ph',(-((Date.now()-t0)%P)/1000)+'s');document.body.appendChild(bc);requestAnimationFrame(function(){requestAnimationFrame(function(){bc.style.opacity='1';});});
+      setTimeout(function(){bc.style.setProperty('--btd',(-(Date.now()%1300)/1000)+'s');w.style.setProperty('--ph',(-((Date.now()-t0)%P)/1000)+'s');document.body.appendChild(bc);
+          // silhouette d'après l'accueil tel qu'il est maintenant (la copie date de l'ouverture de l'app)
+          if(!_isLand()){try{_saveBootGeo();if(window._bootGeo)window._bootGeo(bc);}catch(e){}}requestAnimationFrame(function(){requestAnimationFrame(function(){bc.style.opacity='1';});});
         setTimeout(function(){location.reload();},330);},150);
     }
     window._ptrRefresh=function(){doRefresh(true);};
