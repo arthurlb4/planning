@@ -5,18 +5,19 @@ function _isLand(){return _isPhone()&&innerWidth>innerHeight;}
 
 // Coins continus (courbure G2, façon iOS) : coin en super-ellipse (exposant 3,3), au lieu d'un quart de cercle ;
 // découpé en 9 parties (mask-border) : les coins gardent leur forme, les bords s'étirent. Plein (fond) et contours (liserés).
-(function(){var N=3.3,S=100,E=40,pts=function(o,e){var c=[],k,t,q=function(v){return Math.pow(Math.max(v,0),2/N);},P=[];
+(function(){var N=3.3,S=100,E=40,pts=function(o,e,half){var c=[],k,t,q=function(v){return Math.pow(Math.max(v,0),2/N);},P=[];
     for(k=0;k<=12;k++){t=k/12*Math.PI/2;c.push([e*(1-q(Math.cos(t))),e*(1-q(Math.sin(t)))]);}
     var f=function(x){return +x.toFixed(2);};
     c.forEach(function(p){P.push([o+p[0],o+p[1]]);}); // haut-gauche : de (o, o+e) à (o+e, o)
     c.slice().reverse().forEach(function(p){P.push([S-o-p[0],o+p[1]]);}); // haut-droit
     c.forEach(function(p){P.push([S-o-p[0],S-o-p[1]]);}); // bas-droit
     c.slice().reverse().forEach(function(p){P.push([o+p[0],S-o-p[1]]);}); // bas-gauche
+    if(half)P=[[0,0]].concat(P.slice(13,39),[[0,S]]); // côté gauche droit (pastille collée au bord) : coins arrondis à droite seulement
     return 'M'+P.map(function(p){return f(p[0])+' '+f(p[1]);}).join('L')+'Z';},
   svg=function(d){return 'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><path fill-rule="evenodd" d="'+d+'"/></svg>')+'")';},
   ring=function(w){return svg(pts(0,E)+pts(w,E-w));},R=document.documentElement&&document.documentElement.style;if(!R||!R.setProperty)return;
   // 1 px d'écran ≈ 40/24 unités (coin de 24 px, comme un rayon de 16 px en coin continu)
-  R.setProperty('--sqF',svg(pts(0,E)));R.setProperty('--sqR05',ring(.85));R.setProperty('--sqR15',ring(2.5));R.setProperty('--sqR25',ring(4.2));})();
+  R.setProperty('--sqF',svg(pts(0,E)));R.setProperty('--sqH',svg(pts(0,E,1)));R.setProperty('--sqR05',ring(.85));R.setProperty('--sqR15',ring(2.5));R.setProperty('--sqR25',ring(4.2));})();
 var _appVer=(document.querySelector('meta[name="app-version"]')||{}).content||''; // une seule source : la balise app-version
 
 var BASE=location.pathname.indexOf('/planning/')===0?'/planning/':'/'; // ancienne adresse (GitHub Pages, sous /planning/) ou domaine de l'app (à la racine)
@@ -7726,7 +7727,7 @@ function _syncWknNow(root){ // root : seulement ce calendrier (mois voisin prép
       td.style.position='relative';
       td.style.padding='0';
       td.style.background=cellBg;
-      td.innerHTML='<div style="position:absolute;top:'+tdPad+'px;bottom:'+tdPad+'px;left:0;width:calc(100% - 4px);display:flex;align-items:center;justify-content:center;font-size:9px;border-radius:0 var(--r) var(--r) 0;background:'+bg+';color:'+color+';font-weight:'+fw+';z-index:1;box-sizing:border-box">'+num+'</div>';
+      td.innerHTML='<div class="wkb" style="position:absolute;top:'+tdPad+'px;bottom:'+tdPad+'px;left:0;width:calc(100% - 4px);display:flex;align-items:center;justify-content:center;font-size:9px;border-radius:0 var(--r) var(--r) 0;background:'+bg+';color:'+color+';font-weight:'+fw+';z-index:1;box-sizing:border-box">'+num+'</div>';
     });
     if(!root&&window._payWk)_payWk(false);
 }
