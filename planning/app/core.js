@@ -1696,7 +1696,7 @@ function _cvHtml(y,hh){
   var c0=(S.profile&&S.profile.ephSoldeCreatedYM!=null)?S.profile.ephSoldeCreatedYM:2026*12,f0=Math.max(0,c0-y*12);
   var a=[],u=[],b=[],bu=[],i;for(i=0;i<12;i++){a.push(tot(y*12+i));u.push(used[y*12+i]||0);b.push(tot((y-1)*12+i));bu.push(used[(y-1)*12+i]||0);}
   var R=_rendRestYear(y);
-  var hasB=c0<=(y-1)*12&&b.concat(bu).some(function(v){return v>0;}),mx=Math.max.apply(null,R.slice(f0).concat(a.slice(f0)).concat(u.slice(f0)).concat([60])),W=300,H=hh||110,P=6;
+  var hasB=c0<=(y-1)*12&&b.concat(bu).some(function(v){return v>0;}),mx=Math.max.apply(null,R.slice(f0).concat(a.slice(f0)).concat(u.slice(f0)).concat([60])),W=300,H=hh||70,P=6;
   var X=function(i){return W*(i+.5)/12;},Y=function(v){return P+(H-2*P)*(1-v/mx);};
   // trait lissé passant par les points (Catmull-Rom)
   var path=function(v,from,to){var d='',pts=[];for(var k=from;k<=to;k++)pts.push([X(k),Y(v[k])]);
