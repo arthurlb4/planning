@@ -255,12 +255,12 @@ function openCongesModal(){
       <td style="padding:7px 8px;text-align:center">
         <div style="display:flex;align-items:center;justify-content:center;gap:4px">
           <button onclick="adjSoldeAnnee(${y},-1)" style="width:22px;height:22px;border-radius:50%;border:0.5px solid var(--border);background:var(--btn);color:var(--text2);cursor:pointer;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center">−</button>
-          <span id="cpa-solde-${y}" style="font-size:13px;font-weight:500;min-width:28px;text-align:center">${solde} j</span>
+          <span id="cpa-solde-${y}" style="font-size:13px;font-weight:600;min-width:28px;text-align:center">${solde} j</span>
           <button onclick="adjSoldeAnnee(${y},+1)" style="width:22px;height:22px;border-radius:50%;border:0.5px solid var(--border);background:var(--btn);color:var(--text2);cursor:pointer;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center">+</button>
         </div>
       </td>
       <td style="padding:7px 8px;text-align:center;font-size:13px;color:var(--rend-text)">${used} j</td>
-      <td style="padding:7px 8px;text-align:center;font-size:13px;font-weight:500;color:${rest>0?'var(--green)':'var(--text3)'}">${rest} j</td>
+      <td style="padding:7px 8px;text-align:center;font-size:13px;font-weight:600;color:${rest>0?'var(--green)':'var(--text3)'}">${rest} j</td>
     </tr>`;
   });
 
@@ -273,7 +273,7 @@ function openCongesModal(){
       <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Jours mis en réserve depuis le solde annuel</div>
       <div style="display:flex;gap:6px;align-items:center">
         <button onclick="adjCET(-1,${nowY})" style="flex:1;padding:8px;border:0.5px solid var(--border);border-radius:var(--r);background:var(--btn);color:var(--text2);cursor:pointer;font-size:13px">− 1 j</button>
-        <button onclick="adjCET(+1,${nowY})" style="flex:1;padding:8px;border:0.5px solid var(--border2);border-radius:var(--r);background:rgba(95,179,168,.14);color:var(--cet);cursor:pointer;font-size:13px;font-weight:500">+ 1 j CET</button>
+        <button onclick="adjCET(+1,${nowY})" style="flex:1;padding:8px;border:0.5px solid var(--border2);border-radius:var(--r);background:rgba(95,179,168,.14);color:var(--cet);cursor:pointer;font-size:13px;font-weight:600">+ 1 j CET</button>
       </div>
       <div style="font-size:10px;color:var(--text3);margin-top:6px;text-align:center">Mettre en CET retire 1 j du solde de l’année en cours (${nowY})</div>
     </div>`;
@@ -839,7 +839,7 @@ function _renderSideV2(d){window._svD=d; // repris par la page Suivi (téléphon
   var paie='<div class="bloc clk" onclick="_openPayMonth('+d.mym+')">'
     +'<div class="sv2-t"><span>Paie <span style="text-transform:none;letter-spacing:0;font-size:.85em">• variables '+deMois(prevMn)+'</span></span></div>'
     +'<div class="sv2-pay" style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><span class="sv2-lbl" style="font-size:11px">'+(_bu?'Brut du bulletin':'Brut estimé')+'</span>'
-    +'<span style="display:flex;align-items:baseline;gap:7px">'+_ico+'<span class="sv2-val" style="font-size:22px;color:'+(brutOk||_bu?'var(--gold-pay)':'var(--text3)')+'">'+(_bu?fmtEuro(_bu.brut):brutOk?fmtEuro(pt.total):'—')+'</span></span></div>'
+    +'<span style="display:flex;align-items:baseline;gap:7px">'+_ico+'<span class="sv2-val" style="font-size:20px;color:'+(brutOk||_bu?'var(--gold-pay)':'var(--text3)')+'">'+(_bu?fmtEuro(_bu.brut):brutOk?fmtEuro(pt.total):'—')+'</span></span></div>'
     +'</div>';
   v2.innerHTML=soldes+heures+paie;
   // Primes sur une seule ligne : si elles débordent, on réduit leur taille juste ce qu'il faut
@@ -1039,7 +1039,7 @@ function _bulPayPropose(then,all){
     +(D.pfa?'<div class="recap-row" style="font-size:13px;min-height:26px;gap:10px"><span style="color:var(--text3)">PFA</span><span><b>'+(D.pfa.v?'mensuelle':'semestrielle')+'</b><span style="color:var(--text3)"> · bulletin de '+mo(D.pfa.ym)+'</span></span></div>':'')
     +(D.ask?(function(){var rg=D.ask.rng,inR=function(m){if(!rg)return false;for(var y=rg.a;y<=rg.b;y++)if(y%12===m)return true;return false;};
       return '<div class="recap-row" style="font-size:13px;min-height:34px;gap:10px"><span style="color:var(--text3)">Mois d’anniversaire'+(rg?'<span style="display:block;font-size:11px">entre '+MC[rg.a%12]+' et '+MC[rg.b%12]+' d’après les bulletins</span>':'')+'</span>'
-        +'<select id="_bp-anni" style="height:30px;border:0.5px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text);font-size:13px;padding:0 6px"><option value="">—</option>'
+        +'<select id="_bp-anni" style="height:30px;border:0.5px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text);font-size:13px;padding:0 6px"><option value="">—</option>'
         +ML.map(function(n,m){return {n:n,m:m};}).sort(function(a,b){return inR(b.m)-inR(a.m)||a.m-b.m;}).map(function(o){return '<option value="'+o.m+'">'+o.n+(inR(o.m)?' ·':'')+'</option>';}).join('')
         +'<option value="-2">Je ne sais pas</option></select></div>';})():'')
     +(D.anc?'<div class="recap-row" style="font-size:13px;min-height:26px;gap:10px"><span style="color:var(--text3)">Ancienneté</span><span><b>'+D.anc.y+' ans</b><span style="color:var(--text3)"> en '+MCs[D.anc.ym%12]+' '+Math.floor(D.anc.ym/12)+(D.anc.mo!=null?' · anniv. '+MC[D.anc.mo]:'')+'</span></span></div>':'');
@@ -1150,7 +1150,7 @@ function openPaniersModal(){
       const days=wmap[wk],id='_pa'+(++_pid2);
       h+='<div onclick="_ptog(\''+id+'\')" style="font-size:11px;padding:5px 0;border-bottom:0.5px solid var(--border2);cursor:pointer">'
         +'<div style="display:flex;justify-content:space-between;margin-bottom:0">'
-        +'<span style="font-weight:500;color:var(--text)"><span id="'+id+'c" style="display:inline-block;transition:transform .15s;margin-right:4px">›</span>Semaine '+wk+'</span>'
+        +'<span style="font-weight:600;color:var(--text)"><span id="'+id+'c" style="display:inline-block;transition:transform .15s;margin-right:4px">›</span>Semaine '+wk+'</span>'
         +'<span style="color:var(--text2)">'+days.length+'j</span>'
         +'</div>'
         +'<div id="'+id+'" style="display:none">'
@@ -1297,8 +1297,8 @@ function _suiviFacts(c,o,E,raw){var L=[],RW=[],M=function(ym){return _deMois(ym)
 // Paie de l'année (calendrier des bulletins) : tous les mois de l'année, toucher un mois ouvre sa page Paie
 // Contrôle : heures sup comptées (année passée et en cours) comparées aux deux méthodes de l'app, pour les mois où un jour changé les fait différer
 function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).concat(_hsMethRows(y));}catch(e){}if(!R.length)return '';
-  var MY=function(W){return ML[W%12]+' '+String(Math.floor(W/12)).slice(2);},sm='font-size:12px;color:var(--text3);line-height:1.4',cw='width:56px;text-align:right;flex:none';
-  var nD=0,nH=0,tE=0,tH=0,c=function(v,p){var ok=Math.abs(v-p)<1;return '<b style="'+cw+';'+(ok?'color:var(--green)':'color:var(--text2);font-weight:500')+'">'+fmtMin(v)+(ok?' ✓':'')+'</b>';};
+  var MY=function(W){return ML[W%12]+' '+String(Math.floor(W/12)).slice(2);},sm='font-size:13px;color:var(--text3);line-height:1.4',cw='width:56px;text-align:right;flex:none';
+  var nD=0,nH=0,tE=0,tH=0,c=function(v,p){var ok=Math.abs(v-p)<1;return '<b style="'+cw+';'+(ok?'color:var(--green)':'color:var(--text2);font-weight:600')+'">'+fmtMin(v)+(ok?' ✓':'')+'</b>';};
   // écart : « Hors bornes » − « Durée » (en heures de rendus, sinon en euros)
   var rows=R.map(function(r){var dD=Math.abs(r.dur-r.paid),dH=Math.abs(r.hor-r.paid);if(dD<dH)nD++;else if(dH<dD)nH++;
     var lo=r.gap?(r.rd?(tH+=r.gap,fmtMin(r.gap)):(tE+=r.eur,fmtEuro(r.eur))):'–';
@@ -1311,18 +1311,18 @@ function _hsMethHtml(){var R=[],y=NOW.getFullYear();try{R=_hsMethRows(y-1).conca
   return '<div class="ct-t">Heures sup : calcul de la paie</div><div class="hd-card" style="margin:0 0 14px">'
     +'<div style="font-size:13px;color:var(--text2);line-height:1.45">'+v+'.'+(ks?' Avec le calcul « Hors bornes », le manque à gagner est de :':'')+'</div>'
     +(ks?'<div class="svr-ks" style="margin-top:10px">'+ks+'</div>':'')
-    +'<div style="display:flex;align-items:center;gap:4px;margin-top:8px;font-size:12px;color:var(--text3);cursor:pointer" onclick="var d=this.nextElementSibling,o=d.style.display===\'none\';d.style.display=o?\'\':\'none\';this.querySelector(\'i\').style.transform=o?\'rotate(90deg)\':\'\'"><i class="ti ti-chevron-right" style="transition:transform .2s"></i>Détail par mois</div>'
+    +'<div style="display:flex;align-items:center;gap:4px;margin-top:8px;font-size:13px;color:var(--text3);cursor:pointer" onclick="var d=this.nextElementSibling,o=d.style.display===\'none\';d.style.display=o?\'\':\'none\';this.querySelector(\'i\').style.transform=o?\'rotate(90deg)\':\'\'"><i class="ti ti-chevron-right" style="transition:transform .2s"></i>Détail par mois</div>'
     +'<div style="display:none;margin-top:6px"><div style="'+sm+';margin-bottom:8px">Comptées : bulletin, ou tableau de gestion pour les rendus. Écart : Hors bornes − Durée.</div>'
     +'<div class="sv-pr" style="cursor:default;font-size:11px;color:var(--text3)"><span class="l">variables de</span><span style="'+cw+'">comptées</span><span style="'+cw+'">Durée</span><span style="'+cw+'">Hors bornes</span><span style="width:72px;text-align:right;flex:none">écart</span></div>'
     +rows+'</div></div>';}
 function openBulletinsCal(y){
   if(y==null)y=window._svYear||NOW.getFullYear();window._svYear=y;
-  var arr='font-size:18px;padding:0 10px;color:var(--text2);cursor:pointer;user-select:none';
+  var arr='font-size:17px;padding:0 10px;color:var(--text2);cursor:pointer;user-select:none';
   if(!document.body.classList.contains('modal-open'))_lockBodyScroll();
   document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet tabmod"><div class="sh"></div>'
     +_navPage('paie',function(){return 'Paie '+(window._svYear||NOW.getFullYear());},function(){openBulletinsCal(window._svYear);})
     +'<div class="st" style="display:flex;align-items:center;justify-content:space-between"><span style="'+arr+'" onclick="_svYearGo('+(y-1)+')">‹</span><span>Paie '+y+'</span><span style="'+arr+'" onclick="_svYearGo('+(y+1)+')">›</span></div><div id="sv-sal">'+_svSalHtml(y)+'</div>'
-    +'<div style="display:flex;gap:8px;margin:14px 12px 14px"><button onclick="window._bulFrom=\'recap\';importBulletins()" style="white-space:nowrap;font-size:11px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--btn);cursor:pointer;font-family:var(--font);color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>Importer des bulletins</button>'
+    +'<div style="display:flex;gap:8px;margin:14px 12px 14px"><button onclick="window._bulFrom=\'recap\';importBulletins()" style="white-space:nowrap;font-size:11px;padding:6px 12px;border:1px solid var(--border);border-radius:10px;background:var(--btn);cursor:pointer;font-family:var(--font);color:var(--text2)"><i class="ti ti-file-import" style="margin-right:4px"></i>Importer des bulletins</button>'
       +'</div>'
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
   _swipeNav(function(nd){window._svYear=y+nd;openBulletinsCal(y+nd);},_navBackFn()); // glisser : année voisine ; depuis le bord gauche : page précédente
@@ -1377,7 +1377,7 @@ function openRecapModal(){
       const val=type==='cg'?calcCongesUsedForKeys(days,cgKeys)+' j':fmtMin(days.reduce(function(s,k){return s+getDur(new Date(k+'T12:00:00'));},0));
       const color=type==='cg'?'var(--green)':'var(--rend-text)';
       const detail=days.map(function(k){const d=new Date(k+'T12:00:00');return'<div style="display:flex;justify-content:space-between;font-size:11px;padding:2px 0;color:var(--text2)"><span>'+fmtDate(d)+'</span>'+(type==='rend'?'<span>'+fmtMin(getDur(d))+'</span>':'')+'</div>';}).join('');
-      return'<div style="margin-bottom:2px"><div data-tid="r-'+type+'-'+ym+'" style="display:flex;justify-content:space-between;cursor:pointer;padding:5px 0;border-bottom:0.5px solid var(--border2)" onclick="toggleRecapMonth(this)"><span style="font-size:13px;color:var(--text2)">'+MC[m]+' '+y+'</span><span style="font-size:13px;font-weight:500;color:'+color+'">'+val+' ▸</span></div><div id="r-'+type+'-'+ym+'" style="display:none;padding:4px 0 4px 8px">'+detail+'</div></div>';
+      return'<div style="margin-bottom:2px"><div data-tid="r-'+type+'-'+ym+'" style="display:flex;justify-content:space-between;cursor:pointer;padding:5px 0;border-bottom:0.5px solid var(--border2)" onclick="toggleRecapMonth(this)"><span style="font-size:13px;color:var(--text2)">'+MC[m]+' '+y+'</span><span style="font-size:13px;font-weight:600;color:'+color+'">'+val+' ▸</span></div><div id="r-'+type+'-'+ym+'" style="display:none;padding:4px 0 4px 8px">'+detail+'</div></div>';
     }).join('');
   }
 
@@ -1681,10 +1681,10 @@ function openDay(key){
   var _plusBtn='';
   // Modifier, et en dessous le retour à l'original, même largeur (ils ne cachent plus le titre)
   _renduBtn='<div style="float:right;margin:-3px 0 0 10px;display:flex;flex-direction:column;gap:6px;align-items:stretch">'+_plusBtn+'<button class="adj-pill" style="width:auto;padding:0 14px;height:28px;font-size:13px;flex-shrink:0" onclick="event.stopPropagation();openCustomVacModal()">Modifier</button>'+_rst+'</div>';
-  var _exrHtml=_exr?'<div style="margin-top:8px;padding:7px 10px;border-radius:8px;background:rgba(150,180,100,.10);border:0.5px solid rgba(150,180,100,.25);display:flex;align-items:center;gap:8px;font-size:13px">'
+  var _exrHtml=_exr?'<div style="margin-top:8px;padding:7px 10px;border-radius:10px;background:rgba(150,180,100,.10);border:0.5px solid rgba(150,180,100,.25);display:flex;align-items:center;gap:8px;font-size:13px">'
     +'<i class="ti ti-clock-plus" style="font-size:15px;color:var(--rend-text)"></i><span style="flex:1;color:var(--text2)">Heures de rendu acquises'+(_exr.label?' · '+String(_exr.label).replace(/</g,'&lt;'):'')+'</span><b style="color:var(--rend-text)">+'+fmtMin(_exr.dur)+'</b></div>':'';
   var _dp=(S.dayPrimes||{})[key];if(_dp&&_dp.amt>0&&epvHtml)epvHtml=epvHtml.replace('</div>',' · <span style="color:var(--gold-pay)">'+(_dp.lbl||'Prime')+' '+fmtEuro(_dp.amt)+'</span></div>');
-  var _noteHtml=_note?'<div onclick="event.stopPropagation();openNoteModal(\''+key+'\')" style="cursor:pointer;margin-top:8px;padding:7px 10px;border-radius:8px;background:rgba(255,250,243,.05);font-size:13px;color:var(--text2);line-height:1.4;display:flex;gap:7px"><i class="ti ti-note" style="font-size:15px;color:var(--text3);margin-top:1px"></i><span style="white-space:pre-wrap;word-break:break-word"></span></div>':'';
+  var _noteHtml=_note?'<div onclick="event.stopPropagation();openNoteModal(\''+key+'\')" style="cursor:pointer;margin-top:8px;padding:7px 10px;border-radius:10px;background:rgba(255,250,243,.05);font-size:13px;color:var(--text2);line-height:1.4;display:flex;gap:7px"><i class="ti ti-note" style="font-size:15px;color:var(--text3);margin-top:1px"></i><span style="white-space:pre-wrap;word-break:break-word"></span></div>':'';
   var _wlk=dk(getMonday(date)),_wlHtml=S.weekLines&&S.weekLines[_wlk]!=null?'<div style="font-size:11px;color:#c88048;margin-top:3px">\u21c4 Semaine échangée : S'+(lineIdx(getMonday(date))+1)+' au lieu de S'+(_lineIdxBase(getMonday(date))+1)+'</div>':'';
   var _dayBox='';
   if(vac&&vac!=='RH'&&!absent&&VAC[vac]){
@@ -2229,8 +2229,8 @@ function gestMailSend(){
   var m=_gmBuild(R,H,P,X,Mo);_gmCopyPage(m.sub,m.body);}
 // Mail rédigé : texte affiché avec son bouton Copier (à coller dans la messagerie)
 function _gmCopyPage(sub,body){window._gmM={sub:sub,body:body};
-  var fs='width:100%;box-sizing:border-box;font:inherit;font-size:14px;color:var(--text);background:var(--bg2,rgba(255,255,255,.04));border:0.5px solid var(--border);border-radius:10px;padding:10px 12px';
-  var lb=function(t,w){return '<div style="display:flex;align-items:center;justify-content:space-between;margin:12px 2px 6px"><span style="font-size:12px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em">'+t+'</span><button class="mb" style="flex:none;padding:6px 14px;font-size:13px" onclick="_gmCopy(\''+w+'\',this)">Copier</button></div>';};
+  var fs='width:100%;box-sizing:border-box;font:inherit;font-size:15px;color:var(--text);background:var(--bg2,rgba(255,255,255,.04));border:0.5px solid var(--border);border-radius:10px;padding:10px 12px';
+  var lb=function(t,w){return '<div style="display:flex;align-items:center;justify-content:space-between;margin:12px 2px 6px"><span style="font-size:13px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em">'+t+'</span><button class="mb" style="flex:none;padding:6px 14px;font-size:13px" onclick="_gmCopy(\''+w+'\',this)">Copier</button></div>';};
   document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet"><div class="sh"></div><div class="st">Mail au gestionnaire</div>'
     +'<div style="font-size:13px;color:var(--text2);line-height:1.4">Le texte est copié : collez-le dans votre messagerie.</div>'
     +lb('Texte','body')+'<div id="gm-body" style="'+fs+';white-space:pre-wrap;line-height:1.45;-webkit-user-select:text;user-select:text">'+_h(body)+'</div>'
@@ -2404,7 +2404,7 @@ function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('p
   if(!document.getElementById('pm-cap')){var c=document.createElement('div');c.id='pm-cap';c.innerHTML='<span class="pm-dot"></span>Mode pose<button type="button" onclick="_pmEnd()">Quitter</button>';document.body.appendChild(c);}
   b.innerHTML='<div class="pm-mo"><button type="button" onclick="_pmMonth(-1)" aria-label="Mois précédent"><i class="ti ti-chevron-left"></i></button><b id="pm-mt">'+MC[curM]+' '+curY+'</b><button type="button" onclick="_pmMonth(1)" aria-label="Mois suivant"><i class="ti ti-chevron-right"></i></button></div>'
     +'<div class="cv-seg" id="pm-type">'+[['cg','Congé'],['rend','Rendu'],['absent','Absence'],['del','Retirer']].map(function(x){return '<button type="button" data-v="'+x[0]+'"'+(P.type===x[0]?' class="on"':'')+' onclick="_pmType(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'
-    +(P.type==='cg'?'<div class="cv-seg" id="pm-cgt" style="margin-top:6px">'+Object.keys(CG_T).map(function(t){return [t,CG_TS[t]];}).map(function(x){return '<button type="button" style="font-size:12px;padding-left:2px;padding-right:2px;line-height:1.25" data-v="'+x[0]+'"'+(P.cgT===x[0]?' class="on"':'')+' onclick="_pmCgT(\''+x[0]+'\')">'+x[1]+'<span class="pm-n" data-t="'+x[0]+'" style="display:block;font-size:11px;font-family:var(--font-num)"></span></button>';}).join('')+'</div>':'')
+    +(P.type==='cg'?'<div class="cv-seg" id="pm-cgt" style="margin-top:6px">'+Object.keys(CG_T).map(function(t){return [t,CG_TS[t]];}).map(function(x){return '<button type="button" style="font-size:13px;padding-left:2px;padding-right:2px;line-height:1.25" data-v="'+x[0]+'"'+(P.cgT===x[0]?' class="on"':'')+' onclick="_pmCgT(\''+x[0]+'\')">'+x[1]+'<span class="pm-n" data-t="'+x[0]+'" style="display:block;font-size:11px;font-family:var(--font-num)"></span></button>';}).join('')+'</div>':'')
     +(P.type==='absent'?'<div id="pm-exc" style="margin-top:8px">'+_poseExcHtml(new Date((P.last||dk(NOW))+'T12:00:00'))+'</div>':'')
     +'<div id="pm-sum"></div>'
     +'<div class="pm-btns"><button type="button" class="mb" id="pm-week" onclick="_pmWeek()"'+(P.last?'':' disabled')+'>Semaine</button><button type="button" class="mb" onclick="_pmEnd()">Annuler</button><button type="button" class="mb pri" onclick="_pmGo()">Valider</button></div>';
@@ -2705,7 +2705,7 @@ function _rhOrigHtml(wb){var ws=wb.worksheets[0];if(!ws)return '';
         +(fill?';background:'+fill:'')+(col?';color:'+col:'')+(f.bold?';font-weight:700':'')+(f.italic?';font-style:italic':'')+(f.underline?';text-decoration:underline':'')+(f.size&&f.size!==11?';font-size:'+Math.round(f.size*1.333)+'px':'');
       h+='<td'+(sp?' rowspan="'+sp[0]+'" colspan="'+sp[1]+'"':'')+' style="'+css+'">'+_h(t)+'</td>';}
     h+='</tr>';}
-  return '<div style="overflow:auto;-webkit-overflow-scrolling:touch;max-height:62vh;border-radius:12px;background:#fff">'+h+'</table></div>';}
+  return '<div style="overflow:auto;-webkit-overflow-scrolling:touch;max-height:62vh;border-radius:10px;background:#fff">'+h+'</table></div>';}
 async function _rhRenderOriginal(){var box=document.getElementById('rh-orig');if(!box)return;var at=(S.profile.rhFile||{}).at;
   try{if(!window._rhOrig||window._rhOrig.at!==at){
       var j=await (await fetch(CLOUD_API+'/file/rh/get',{method:'POST',headers:cloudHeaders(),body:JSON.stringify({profileId:_aid})})).json(),fr=j&&j.file;if(!fr)throw new Error('absent');
@@ -2720,7 +2720,7 @@ function _rhView(){var rh=_rhStored();if(!rh){_infoToast('Aucun tableau gardé')
   L.style.cssText='position:fixed;inset:0;z-index:1200;background:var(--bg0);display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
   L.innerHTML='<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:0.5px solid var(--border2)"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">Tableau du '+ed.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+'</div>'
     +(o.name?'<div style="font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+_h(o.name)+'</div>':'')+'</div>'
-    +'<button onclick="_rhViewClose()" aria-label="Fermer" style="flex:none;width:34px;height:34px;border-radius:50%;border:none;background:var(--btn);color:var(--text);font-size:18px;cursor:pointer"><i class="ti ti-x"></i></button></div>'
+    +'<button onclick="_rhViewClose()" aria-label="Fermer" style="flex:none;width:34px;height:34px;border-radius:50%;border:none;background:var(--btn);color:var(--text);font-size:17px;cursor:pointer"><i class="ti ti-x"></i></button></div>'
     +'<div id="rh-orig" style="flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 12px">'+(window._rhOrig&&S.profile.rhFile&&window._rhOrig.at===S.profile.rhFile.at?window._rhOrig.html:'<div style="padding:30px 0;text-align:center;font-size:13px;color:var(--text3)">Ouverture du fichier…</div>')+'</div>';
   document.body.appendChild(L);document.body.classList.add('rh-full-on');
   if(L.animate)L.animate([{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.9,.3,1)'});
@@ -3526,7 +3526,7 @@ function toggleHistPanel(btn){
     const sinceYM=y*12+m;
     const val=h[key];
     const isFuture=sinceYM>TODAY_YM;
-    const badge=isFuture?'<span style="font-size:10px;background:var(--gold-l);color:var(--gold-dark);padding:1px 5px;border-radius:8px;margin-left:4px">à venir</span>':'';
+    const badge=isFuture?'<span style="font-size:10px;background:var(--gold-l);color:var(--gold-dark);padding:1px 5px;border-radius:10px;margin-left:4px">à venir</span>':'';
     return '<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0">'
       +'<span style="font-size:11px;color:var(--text2)">'+MC[m]+' '+y+'</span>'
       +'<div style="display:flex;align-items:center"><span style="font-size:11px;color:var(--text3)">'+(val?'activé':'désactivé')+'</span>'+badge+'</div>'
@@ -3573,7 +3573,7 @@ function openMonthSettingsModal(mym){
     const k=keys[i],id=ids[i],lbl=labels[i];
     const hasBp=!!_smhGet(k,mym);
     return '<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-top:0.5px solid var(--border2)">'
-      +'<span style="font-size:13px;color:var(--text2)">'+lbl+(hasBp?'<span style="margin-left:6px;font-size:10px;padding:1px 5px;border-radius:8px;background:var(--blue);color:#fff">●</span>':'')+'</span>'
+      +'<span style="font-size:13px;color:var(--text2)">'+lbl+(hasBp?'<span style="margin-left:6px;font-size:10px;padding:1px 5px;border-radius:10px;background:var(--blue);color:#fff">●</span>':'')+'</span>'
       +'<label class="tgl"><input type="checkbox" id="mo-'+id+'"'+(eff[k]?' checked':'')+'><span class="tgl-s"></span></label>'
       +'</div>';
   }
@@ -3651,7 +3651,7 @@ function openAnnualSettingsModal(y,dir){
     const ymTotal=(gm.dim||0)+(gm.rh||0)+(gm.fer||0)+(gm.hs||0)+(gm.ram||0)+(gm.extra||0);
     rows+='<tr data-row="'+ym+'" style="border-top:0.5px solid var(--border2);background:'+rowBg+'">'
       +'<td data-ym="'+ym+'" style="padding:4px;cursor:pointer;user-select:none" onclick="toggleAnnualSel('+ym+')">'
-      +'<div style="display:inline-block;padding:2px 7px;border-radius:8px;font-size:11px;font-weight:500;background:'+pillBg+';color:'+pillColor+'">'+ML[m]+'</div>'
+      +'<div style="display:inline-block;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:600;background:'+pillBg+';color:'+pillColor+'">'+ML[m]+'</div>'
       +'</td>';
     for(let k=0;k<4;k++){
       const key=keys[k];
@@ -3693,9 +3693,9 @@ function openAnnualSettingsModal(y,dir){
     +'</tr></tfoot>';
   // Column headers with Total
   const _allSel12=Array.from({length:12},(_,m)=>y*12+m).every(ym=>_annualSel.has(ym));
-  const colHeaders='<th style="padding:4px;text-align:left"><button onclick="selectAllAnnual()" style="font-size:11px;padding:2px 7px;border-radius:6px;font-family:var(--font);font-weight:500;cursor:pointer;border:'+(_allSel12?'none':'0.5px solid var(--border)')+';background:'+(_allSel12?'var(--blue)':'rgba(128,128,128,.13)')+';color:'+(_allSel12?'#fff':'var(--text2)')+'">Tout</button></th>'
-    +keys.map((_,i)=>'<th style="padding:4px 2px;font-size:10px;color:var(--text3);font-weight:500;text-align:center">'+hdrs[i]+'</th>').join('')
-    +'<th style="padding:4px 6px 4px 2px;font-size:10px;color:var(--text3);font-weight:500;text-align:right">Total</th>';
+  const colHeaders='<th style="padding:4px;text-align:left"><button onclick="selectAllAnnual()" style="font-size:11px;padding:2px 7px;border-radius:6px;font-family:var(--font);font-weight:600;cursor:pointer;border:'+(_allSel12?'none':'0.5px solid var(--border)')+';background:'+(_allSel12?'var(--blue)':'rgba(128,128,128,.13)')+';color:'+(_allSel12?'#fff':'var(--text2)')+'">Tout</button></th>'
+    +keys.map((_,i)=>'<th style="padding:4px 2px;font-size:10px;color:var(--text3);font-weight:600;text-align:center">'+hdrs[i]+'</th>').join('')
+    +'<th style="padding:4px 6px 4px 2px;font-size:10px;color:var(--text3);font-weight:600;text-align:right">Total</th>';
   // Action buttons — fixed height container (no dotsRow, dots are in tfoot)
   var actionContent='';
   if(_hasSel){
@@ -3723,9 +3723,9 @@ function openAnnualSettingsModal(y,dir){
     +'<button onclick="_annualSel.clear();openSettingsModal(2)" style="background:transparent;border:none;color:var(--blue);cursor:pointer;font-size:11px;padding:0;display:flex;align-items:center;gap:3px">‹ Paramètres</button>'
     +'</div>'
     +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">'
-    +'<button onclick="_annualSel.clear();openAnnualSettingsModal('+(y-1)+',\'prev\')" style="background:transparent;border:none;color:var(--text2);cursor:pointer;font-size:18px;padding:0 8px">‹</button>'
+    +'<button onclick="_annualSel.clear();openAnnualSettingsModal('+(y-1)+',\'prev\')" style="background:transparent;border:none;color:var(--text2);cursor:pointer;font-size:17px;padding:0 8px">‹</button>'
     +'<span onclick="jumpToCurrentYear()" style="font-size:16px;font-weight:600;cursor:pointer;padding:2px 10px;border-radius:6px;background:rgba(128,128,128,.1)">'+y+'</span>'
-    +'<button onclick="_annualSel.clear();openAnnualSettingsModal('+(y+1)+',\'next\')" style="background:transparent;border:none;color:var(--text2);cursor:pointer;font-size:18px;padding:0 8px">›</button>'
+    +'<button onclick="_annualSel.clear();openAnnualSettingsModal('+(y+1)+',\'next\')" style="background:transparent;border:none;color:var(--text2);cursor:pointer;font-size:17px;padding:0 8px">›</button>'
     +'</div>'
     +'<div class="annual-tbl-wrap">'
     +'<table style="width:100%;border-collapse:collapse;table-layout:fixed">'
@@ -4061,7 +4061,7 @@ function _ephRowsHtml(yms,limit,sv){
     rendRows+='<div class="eph-urow clk'+(isExp?' expired':'')+(isFut?' fut':'')+'" onclick="_rdOpenMonth('+ym+',this)">'
       +'<div class="eph-u-mc">'+ML2[m]+' '+String(y).slice(2)+'</div>'
       +'<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;margin-right:14px">'
-      +'<div class="eph-u-flow" style="display:flex;align-items:center;justify-content:space-between"><div>'+((S.monet||{})[ym]?'<span style="color:#e0b050;font-size:11px;margin-right:4px">€ '+fmtMin(S.monet[ym].min)+'</span>':'')+'<span style="color:var(--blue);font-size:11px">'+fmtMin(orig)+'</span><span style="color:var(--text3);font-size:11px;margin:0 2px">→</span><span style="font-weight:500;color:'+availColor+'">'+fmtMin(avail)+'</span>'+'</div></div>'
+      +'<div class="eph-u-flow" style="display:flex;align-items:center;justify-content:space-between"><div>'+((S.monet||{})[ym]?'<span style="color:#e0b050;font-size:11px;margin-right:4px">€ '+fmtMin(S.monet[ym].min)+'</span>':'')+'<span style="color:var(--blue);font-size:11px">'+fmtMin(orig)+'</span><span style="color:var(--text3);font-size:11px;margin:0 2px">→</span><span style="font-weight:600;color:'+availColor+'">'+fmtMin(avail)+'</span>'+'</div></div>'
       // Une seule barre : longueur = heures acquises ; partie déjà utilisée en gris, reste coloré selon l'urgence
       // (vert : a le temps, y compris fin du mois prochain ; orange : expire ce mois-ci ; rouge : perdu ; pâle : mois à venir)
       +'<div class="eph-bw"><div class="eph-b2" style="width:'+origPct+'%;background:rgba(255,250,243,.16)"></div><div class="eph-b" style="width:'+(isExp&&lostMinM>0?Math.round(lostMinM/maxV*100):barPct)+'%;background:'+_urgC+'"></div></div>'
@@ -4201,12 +4201,12 @@ function openMergedRenduCgModal(limit,tab){
   const _pPast=totalBrut>0?consumedByPast/totalBrut*100:0;
   const _pFut=totalBrut>0?reserved/totalBrut*100:0;
   const _pDispo=100-_pPast-_pFut;
-  const _thS='padding:6px 8px;font-size:10px;font-weight:500;color:var(--text3);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;border-bottom:0.5px solid var(--border2)';
+  const _thS='padding:6px 8px;font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;border-bottom:0.5px solid var(--border2)';
   const _tableRows=genSnapshot.map(function(e){
     const actif=_as1Map[e.ym]||0,consumed=e.amount-actif;
     const ey=Math.floor(e.expYm/12),em=e.expYm%12;
     return '<tr style="border-bottom:0.5px solid var(--border2)">'
-      +'<td style="padding:5px 8px;color:var(--text2);font-weight:500;white-space:nowrap">'+MCs[e.ym%12]+' '+String(Math.floor(e.ym/12)).slice(2)+'</td>'
+      +'<td style="padding:5px 8px;color:var(--text2);font-weight:600;white-space:nowrap">'+MCs[e.ym%12]+' '+String(Math.floor(e.ym/12)).slice(2)+'</td>'
       +'<td style="padding:5px 8px;font-size:10px;color:var(--text3);white-space:nowrap">'+MCs[em]+' '+String(ey).slice(2)+'</td>'
       +'<td style="padding:5px 8px;text-align:right;white-space:nowrap">'+fmtMin(e.amount)+'</td>'
       +'<td style="padding:5px 8px;text-align:right;color:'+(consumed>0?'var(--red)':'var(--text3)')+';white-space:nowrap">'+(consumed>0?'−'+fmtMin(consumed):'—')+'</td>'
@@ -4215,8 +4215,8 @@ function openMergedRenduCgModal(limit,tab){
   }).join('')||'<tr><td colspan="5" style="font-size:10px;color:var(--text3);padding:6px 0">Aucune heure active</td></tr>';
   const _rdTableRows=Object.keys(_rdByYm).map(Number).sort().map(function(ym){
     return '<tr style="border-bottom:0.5px solid var(--border2)">'
-      +'<td style="padding:5px 8px;color:var(--text2);font-weight:500;white-space:nowrap">'+MCs[ym%12]+' '+String(Math.floor(ym/12)).slice(2)+'</td>'
-      +'<td style="padding:5px 8px;text-align:right;color:var(--red);font-weight:500;white-space:nowrap">−'+fmtMin(_rdByYm[ym])+'</td>'
+      +'<td style="padding:5px 8px;color:var(--text2);font-weight:600;white-space:nowrap">'+MCs[ym%12]+' '+String(Math.floor(ym/12)).slice(2)+'</td>'
+      +'<td style="padding:5px 8px;text-align:right;color:var(--red);font-weight:600;white-space:nowrap">−'+fmtMin(_rdByYm[ym])+'</td>'
       +'</tr>';
   }).join('');
   const dispoDetailHtml=''
@@ -4368,7 +4368,7 @@ function openMergedRenduCgModal(limit,tab){
   const _noStartHtml=_noStart?'<div class="rv-ok" style="margin-bottom:10px;align-items:flex-start"><i class="ti ti-info-circle" style="color:var(--blue);margin-top:1px"></i><div style="flex:1">Aucun solde de départ : les heures ci-dessous partent de zéro. Importez votre tableau Gestion pour partir de vos vraies heures.'
     +'<button class="mb pri" style="display:block;margin-top:8px;padding:7px 14px;font-size:13px" onclick="event.stopPropagation();rhOpenFrom(\'rendus\')">Importer le tableau Gestion</button></div></div>':'';
   const dispoBoxHtml=_noStartHtml+'<div class="hd3"><div class="hd3-cs">'
-    +_hdC(_viewedYM===TODAY_YM?'libres à poser':'libres '+_enVm,fmtMin(dispoMois)+(_resAmt>1?'<small style="display:block;font-size:11px;font-weight:500;color:var(--amber);margin-top:1px">+'+fmtMin(_resAmt)+' sous réserve</small>':''),dispoColor)
+    +_hdC(_viewedYM===TODAY_YM?'libres à poser':'libres '+_enVm,fmtMin(dispoMois)+(_resAmt>1?'<small style="display:block;font-size:11px;font-weight:600;color:var(--amber);margin-top:1px">+'+fmtMin(_resAmt)+' sous réserve</small>':''),dispoColor)
     +(_expAmt>0?_hdC((_viewedYM<TODAY_YM?'perdu fin ':'expire en ')+_MSd[_viewedYM%12],fmtMin(_expAmt),'var(--red)'):_repAmt>0?_hdC('reporté en '+_MSd[_viewedYM%12],fmtMin(_repAmt),'var(--green)'):_hdC('expire en '+_MSd[_viewedYM%12],'—','var(--text3)'))
     +_hdC('matelas',matelasVal>0?fmtMin(matelasVal):'—',matelasVal>0?'var(--blue)':'var(--text3)')
     +'</div></div>'
@@ -4389,7 +4389,7 @@ function openMergedRenduCgModal(limit,tab){
     +'</div>'
     +_expireCol
     +'</div>';
-  const tabBtnS='flex:1;padding:8px 4px;font-size:13px;border:none;cursor:pointer;border-radius:8px;text-align:center;';
+  const tabBtnS='flex:1;padding:8px 4px;font-size:13px;border:none;cursor:pointer;border-radius:10px;text-align:center;';
   // titre suivant l'onglet affiché au moment où une autre page s'ouvre par-dessus
   const _rcgNb=_navPage('rcg',function(){return ['Rendus','Congés','Contrôle'][window._rcgShown||0];},function(){openMergedRenduCgModal(6,window._rcgShown||0);});
   _rcgWrite(
@@ -4398,7 +4398,7 @@ function openMergedRenduCgModal(limit,tab){
     +'<div class="stabs-row">'
     +'<div class="stabs-sp"></div>'
     +'<div class="stabs-bar">'
-    +'<div id="rcp-pill" class="seg-pill" style="position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 10px) / 3);border-radius:8px;background:var(--bg2);box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s ease;pointer-events:none;z-index:-1"></div>'
+    +'<div id="rcp-pill" class="seg-pill" style="position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 10px) / 3);border-radius:10px;background:var(--bg2);box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s ease;pointer-events:none;z-index:-1"></div>'
     +'<button id="rcp-2" onclick="rcgTab(2)" style="'+tabBtnS+'background:transparent;font-weight:400;color:var(--seg-tx)">Contrôle</button>'
     +'<button id="rcp-0" onclick="rcgTab(0)" style="'+tabBtnS+'background:transparent;font-weight:600;color:var(--seg-tx-on)">Rendus</button>'
     +'<button id="rcp-1" onclick="rcgTab(1)" style="'+tabBtnS+'background:transparent;font-weight:400;color:var(--seg-tx)">Congés</button>'
@@ -4601,7 +4601,7 @@ function openDetailMois(mym){
       {label:'Heures supp.',val:hsHS,color:'var(--blue)'},
       {label:'Ramenée',val:hsRam,color:'var(--gold-dark)'},
     ].filter(r=>r.val>0);
-    return'<div style="font-size:11px;padding:5px 0;border-bottom:0.5px solid var(--border2)">'      +'<div style="display:flex;justify-content:space-between;margin-bottom:3px">'      +'<span style="font-weight:500;color:var(--text)">Semaine '+getISOWeek(mon)+(note?' <span style="font-size:10px;font-weight:400;color:var(--text3)">'+note+'</span>':'')+'</span>'      +'<b style="color:var(--text2)">+'+fmtMin(total)+'</b></div>'      +partRows.map(r=>'<div style="display:flex;justify-content:space-between;padding:1px 0 1px 8px">'        +'<span style="color:var(--text3)">'+r.label+'</span>'        +'<span style="color:'+r.color+'">+'+fmtMin(r.val)+'</span>'        +'</div>').join('')      +'</div>';
+    return'<div style="font-size:11px;padding:5px 0;border-bottom:0.5px solid var(--border2)">'      +'<div style="display:flex;justify-content:space-between;margin-bottom:3px">'      +'<span style="font-weight:600;color:var(--text)">Semaine '+getISOWeek(mon)+(note?' <span style="font-size:10px;font-weight:400;color:var(--text3)">'+note+'</span>':'')+'</span>'      +'<b style="color:var(--text2)">+'+fmtMin(total)+'</b></div>'      +partRows.map(r=>'<div style="display:flex;justify-content:space-between;padding:1px 0 1px 8px">'        +'<span style="color:var(--text3)">'+r.label+'</span>'        +'<span style="color:'+r.color+'">+'+fmtMin(r.val)+'</span>'        +'</div>').join('')      +'</div>';
   }
 
   const seenW=new Set();let hsRows='';
@@ -4795,11 +4795,11 @@ function openMergedMoisModal(mym,tab){
     +'<div class="stabs-row">'
     +'<div class="stabs-sp"></div>'
     +'<div id="mtp-bar" class="stabs-bar stabs-bar5" style="display:flex;background:var(--bg3);border-radius:10px;padding:3px;gap:2px;position:relative;z-index:0">'
-    +'<div id="mtp-pill" class="seg-pill" style="position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 12px) / 4);border-radius:8px;background:var(--bg2);box-shadow:0 1px 3px rgba(0,0,0,.2);pointer-events:none;z-index:-1;transform:'+['translateX(0)','translateX(calc(100% + 2px))','translateX(calc(200% + 4px))','translateX(calc(300% + 6px))','translateX(calc(400% + 8px))'][tab||0]+'"></div>'
-    +'<button id="mtp-0" onclick="moisTab(0)" style="flex:1;padding:8px 4px;font-size:11px;font-weight:600;color:var(--seg-tx-on);background:transparent;border-radius:8px;border:none;cursor:pointer;font-family:var(--font)">Rendus</button>'
-    +'<button id="mtp-1" onclick="moisTab(1)" style="flex:1;padding:8px 4px;font-size:11px;font-weight:400;color:var(--seg-tx);background:transparent;border-radius:8px;border:none;cursor:pointer;font-family:var(--font)">HS</button>'
-    +'<button id="mtp-2" onclick="moisTab(2)" style="flex:1;padding:8px 4px;font-size:11px;font-weight:400;color:var(--seg-tx);background:transparent;border-radius:8px;border:none;cursor:pointer;font-family:var(--font)">Primes</button>'
-    +'<button id="mtp-3" onclick="moisTab(3)" style="flex:1;padding:8px 4px;font-size:11px;font-weight:400;color:var(--seg-tx);background:transparent;border-radius:8px;border:none;cursor:pointer;font-family:var(--font)">Nuit</button>'
+    +'<div id="mtp-pill" class="seg-pill" style="position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 12px) / 4);border-radius:10px;background:var(--bg2);box-shadow:0 1px 3px rgba(0,0,0,.2);pointer-events:none;z-index:-1;transform:'+['translateX(0)','translateX(calc(100% + 2px))','translateX(calc(200% + 4px))','translateX(calc(300% + 6px))','translateX(calc(400% + 8px))'][tab||0]+'"></div>'
+    +'<button id="mtp-0" onclick="moisTab(0)" style="flex:1;padding:8px 4px;font-size:11px;font-weight:600;color:var(--seg-tx-on);background:transparent;border-radius:10px;border:none;cursor:pointer;font-family:var(--font)">Rendus</button>'
+    +'<button id="mtp-1" onclick="moisTab(1)" style="flex:1;padding:8px 4px;font-size:11px;font-weight:400;color:var(--seg-tx);background:transparent;border-radius:10px;border:none;cursor:pointer;font-family:var(--font)">HS</button>'
+    +'<button id="mtp-2" onclick="moisTab(2)" style="flex:1;padding:8px 4px;font-size:11px;font-weight:400;color:var(--seg-tx);background:transparent;border-radius:10px;border:none;cursor:pointer;font-family:var(--font)">Primes</button>'
+    +'<button id="mtp-3" onclick="moisTab(3)" style="flex:1;padding:8px 4px;font-size:11px;font-weight:400;color:var(--seg-tx);background:transparent;border-radius:10px;border:none;cursor:pointer;font-family:var(--font)">Nuit</button>'
     +'</div>'
     +'<button class="sh-x" onclick="closeModal()"><i class="ti ti-x"></i></button>'
     +'</div>'
@@ -5632,14 +5632,14 @@ function openSettingsModal(tab){
       var dt=new Date(k.at).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' '+new Date(k.at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
       return '<div class="srow" '+_sr+'><div class="slbl">Version d’avant sur cet appareil<span style="display:block;font-size:11px;color:var(--text3);margin-top:2px;line-height:1.45">remplacée par le cloud le '+dt+'<br>'+(function(x){var t=function(re){return x.filter(function(y){return re.test(y);}).join(' · ');};var A=/^[✓✗]|tableau Gestion/;return [t(A),t(/^\d/),x.filter(function(y){return !A.test(y)&&!/^\d/.test(y);}).join(' · ')].filter(Boolean).join('<br>');})(_bakSum(k.d).split(' · '))+'</span></div><button '+_bS+' onclick="_restoreBak()">Restaurer</button></div>';})();
   tab2+='</div>';
-  var tabBtnS='flex:1;padding:8px 6px;font-size:13px;border:none;cursor:pointer;border-radius:8px;text-align:center;';
+  var tabBtnS='flex:1;padding:8px 6px;font-size:13px;border:none;cursor:pointer;border-radius:10px;text-align:center;';
   document.getElementById('modal-root').innerHTML=
     '<div class="overlay"'+(wasOpen?' style="animation:none"':'')+' onclick="if(event.target===this)closeModal()"><div class="sheet smod"'+(wasOpen?' style="animation:none"':'')+'>'
     +'<div class="sh"></div>'
     +'<div class="stabs-row">'
     +'<div class="stabs-sp"></div>'
     +'<div class="stabs-bar">'
-    +'<div id="stp-pill" class="seg-pill" style="position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 10px) / 3);border-radius:8px;background:var(--bg2);box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s ease;pointer-events:none;z-index:-1"></div>'
+    +'<div id="stp-pill" class="seg-pill" style="position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 10px) / 3);border-radius:10px;background:var(--bg2);box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s ease;pointer-events:none;z-index:-1"></div>'
     +'<button id="stp-0" onclick="settingsTab(0)" style="'+tabBtnS+'background:transparent;font-weight:600;color:var(--seg-tx-on)">Compte</button>'
     +'<button id="stp-1" onclick="settingsTab(1)" style="'+tabBtnS+'background:transparent;font-weight:400;color:var(--seg-tx)">Paie</button>'
     +'<button id="stp-2" onclick="settingsTab(2)" style="'+tabBtnS+'background:transparent;font-weight:400;color:var(--seg-tx)">Calcul</button>'
@@ -6229,14 +6229,14 @@ function showPayPromptIfNeeded(){
   saveState();
   _lockBodyScroll();
   // Champs deux par deux, montant calculé à droite du libellé (plus de grands vides entre les champs)
-  var _f='width:100%;height:44px;box-sizing:border-box;padding:0 12px;border:none;border-radius:12px;font-size:16px;background:var(--btn);color:var(--text)',
+  var _f='width:100%;height:44px;box-sizing:border-box;padding:0 12px;border:none;border-radius:10px;font-size:16px;background:var(--btn);color:var(--text)',
     _l=function(t,id){return '<div style="display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--text3);margin-bottom:5px"><span>'+t+'</span>'+(id?'<span id="'+id+'" style="color:var(--text2)"></span>':'')+'</div>';};
   document.getElementById('modal-root').innerHTML=
     '<div class="overlay">'
     +'<div class="sheet"><div class="sh"></div><div class="st">Données de paie</div>'
     +'<div class="ss" style="margin-bottom:14px">Renseigner les informations de paie pour calculer le salaire estimé. Modifiables à tout moment dans le profil.</div>'
     +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 10px;margin-bottom:12px">'
-    +'<div>'+_l('Palier','_pp-pal-lbl')+'<div style="display:flex;align-items:center;border-radius:12px;background:var(--btn);height:44px;overflow:hidden"><span style="padding:0 0 0 12px;font-size:16px;color:var(--text3);user-select:none">P</span>'
+    +'<div>'+_l('Palier','_pp-pal-lbl')+'<div style="display:flex;align-items:center;border-radius:10px;background:var(--btn);height:44px;overflow:hidden"><span style="padding:0 0 0 12px;font-size:16px;color:var(--text3);user-select:none">P</span>'
     +'<input id="_pp-palier" type="number" min="1" max="60" placeholder="019" oninput="(function(v){var l=document.getElementById(\'_pp-pal-lbl\');if(l)l.textContent=v>=1?fmtEuro(calcPalierSalaire(v)):\'\';})(parseInt(this.value)||0)" style="flex:1;min-width:0;height:100%;box-sizing:border-box;padding:0 12px 0 6px;border:none;font-size:16px;background:transparent;color:var(--text)"></div></div>'
     +'<div>'+_l('Ancienneté (ans)','_pp-anc-lbl')+'<input id="_pp-anc" type="number" min="0" max="50" placeholder="0" oninput="(function(v){var l=document.getElementById(\'_pp-anc-lbl\');if(l)l.textContent=v>=0?fmtEuro(calcAncPrime(v)):\'\';})(parseFloat(this.value)||0)" style="'+_f+'"></div>'
     +'<div>'+_l('Contrat (%)')+'<input id="_pp-pct" type="number" min="1" max="200" placeholder="100" style="'+_f+'"></div>'
@@ -6297,7 +6297,7 @@ function _cvWeek(n){var W=window._cvW;_haptic();W.wOff=(W.wOff||0)+n;_cvRerender
 function _cvPickDay(k){var W=window._cvW,key=pendingKey;_haptic();var _o=document.querySelector('.cv-days .exchange-day.pick'),_or=_o?_o.getBoundingClientRect():null;
   // la pilule bleue glisse de l'ancien jour au nouveau (le contenu des jours ne bouge pas)
   setTimeout(function(){var n=document.querySelector('.cv-days .exchange-day.pick');if(!_or||!n||!document.body.animate)return;var nr=n.getBoundingClientRect();if(Math.abs(_or.left-nr.left)<2)return;
-    var f=document.createElement('div');f.style.cssText='position:fixed;left:'+nr.left+'px;top:'+nr.top+'px;width:'+nr.width+'px;height:'+nr.height+'px;border-radius:18px;background:var(--blue);z-index:9999;pointer-events:none;opacity:.55';
+    var f=document.createElement('div');f.style.cssText='position:fixed;left:'+nr.left+'px;top:'+nr.top+'px;width:'+nr.width+'px;height:'+nr.height+'px;border-radius:22px;background:var(--blue);z-index:9999;pointer-events:none;opacity:.55';
     document.body.appendChild(f);var a=f.animate([{transform:'translateX('+(_or.left-nr.left)+'px)',opacity:.55},{transform:'none',opacity:0}],{duration:260,easing:'cubic-bezier(.3,.8,.3,1)'});a.onfinish=function(){f.remove();};},0);if(k===key){W.other=null;W.when='day';}else{W.other=k;W.when='other';if(window._cvMotif==='autre')window._cvMotif='echange';}W.exVac=null;_cvRerender();}
 function _cvPickExVac(b){var W=window._cvW;W.exVac=b.getAttribute('data-exv');W.exPr=null;_haptic();if(W.exHr)_cvExTFill();[].forEach.call(document.querySelectorAll('#cv-exg [data-exv]'),function(x){x.classList.toggle('exsel',x===b);});_cvSyncF();}
 // Vacation choisie dans la grille (et horaires différents) → champs cachés de saisie : le calcul et l'enregistrement s'en servent
@@ -8017,7 +8017,7 @@ function showLineChoiceModal(cycle){
     +(startFmt?'<div style="font-size:11px;color:var(--text3);margin-bottom:16px">À partir du '+startFmt+'</div>':'')
     +'<div style="margin-bottom:12px">'
     +'<label style="font-size:10px;color:var(--text3);display:block;margin-bottom:6px">Ligne dans ce cycle</label>'
-    +'<select id="lc-line" style="width:100%;height:44px;padding:0 12px;border:none;border-radius:12px;font-size:15px;background:var(--btn);color:var(--text);-webkit-appearance:none;appearance:none">'+lineOpts+'</select>'
+    +'<select id="lc-line" style="width:100%;height:44px;padding:0 12px;border:none;border-radius:10px;font-size:15px;background:var(--btn);color:var(--text);-webkit-appearance:none;appearance:none">'+lineOpts+'</select>'
     +'</div>'
     +(startDate?'<div style="font-size:11px;color:var(--text3);margin-bottom:16px;padding:10px 12px;background:var(--btn);border-radius:16px;line-height:1.4">Ce changement s’appliquera à partir du '+startFmt+'. Le planning actuel reste inchangé avant cette date.</div>':'')
     +'<button class="rc-btn" style="height:44px;font-size:15px;margin-bottom:8px" onclick="confirmLineChoice(\''+cycle.id+'\',\''+startDate+'\')">Confirmer</button>'
