@@ -539,7 +539,7 @@ html .vtop .chip.on,html.verre .vtop .chip.on{color:var(--text)!important}
 html .vtop .chip.on::after{content:"";position:absolute;left:6px;right:6px;top:calc(50% + 15px);height:2px;border-radius:2px;background:var(--text)}
 /* trait qui glisse d'un onglet à l'autre (remplace celui de l'onglet actif) */
 .tline{position:absolute;height:2px;border-radius:2px;background:var(--text);pointer-events:none;transition:left .3s cubic-bezier(.2,.8,.2,1),width .3s cubic-bezier(.2,.8,.2,1)}
-.tlhost{position:relative}.tlhost .chip.on::after{display:none}
+.tlhost .chip.on::after{display:none}
 html .vtop .vtabs,html .vtop.tvtabs{gap:10px}
 /* recherche : même allure que les onglets (texte gris, sans pastille), plus claire au survol et pendant la saisie */
 html .vtop .searchbar,html.verre .vtop .searchbar{background:none!important;border:0!important;box-shadow:none!important;color:var(--text3)}
@@ -6027,26 +6027,53 @@ document.addEventListener('click', e => {
 document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('vscroll')) varrState(e.target); }, true);
 // onglets : le trait glisse de l'ancien onglet au nouveau (la barre est redessinée à chaque changement : position retenue)
 const TLP = {};
+/* Trait sous l'onglet choisi (ou sous la recherche quand on s'en sert), qui glisse de l'un à l'autre.
+   Porté par la barre elle-même (.vtop, collante : déjà positionnée), et cette barre est gardée telle quelle quand la page
+   se redessine (voir plus bas) : plus de clignotement ni de trait qui repart de travers */
 function tabLine() {
-  document.querySelectorAll('#vodInner .vtop .vtabs, #homeInner .vtop.tvtabs, #agenda .vtop.tvtabs').forEach(host => {
-    const on = host.querySelector('.chip.on'), key = host.closest('#vodInner') ? 'v' : 't';   // TV et Agenda : même barre if (!on || !on.offsetWidth) return;
-    if (!host.classList.contains('tlhost')) host.classList.add('tlhost'); let ln = host.querySelector(':scope>.tline');
-    const to = { l: on.offsetLeft + 6, w: on.offsetWidth - 12 }, P = TLP[key];
-    // juste sous le texte (et non au bas du bouton, plus haut que le texte)
-    const top = Math.round(on.offsetTop + on.offsetHeight / 2 + 15) + 'px';
-    // barre redessinée : le nouveau trait part de là où était l'ancien (s'il avait déjà rejoint l'onglet, il n'y a rien à animer)
-    /* barre refaite pendant que l'ancien trait glissait encore : le nouveau part de là où l'ancien était à cet instant
-       (position calculée sur la courbe du glissement), plus de retour à l'ancien onglet */
-    const at = (P0, t) => { const k = Math.min(1, (Date.now() - P0.at) / 300), e = 1 - Math.pow(1 - k, 3); return { l: P0.from.l + (P0.to.l - P0.from.l) * e, w: P0.from.w + (P0.to.w - P0.from.w) * e }; };
-    if (!ln) { ln = document.createElement('i'); ln.className = 'tline'; host.append(ln); const fr = P ? (P.from && Date.now() - P.at < 300 ? at(P) : P.to) : to;
-      ln.style.transition = 'none'; ln.style.left = fr.l + 'px'; ln.style.width = fr.w + 'px'; ln.offsetWidth; ln.style.transition = ''; TLP[key] = { to, at: 0 }; }
-    else if (P && (P.to.l !== to.l || P.to.w !== to.w)) TLP[key] = { to, from: P.to, at: Date.now() };
-    else TLP[key] = { to, from: P && P.from, at: P ? P.at : 0 };
-    if (ln.style.top !== top) ln.style.top = top;
-    if (ln.style.left !== to.l + 'px' || ln.style.width !== to.w + 'px') requestAnimationFrame(() => requestAnimationFrame(() => { ln.style.left = to.l + 'px'; ln.style.width = to.w + 'px'; }));
+  document.querySelectorAll('#vodInner > .vtop, #homeInner > .vtop.tvtabs, #agendaInner > .vtop.tvtabs').forEach(bar => {
+    if (!bar.offsetWidth) return;
+    if (!bar.classList.contains('tlhost')) bar.classList.add('tlhost');
+    let ln = bar.querySelector(':scope > .tline'); if (!ln) { ln = document.createElement('i'); ln.className = 'tline'; bar.append(ln); }
+    const sb = bar.querySelector('.searchbar'), inp = sb && sb.querySelector('input');
+    const sbOn = sb && sb.offsetWidth && inp && (document.activeElement === inp || inp.value);
+    const on = sbOn ? sb : bar.querySelector('.chip.on');
+    if (!on || !on.offsetWidth) { ln.style.opacity = '0'; return; }
+    const B = bar.getBoundingClientRect(), R = on.getBoundingClientRect(), pad = sbOn ? 10 : 6;
+    const l = Math.round(R.left - B.left + bar.scrollLeft + pad), w = Math.round(R.width - pad * 2), t = Math.round(R.top - B.top + R.height / 2 + 15);
+    const key = bar.parentElement.id === 'vodInner' ? 'v' : 't', P = TLP[key], fresh = !P || P.bar !== bar;
+    TLP[key] = { l, w, bar }; ln.style.opacity = ''; ln.style.top = t + 'px';
+    if (fresh) {   // autre barre que la dernière dessinée (TV ↔ Agenda, page refaite) : le trait part de sa dernière place connue
+      const fr = P || { l, w }; ln.style.transition = 'none'; ln.style.left = fr.l + 'px'; ln.style.width = fr.w + 'px'; ln.offsetWidth; ln.style.transition = '';
+      requestAnimationFrame(() => { ln.style.left = l + 'px'; ln.style.width = w + 'px'; });
+    } else if (ln.style.left !== l + 'px' || ln.style.width !== w + 'px') { ln.offsetWidth; ln.style.left = l + 'px'; ln.style.width = w + 'px'; }
   });
 }
-['vodInner', 'homeInner', 'agendaInner'].forEach(id => new MutationObserver(() => { clearTimeout(tabLine.t); tabLine.t = setTimeout(tabLine, 0); }).observe(document.getElementById(id), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }));
+/* page redessinée : sa barre d'onglets n'est pas refaite si ce sont les mêmes onglets, elle est seulement mise à jour
+   (onglet allumé, recherche ouverte, texte cherché). Elle ne quitte jamais la page : plus de clignotement, le trait
+   continue de glisser et la recherche garde la main */
+{ const IH = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  const sig = el => [...el.querySelectorAll('.chip')].map(c => (c.dataset.tab || c.dataset.tvt || '') + c.textContent).join('|') + '#' + !!el.querySelector('.searchbar');
+  ['vodInner', 'homeInner', 'agendaInner'].forEach(id => Object.defineProperty(document.getElementById(id), 'innerHTML', { configurable: true,
+    get() { return IH.get.call(this); },
+    set(v) {
+      const old = this.querySelector(':scope > .vtop'); if (!old) return IH.set.call(this, v);
+      const tp = document.createElement('template'); IH.set.call(tp, v); const nu = [...tp.content.children].find(c => c.classList.contains('vtop'));
+      if (!nu || sig(old) !== sig(nu)) return IH.set.call(this, v);
+      const oc = old.querySelectorAll('.chip'); nu.querySelectorAll('.chip').forEach((c, k) => { if (oc[k]) { if (oc[k].className !== c.className) oc[k].className = c.className; oc[k].disabled = c.disabled; } });
+      const cls = nu.className + (old.classList.contains('tlhost') ? ' tlhost' : ''); if (old.className !== cls) old.className = cls;
+      const oi = old.querySelector('.searchbar input'), ni = nu.querySelector('.searchbar input');
+      if (oi && ni && document.activeElement !== oi && oi.value !== ni.value) oi.value = ni.value;
+      const first = tp.content.firstElementChild === nu; nu.remove();
+      [...this.childNodes].forEach(n => { if (n !== old) n.remove(); });
+      if (first) this.append(tp.content); else { this.prepend(tp.content); this.append(old); }
+    } }));
+}
+['vodInner', 'homeInner', 'agendaInner'].forEach(id => new MutationObserver(() => {
+  clearTimeout(tabLine.t); tabLine.t = setTimeout(tabLine, 0);
+}).observe(document.getElementById(id), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }));
+document.addEventListener('focusin', e => { if (e.target.closest && e.target.closest('.vtop .searchbar')) setTimeout(tabLine, 0); });
+document.addEventListener('focusout', e => { if (e.target.closest && e.target.closest('.vtop .searchbar')) setTimeout(tabLine, 0); });
 addEventListener('resize', () => { clearTimeout(tabLine.t); tabLine.t = setTimeout(tabLine, 100); });
 // téléphone : barre d'onglets rangée en descendant, ressortie en remontant (ou en haut de page)
 document.addEventListener('scroll', e => { const t = e.target; if (innerWidth > 700 || !t || !(t.id === 'vod' || t.id === 'home')) return;
