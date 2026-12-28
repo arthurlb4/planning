@@ -1327,7 +1327,7 @@ function _payPageHtml(ym){
     +'<button class="mb" style="height:36px;padding:0 16px;font-size:13px;background:var(--blue);color:#fff;border:none;border-radius:var(--r);cursor:pointer" onclick="closeModal();setTimeout(()=>openSettingsModal(1),80)">Paramètres → Paie</button>'
     +'<button class="mb" style="height:36px;padding:0 16px;font-size:13px;margin-top:8px;cursor:pointer" onclick="window._bulFrom=\'recap\';importBulletins()">ou importer un bulletin (PDF)</button></div>';
   var c=b?_bulCompare(b):null,fe=function(x){return fmtEuro(x).replace(/\s*€/,'');},v=P.vars,_tx=v.tx||getTauxForYM(),_eu=function(n){return n.toFixed(2).replace('.',',')+' €';};
-  var btn='font-size:11px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--btn);cursor:pointer;font-family:var(--font)';
+  var btn='font-size:11px;padding:6px 12px;border:1px solid var(--border);border-radius:10px;background:var(--btn);cursor:pointer;font-family:var(--font)';
   var rowsBy={},fixBy={};if(c){c.rows.forEach(function(r){rowsBy[r.k]=r;});c.fixed.forEach(function(f){fixBy[f.lbl]=f;});}
   // Colonne bulletin (à gauche du calcul de l'app) : ✓ si pareil, sinon ⚠ et le montant du bulletin
   var E='<span class="pp-n"></span>',OK='<span class="pp-n" style="color:var(--green)"><span class="tk">✓</span></span>';
@@ -1340,7 +1340,7 @@ function _payPageHtml(ym){
   var _fT=function(ls){return function(id){return ls.some(function(l){return id==='f:'+l;});};};
   var row=function(lbl,val,col,n){return '<div class="pp-r"><span class="pp-l">'+lbl+'</span>'+(c?(n||E):'')+'<b'+(col?' style="color:'+col+'"':'')+'>'+fe(val)+'</b></div>';};
   var sub=function(lbl,val,n){return '<div class="pp-r pp-s"><span>'+lbl+'</span>'+(c?(n||E):'')+'<span class="pp-v"><b class="stag">'+fe(val)+'</b></span></div>';};
-  var tit=function(t,first){return '<div class="btit" style="margin:'+(first?'4px':'14px')+' 0 4px">'+t+'</div>';};
+  var tit=function(t,first){return '<div class="btit" style="margin:'+(first?'4px':'16px')+' 0 8px">'+t+'</div>';};
   var vl='',vb=0;
   var vr=function(k,lbl,aq,am,col){var r=rowsBy[k];if(!(aq>0)&&!r)return;var bm=r?r.bm:0;vb+=bm+(r?r.rm:0);
     vl+=row(lbl,am,col,c?(r?(r.ok?(r.mix?'<span class="pp-n" style="color:var(--green)">'+(k==='coord'?'antenne <span class="tk">✓</span>':'coord <span class="tk">✓</span>')+'</span>':r.rq?'<span class="pp-n" style="color:var(--green)">en '+MCs[r.rFrom[0]%12].toLowerCase()+' <span class="tk">✓</span></span>':OK):bul(false,bm+r.rm,'r:'+k)):bul(false,0,'r:'+k)):null);};
@@ -1549,7 +1549,7 @@ function _bulEcartHtml(c,b,IT,ro){ // ro : seulement les lignes (comptées puis 
   if(ro){var _so=function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);};return {on:IT.slice().sort(_so).map(rw).join(''),ig:IGN.slice().sort(_so).map(rw).join(''),s:s,n:IT.length,ni:IGN.length};}
   // 1. l'écart, mis en valeur (montant dans la colonne de son signe) ; 2. total manque / trop perçu ; 3. détail des lignes
   var big=function(v,col){return '<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:700;font-size:16px;color:'+col+(v?';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)':'')+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
-  var h='<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b></span>'+(IT.length?'<span></span>'+big(s,s<0?'var(--red)':'var(--green)'):'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--text3)">tout ignoré</span>')+'</div>'
+  var h='<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span style="min-width:0;line-height:1.25"><b style="font-size:17px;color:var(--text)">Écart</b></span>'+(IT.length?'<span></span>'+big(s,s<0?'var(--red)':'var(--green)'):'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--text3)">tout ignoré</span>')+'</div>'
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(function(){
       // écarts comptés d'abord, ignorés ensuite ; ceux déjà ignorés à l'ouverture de la page sont rangés dans un dépliant
       var I0=window._bulIgn0||(window._bulIgn0={});try{if(!document.querySelector('[data-ecym="'+b.ym+'"]'))I0[b.ym]=IGN.map(function(i){return i.id;});}catch(e){}
@@ -1570,7 +1570,7 @@ function _bulEcartHtml(c,b,IT,ro){ // ro : seulement les lignes (comptées puis 
   // hors écart : rattrapages d'autres mois (comptés dans leur mois)
   var x=[],ls=c.lateSum||0;
   if(Math.abs(ls)>0.1)x.push(fmtEuro(Math.abs(ls))+' de rattrapages d’autres mois, comptés dans leur mois');
-  if(x.length)h+='<div style="font-size:12px;color:var(--text3);line-height:1.45;margin-top:6px">Pas compté ici : '+x.join(' · ')+'.</div>';
+  if(x.length)h+='<div style="font-size:13px;color:var(--text3);line-height:1.45;margin-top:6px">Pas compté ici : '+x.join(' · ')+'.</div>';
   return h?'<div style="font-size:13px;margin:0 0 10px">'+h+'</div>':'';
 }
 function _bulEcart(){
@@ -1630,7 +1630,7 @@ function _svSalHtml(y){
     // + le total brut estimé de l'année, en bas de cette case
     var top=cut<0?ph:ph.slice(0,cut);if(cut>=0&&rows&&/<\/div>$/.test(top))top=top.slice(0,-6)+'<div class="pp-r" style="margin-top:4px;padding-top:7px;border-top:0.5px solid var(--border2)"><span class="pp-l">Total brut estimé '+y+'</span><b style="color:var(--gold-pay)">'+fe(tot)+'</b></div></div>';
     pay=cut<0?ph:top+(pOn?'<div id="sv-pay">'+ph.slice(cut)+'</div>':'');}
-  var ecC=rows?'<div class="hd-card" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span><span></span>'+pill+'</div>'+fr
+  var ecC=rows?'<div class="hd-card" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:17px;color:var(--text)">Écart</b></span><span></span>'+pill+'</div>'+fr
     +'<div class="tg-list"><div style="border-top:0.5px solid var(--border2);padding-top:3px">'+lst+'</div>'
     +(igL?'<div class="tg-bar"><span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+nIgT+' <i class="ti ti-chevron-down rv-ch'+(selM!=null?' r':'')+'"></i></span></div>'
       +'<div class="rv-det'+(selM!=null?' on':'')+'">'+igL+'</div>':'')
@@ -1729,7 +1729,7 @@ function _cvHtml(y,hh){
     +'<div class="cv-x">'+ML.split('').map(function(c,k){return '<span'+(k===cur?' class="on"':'')+'>'+c+'</span>';}).join('')+'</div>'
     +'<div class="cv-lg"><span><i style="background:var(--text)"></i>restantes</span><span><i class="sq" style="background:rgba(238,236,229,.32)"></i>acquises</span><span><i class="sq" style="background:'+_CV_C+'"></i>posées</span>'+(cur<11?'<span><i style="background:repeating-linear-gradient(90deg,var(--text3) 0 2px,transparent 2px 5px)"></i>à venir</span>':'')+'</div></div>';
 }
-function _cvVal(a,u,r){return '<span style="color:var(--text2);font-weight:500">+'+fmtMin(a)+'</span> <span style="color:'+_CV_C+';font-weight:500">−'+fmtMin(u)+'</span>'+(r!=null?' <span style="color:var(--text)">· reste '+fmtMin(r)+'</span>':'');}
+function _cvVal(a,u,r){return '<span style="color:var(--text2);font-weight:600">+'+fmtMin(a)+'</span> <span style="color:'+_CV_C+';font-weight:600">−'+fmtMin(u)+'</span>'+(r!=null?' <span style="color:var(--text)">· reste '+fmtMin(r)+'</span>':'');}
 function _cptHtml(){
   // Année en cours : à ce jour, sur toute l'année du planning
   var t=new Date(),y=t.getFullYear(),a=_bilanCount(y,t.getMonth(),t.getDate()),b=_bilanCount(y,11,31);
@@ -2042,7 +2042,7 @@ function monetInfo(ym,G,SD){G=G||buildGen();SD=SD||calcSoldes();var g=G[ym]||{},
   return{ym:ym,open:open,min:Math.round(ok),toConfirm:Math.round(Math.min(Math.max(0,av-ok),g.solde||0)),done:done,eur:Math.round(ok/60*_tauxHYM(TODAY_YM)*100)/100,exp:exp};}
 function MF_(ym){return ML[ym%12].toLowerCase()+' '+Math.floor(ym/12);}
 // Fiche du jour : la ½ journée de congé exceptionnel (la journée reste travaillée ou en rendu pour l'autre moitié)
-function _excDayLine(k){var x=_excOf(k);if(x&&x.g&&x.g!=='j')return '<div style="display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 8px 8px 12px;border-radius:var(--r);background:rgba(208,92,80,.12);border:0.5px solid rgba(208,92,80,.35)"><i class="ti ti-flag" style="color:var(--red);font-size:16px"></i><div style="flex:1;min-width:0;font-size:13px;line-height:1.3"><b style="color:var(--red);font-weight:600">'+EXC_M[x.m].l+'</b> <span style="color:var(--text2)">· '+(x.g==='h'?'1 heure':'½ journée')+' décomptée</span></div><button type="button" class="adj-pill" style="width:auto;height:28px;padding:0 12px;font-size:12px;margin:0" onclick="_excRemove(\''+k+'\')">Retirer</button></div>';
+function _excDayLine(k){var x=_excOf(k);if(x&&x.g&&x.g!=='j')return '<div style="display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 8px 8px 12px;border-radius:var(--r);background:rgba(208,92,80,.12);border:0.5px solid rgba(208,92,80,.35)"><i class="ti ti-flag" style="color:var(--red);font-size:16px"></i><div style="flex:1;min-width:0;font-size:13px;line-height:1.3"><b style="color:var(--red);font-weight:600">'+EXC_M[x.m].l+'</b> <span style="color:var(--text2)">· '+(x.g==='h'?'1 heure':'½ journée')+' décomptée</span></div><button type="button" class="adj-pill" style="width:auto;height:28px;padding:0 12px;font-size:13px;margin:0" onclick="_excRemove(\''+k+'\')">Retirer</button></div>';
   if(x&&x.m==='autre'){var kp=EXC_KEEP.filter(function(e){return x[e[0]];}).map(function(e){return e[1].toLowerCase();});
     return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--text2);margin:-6px 0 10px"><span>'+_h(_excL(x))+' · '+(kp.length?'garde : '+kp.join(', '):'rien n’est gardé')+'</span><a style="color:var(--blue);cursor:pointer;white-space:nowrap" onclick="_excKeepSheet(\''+k+'\')">Régler</a></div>';}
   if(!x||!x.half)return '';
@@ -2249,7 +2249,7 @@ function _rhSheetHtml(cells){var cols={},rows={},ci=function(c){var n=0;for(var 
   h+='</tr>'+rs.map(function(r){var t='<tr><td style="'+hd+';position:sticky;left:0;z-index:1;padding:2px 4px">'+r+'</td>';
     for(var c=1;c<=nc;c++){var v=cells[cl(c)+r],num=typeof v==='number';t+='<td style="'+bd+';padding:2px 5px;white-space:nowrap;max-width:170px;overflow:hidden;text-overflow:ellipsis;text-align:'+(num?'right':'left')+'">'+(v==null||v===''?'':fv(v))+'</td>';}
     return t+'</tr>';}).join('')+'</table>';
-  return '<div style="overflow:auto;-webkit-overflow-scrolling:touch;max-height:60vh;border-radius:12px;background:#fff">'+h+'</div>';}
+  return '<div style="overflow:auto;-webkit-overflow-scrolling:touch;max-height:60vh;border-radius:10px;background:#fff">'+h+'</div>';}
 // Fichier original affiché tel quel dans l'onglet « Feuille Excel » : lu avec ExcelJS (chargé seulement ici) pour garder la mise
 // en page — largeurs de colonnes, cellules fusionnées, polices (gras, italique, couleur), bordures, alignements, formats de date,
 // mise en forme conditionnelle « contient le texte » (ex. « Alerte » en rouge) ; sinon la feuille recréée à partir des valeurs
@@ -2661,7 +2661,7 @@ function calcCongesUsedForKeys(monthKeys,allCgKeys){
   return total;
 }
 // Variables du mois : une même ligne de semaine dans les quatre onglets (dépliable s'il y a un détail), sans trait entre les lignes
-function _mmWk(id,title,val,inner){return '<div'+(inner?' onclick="_ptog(\''+id+'\')"':'')+' style="font-size:11px;padding:6px 0;'+(inner?'cursor:pointer':'')+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-weight:500;color:var(--text)"><span id="'+id+'c" style="display:inline-block;width:10px;transition:transform .15s;'+(inner?'':'visibility:hidden')+'">›</span>'+title+'</span>'+val+'</div>'+(inner?'<div id="'+id+'" style="display:none;padding-top:3px">'+inner+'</div>':'')+'</div>';}
+function _mmWk(id,title,val,inner){return '<div'+(inner?' onclick="_ptog(\''+id+'\')"':'')+' style="font-size:11px;padding:6px 0;'+(inner?'cursor:pointer':'')+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-weight:600;color:var(--text)"><span id="'+id+'c" style="display:inline-block;width:10px;transition:transform .15s;'+(inner?'':'visibility:hidden')+'">›</span>'+title+'</span>'+val+'</div>'+(inner?'<div id="'+id+'" style="display:none;padding-top:3px">'+inner+'</div>':'')+'</div>';}
 // Détail par semaine : une case avec son titre dedans, comme les cases de la fenêtre Rendus
 function _mmBox(h){return '<div class="ucard" style="margin:10px 0 0;padding:12px 12px 6px"><div class="ucard-t" style="margin-bottom:2px">Détail par semaine</div>'+h+'</div>';}
 function _mmSub(l,v){return '<div style="display:flex;justify-content:space-between;padding:2px 0 2px 10px"><span style="color:var(--text3)">'+l+'</span>'+v+'</div>';}
@@ -2736,15 +2736,15 @@ function _wvHeader(monKey){
   var sunDate=new Date(monDate);sunDate.setDate(sunDate.getDate()+6);
   var weekNum=isoWeek(monDate);
   var lbl='S'+weekNum+' · '+monDate.getDate()+' — '+sunDate.getDate()+' '+MC[sunDate.getMonth()]+' '+sunDate.getFullYear();
-  var _bs='background:var(--btn);border:0.5px solid var(--border);border-radius:8px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;';
+  var _bs='background:var(--btn);border:0.5px solid var(--border);border-radius:10px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;';
   var btnL='<button onclick="weekViewNav(-1)"'+(atMin?' disabled':'')+' style="'+_bs+'color:'+(atMin?'var(--text3)':'var(--text)')+';cursor:'+(atMin?'default':'pointer')+';opacity:'+(atMin?'.35':'1')+'"><i class="ti ti-chevron-left"></i></button>';
   var btnR='<button onclick="weekViewNav(1)"'+(atMax?' disabled':'')+' style="'+_bs+'color:'+(atMax?'var(--text3)':'var(--text)')+';cursor:'+(atMax?'default':'pointer')+';opacity:'+(atMax?'.35':'1')+'"><i class="ti ti-chevron-right"></i></button>';
-  var todayBtn=!isCurrent?'<button onclick="weekViewToday()" style="'+_bs+'width:auto;padding:0 8px;font-size:11px;font-weight:500;color:var(--text);cursor:pointer;">Auj.</button>':'';
+  var todayBtn=!isCurrent?'<button onclick="weekViewToday()" style="'+_bs+'width:auto;padding:0 8px;font-size:11px;font-weight:600;color:var(--text);cursor:pointer;">Auj.</button>':'';
   var closeBtn='<button onclick="closeWeekView()" style="'+_bs+'cursor:pointer;color:var(--text2);"><i class="ti ti-x"></i></button>';
   return '<div id="wv-header" style="display:flex;align-items:center;padding:12px 12px 10px;gap:8px;border-bottom:0.5px solid var(--border);background:var(--bg0);flex-shrink:0">'
     +'<div style="display:flex;gap:8px;align-items:center;flex:1;min-width:0">'
     +btnL
-    +'<button onclick="_wvTogglePicker()" style="flex:1;min-width:0;background:var(--btn);border:0.5px solid var(--border);border-radius:8px;height:28px;padding:0 10px;font-size:13px;font-weight:600;color:var(--text);cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;font-family:var(--font)">'+lbl+'</button>'
+    +'<button onclick="_wvTogglePicker()" style="flex:1;min-width:0;background:var(--btn);border:0.5px solid var(--border);border-radius:10px;height:28px;padding:0 10px;font-size:13px;font-weight:600;color:var(--text);cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;font-family:var(--font)">'+lbl+'</button>'
     +todayBtn
     +btnR
     +'</div>'
@@ -2759,11 +2759,11 @@ function _wvBodyHtml(data,monKey){
   var days=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
   var html='<table style="width:100%;border-collapse:collapse;table-layout:fixed">'
     +'<thead><tr style="position:sticky;top:0;background:var(--bg0);z-index:1">'
-    +'<th style="text-align:left;padding:8px 4px 8px 10px;font-size:11px;font-weight:500;color:var(--text3);width:62px;border-bottom:0.5px solid var(--border)">Ligne</th>';
+    +'<th style="text-align:left;padding:8px 4px 8px 10px;font-size:11px;font-weight:600;color:var(--text3);width:62px;border-bottom:0.5px solid var(--border)">Ligne</th>';
   days.forEach(function(d,di){
     var _hd=new Date(monDate.getTime()+di*864e5);
     var _hFer=FERIES.has(dk(_hd));
-    html+='<th style="padding:8px 2px;font-size:11px;font-weight:500;color:'+(_hFer?'var(--gold)':'var(--text3)')+';text-align:center;border-bottom:0.5px solid var(--border)">'+d+'</th>';
+    html+='<th style="padding:8px 2px;font-size:11px;font-weight:600;color:'+(_hFer?'var(--gold)':'var(--text3)')+';text-align:center;border-bottom:0.5px solid var(--border)">'+d+'</th>';
   });
   html+='</tr></thead><tbody>';
   if(!data){
