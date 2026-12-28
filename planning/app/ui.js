@@ -4476,7 +4476,7 @@ function openSuiviRoot(){
   var dp=d.dispAtView||0,ex=d.expViewAmt||0,rp=d.repViewAmt||0;
   // prochaine échéance (après le mois affiché) et rendus déjà posés à venir
   var vY=d.mym!=null?d.mym:TODAY_YM,cvH='';
-  try{cvH='<span class="svr-cv" onclick="event.stopPropagation()">'+_cvHtml(y,64)+'</span>';}catch(e){}
+  // courbe des rendus retirée de la page Suivi (demande) : elle reste dans la page Rendus
   var rend=block(0,'ti-clock-hour-4','var(--rend-text)','Rendus',[
     cell(d.mym!=null&&d.mym!==TODAY_YM?'Libres en '+vm.slice(0,3)+'.':'Libres',dp>0?fmtMin(dp):'—',dp>0?(dp<120?am:'var(--rend-text)'):mu),
     cell((ex>0&&d.viewPast?'Perdues':rp>0&&!ex?'Reportées':'Expirent')+' '+(['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][vY%12]),ex>0?fmtMin(ex):rp>0?fmtMin(rp):'—',ex>0?(d.viewPast?'var(--red)':am):rp>0?ok:mu),
