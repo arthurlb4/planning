@@ -544,6 +544,8 @@ html .vtop .vtabs,html .vtop.tvtabs{gap:10px}
 /* téléphone : la barre d'onglets se range en faisant défiler vers le bas, revient en remontant */
 .vtop{transition:transform .25s var(--ease)}
 @media (max-width:700px){.vtop.vhide:not(.sopen){transform:translateY(calc(-100% - 8px))}}
+/* épisode sans image : celle de la série, atténuée */
+.epi.epbd{box-shadow:inset 0 0 0 999px rgba(0,0,0,.45)}
 /* Tops SensCritique : Films / Séries en sélecteur à deux positions ; les classements en texte, l'actif en blanc */
 html .sck{gap:0;padding:2px;border-radius:999px;background:rgba(255,255,255,.08)}
 html .sck .chip,html.verre .sck .chip{background:none!important;border:0!important;box-shadow:none!important;color:var(--text3);height:24px}
@@ -3507,9 +3509,20 @@ function torEpFile(vids, s, n, count) {
   return (!count || l.length === count) ? l[n - 1] : null;
 }
 async function tmdbSeason(tvId, s) {
-  const ck = 'tvs1:' + tvId + ':' + s, c = await DB.cacheGet(ck).catch(() => null); if (c && Date.now() - c.at < 7 * 864e5) return c.data;
+  const ck = 'tvs2:' + tvId + ':' + s, c = await DB.cacheGet(ck).catch(() => null); if (c && Date.now() - c.at < 7 * 864e5) return c.data;
   const d = await tmdb('/tv/' + tvId + '/season/' + s).catch(() => null); if (!d) return null;
-  const data = (d.episodes || []).map(e => ({ n: e.episode_number, t: e.name || '', o: e.overview || '', img: e.still_path || '', run: e.runtime || 0, air: e.air_date || '' }));
+  const gen = t => !t || /^(épisode|episode)\s*\d+$/i.test(t.trim());   // titre par défaut de TMDB (pas de traduction)
+  const data = (d.episodes || []).map(e => ({ n: e.episode_number, t: gen(e.name) ? '' : e.name, o: e.overview || '', img: e.still_path || '', run: e.runtime || 0, air: e.air_date || '' }));
+  /* pas de titre ni de résumé en français (série récente, peu suivie) : ceux en anglais ; images manquantes cherchées en
+     anglais puis dans la langue de la série (TMDB les range parfois sous une autre langue) */
+  if (data.some(e => !e.o || !e.t || !e.img)) for (const lang of ['en-US', null]) { if (!lang && !data.some(e => !e.img)) break;
+    let L = lang; if (!L) { const sh = await tmdb('/tv/' + tvId).catch(() => null), ol = sh && sh.original_language; if (!ol || ol === 'fr' || ol === 'en') break; L = ol; }
+    const o = await tmdb('/tv/' + tvId + '/season/' + s, { language: L }).catch(() => null); if (!o) continue;
+    (o.episodes || []).forEach(x => { const e = data.find(y => y.n === x.episode_number); if (!e) return;
+      if (lang) { if (!e.t && !gen(x.name)) e.t = x.name; if (!e.o && x.overview) e.o = x.overview; }   // langue de la série : images seulement (texte souvent illisible)
+      if (!e.img && x.still_path) e.img = x.still_path; });
+    if (!data.some(e => lang ? !e.o || !e.t || !e.img : !e.img)) break;
+  }
   DB.cachePut({ id: ck, at: Date.now(), data }); return data;
 }
 async function vodTorSeries(it) {
@@ -3713,7 +3726,7 @@ async function vodTorSeason(it, s) {
   const src = n => !R.done ? '' : R.bp ? '' : R.epRel[n] ? desc(R.epRel[n]) : 'introuvable';   // (saison complète : rien d'écrit)
   const list = (eps && eps.length ? eps : []).slice().sort((a, b) => a.n - b.n);
   const SP = serProg(it), vu = n => SP.seen(s, n), cur = n => !vu(n) && SP.rp && SP.rp[0] === s && SP.rp[1] === n ? SP.pct : 0;
-  const epHtml = e => `<button class="ep${vu(e.n) ? ' vu' : ''}" data-tse="${e.n}"${R.done && !R.bp && !R.epRel[e.n] ? ' disabled' : ''}><span class="epi" ${e.img ? `style="background-image:url('https://image.tmdb.org/t/p/w300${esc(e.img)}')"` : ''}><span class="n">${e.n}</span>${vu(e.n) ? '<i style="width:100%"></i>' : cur(e.n) ? `<i style="width:${cur(e.n)}%"></i>` : ''}</span><span class="ept"><b>${esc(e.t || 'Épisode ' + e.n)}</b><span class="d">${esc([e.run ? e.run + ' min' : '', src(e.n)].filter(Boolean).join(' · '))}</span>${e.o ? `<span class="o">${esc(e.o)}</span>` : ''}</span>${dlIco(0, `data-fepdl="${s}:${e.n}"`, 'Télécharger cet épisode sur ce PC (qBittorrent)')}</button>`;
+  const epHtml = e => `<button class="ep${vu(e.n) ? ' vu' : ''}" data-tse="${e.n}"${R.done && !R.bp && !R.epRel[e.n] ? ' disabled' : ''}><span class="epi${e.img ? '' : ' epbd'}" ${(e.img || d.backdrop_path) ? `style="background-image:url('https://image.tmdb.org/t/p/w300${esc(e.img || d.backdrop_path)}')"` : ''}><span class="n">${e.n}</span>${vu(e.n) ? '<i style="width:100%"></i>' : cur(e.n) ? `<i style="width:${cur(e.n)}%"></i>` : ''}</span><span class="ept"><b>${esc(e.t || 'Épisode ' + e.n)}</b><span class="d">${esc([e.run ? e.run + ' min' : '', src(e.n)].filter(Boolean).join(' · '))}</span>${e.o ? `<span class="o">${esc(e.o)}</span>` : ''}</span>${dlIco(0, `data-fepdl="${s}:${e.n}"`, 'Télécharger cet épisode sur ce PC (qBittorrent)')}</button>`;
   /* rien dans les indexeurs pour cette saison : pas de bouton Regarder (s'il vise cette saison) ni de rond pour la
      télécharger — « Pas encore dans vos indexeurs » à la place */
   const dlIcon = () => { const none = R.done && !R.bp && !Object.keys(R.epRel || {}).length, tr = $('#torRow'), pb = tr && tr.querySelector('[data-tsres]'), m = pb && /S(\d+)E\d+/.exec(pb.textContent);
