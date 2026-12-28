@@ -4459,7 +4459,7 @@ function openSuiviRoot(){
   if(!_ghost&&!document.body.classList.contains('modal-open'))_lockBodyScroll();
   if(!_ghost)try{_rhCmpRefresh();}catch(e){}
   var y=NOW.getFullYear(),MF=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
-  var cell=function(l,v,c){return '<span class="svr-k"><small>'+l+'</small><b style="color:'+c+'">'+v+'</b></span>';};
+  var cell=function(l,v,c,go){return '<span class="svr-k"'+(go?' role="button" onclick="event.stopPropagation();_haptic();'+go+'"':'')+'><small>'+l+'</small><b style="color:'+c+'">'+v+'</b></span>';};
   var ok='var(--green)',am='var(--amber)',mu='var(--text3)';
   var block=function(i,ic,icc,t,cells,lines,extra){return '<div class="svr-b" role="button" onclick="'+(typeof i==='string'?i:'openMergedRenduCgModal(6,'+i+')')+'"><span class="svr-h"><span class="svr-i" style="color:'+icc+'"><i class="ti '+ic+'"></i></span><b>'+t+'</b><i class="ti ti-chevron-right svr-ch"></i></span>'
     +'<span class="svr-ks">'+cells.join('')+'</span>'+(extra||'')+(lines||[]).filter(Boolean).map(function(l){return '<span class="svr-l">'+l+'</span>';}).join('')+'</div>';};
@@ -4472,9 +4472,10 @@ function openSuiviRoot(){
   var pbH='<span class="svr-pb">'+(PB.length?PB.slice(0,3).map(function(x){return '<span><i class="ti '+x.ic+'" style="color:'+x.col+'"></i>'+x.t+'</span>';}).join('')+(PB.length>3?'<em>et '+(PB.length-3)+' autre'+(PB.length>4?'s':'')+'</em>':'')
     :'<span style="color:var(--green)"><i class="ti ti-circle-check"></i>Rien à signaler</span>')+'</span>';
   var ctrl=block(2,'ti-checklist',am,'Contrôle',[
-    cell('Tableau',!rc?'—':rc.n?'⚠ '+rc.n:'✓',!rc?mu:rc.n?am:ok),
-    cell('Bulletins',!nb?'—':bb?'⚠ '+bb:'✓',!nb?mu:bb?am:ok),
-    cell('Règles',nr?'⚠ '+nr:'✓',nr?am:ok)],[],pbH);
+    // chaque case mène à sa page : Tableau Gestion, Paie de l'année ; les règles n'ont pas de page, leurs alertes sont dans Contrôle (À vérifier)
+    cell('Tableau',!rc?'—':rc.n?'⚠ '+rc.n:'✓',!rc?mu:rc.n?am:ok,'window._rvFrom=null;var r=_rhStored();if(r)rhCompareShow(r);else rhCompareOpen()'),
+    cell('Bulletins',!nb?'—':bb?'⚠ '+bb:'✓',!nb?mu:bb?am:ok,'openBulletinsCal()'),
+    cell('Règles',nr?'⚠ '+nr:'✓',nr?am:ok,'openMergedRenduCgModal(6,2)')],[],pbH);
   // Rendus : mois affiché à l'accueil (comme la page Rendus)
   var d=window._svD||{},vm=d.mym!=null?MF[d.mym%12]:MF[NOW.getMonth()],mat=0;try{mat=calcSoldes().matelas||0;}catch(e){}
   var dp=d.dispAtView||0,ex=d.expViewAmt||0,rp=d.repViewAmt||0;
