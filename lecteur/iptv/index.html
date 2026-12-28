@@ -537,6 +537,9 @@ html .vtop .chip,html.verre .vtop .chip,html .vtop .chip.on,html.verre .vtop .ch
 html .vtop .chip:hover{color:var(--text2)}
 html .vtop .chip.on,html.verre .vtop .chip.on{color:var(--text)!important}
 html .vtop .chip.on::after{content:"";position:absolute;left:6px;right:6px;bottom:2px;height:2px;border-radius:2px;background:var(--text)}
+/* trait qui glisse d'un onglet à l'autre (remplace celui de l'onglet actif) */
+.tline{position:absolute;bottom:2px;height:2px;border-radius:2px;background:var(--text);pointer-events:none;transition:left .3s cubic-bezier(.2,.8,.2,1),width .3s cubic-bezier(.2,.8,.2,1)}
+.tlhost{position:relative}.tlhost .chip.on::after{display:none}
 html .vtop .vtabs,html .vtop.tvtabs{gap:10px}
 /* téléphone : la barre d'onglets se range en faisant défiler vers le bas, revient en remontant */
 .vtop{transition:transform .25s var(--ease)}
@@ -579,10 +582,17 @@ body.vtools #now #nowAir,body.vtools #now #nowPip{display:none!important}
 #homeList .brand,html.verre #homeList .brand{background:none!important;border:0!important;box-shadow:none!important;margin-bottom:6px}
 html.verre #homeList .chs,#homeList .chs{padding:0}
 #homeList .qb.q2,#homeList .qb.q3{display:none}
+html #homeList .brand+.brand,html.verre #homeList .brand+.brand{border-top:.5px solid rgba(255,255,255,.12)!important;padding-top:6px;margin-top:6px;border-radius:0}
 /* Sport / Généralistes : sélecteur à deux positions */
 #hlJump{gap:0!important;padding:2px;border-radius:999px;background:rgba(255,255,255,.08)}
 html #hlJump .chip,html.verre #hlJump .chip{background:none!important;border:0!important;box-shadow:none!important;color:var(--text3);height:30px}
-html #hlJump .chip.on,html.verre #hlJump .chip.on{background:var(--text)!important;color:var(--bg)!important}
+html #hlJump .chip.on,html.verre #hlJump .chip.on{background:none!important;color:var(--bg)!important}
+/* pastille blanche qui glisse d'un choix à l'autre */
+#hlJump{position:relative;isolation:isolate}
+#hlJump::before{content:"";position:absolute;top:2px;bottom:2px;left:2px;width:calc(50% - 2px);border-radius:999px;background:var(--text);z-index:-1;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+#hlJump:has(.chip.on:last-child)::before{transform:translateX(100%)}
+#hlJump:not(:has(.chip.on))::before{opacity:0}
+#hlJump .chip{transition:color .25s}
 .tvc .tvn:last-child{padding-bottom:10px;border-radius:0 0 12px 12px}
 #homeInner .hsec h2{font-size:17px;text-transform:none;letter-spacing:0;color:var(--text);margin:24px 2px 12px}
 /* écran tactile (iPhone) : défilement des rangées allégé — pas d'aimantation, pas de flou derrière les pastilles des affiches,
@@ -3698,7 +3708,8 @@ async function vodTorSeason(it, s) {
   const desc = x => [torQ(x), torMo(x.size), torSd(x)].filter(Boolean).join(' · ');
   const head = () => !R.done ? '<p class="hint tshead">Recherche…</p>'
     : R.bp ? '<span class="tshead"></span>'                // saison complète trouvée : rien à dire (choix possible dans le lecteur)
-    : `<p class="hint tshead">${Object.keys(R.epRel).length ? 'Pas de saison complète : épisodes seuls.' : 'Rien pour la saison ' + s + ' dans vos indexeurs. <button class="btn" data-ixver="' + esc(name) + '" style="margin-left:8px">Vérifier</button>'}</p>`;
+    : Object.keys(R.epRel).length ? '<span class="tshead"></span>'   // épisodes seuls : rien à dire
+    : `<p class="hint tshead">${0 ? '' : 'Rien pour la saison ' + s + ' dans vos indexeurs. <button class="btn" data-ixver="' + esc(name) + '" style="margin-left:8px">Vérifier</button>'}</p>`;
   const src = n => !R.done ? '' : R.bp ? '' : R.epRel[n] ? desc(R.epRel[n]) : 'introuvable';   // (saison complète : rien d'écrit)
   const list = (eps && eps.length ? eps : []).slice().sort((a, b) => a.n - b.n);
   const SP = serProg(it), vu = n => SP.seen(s, n), cur = n => !vu(n) && SP.rp && SP.rp[0] === s && SP.rp[1] === n ? SP.pct : 0;
@@ -5981,6 +5992,22 @@ document.addEventListener('click', e => {
   sc.scrollBy({ left: +a.dataset.arr * sc.clientWidth * 0.85, behavior: 'smooth' });
 });
 document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('vscroll')) varrState(e.target); }, true);
+// onglets : le trait glisse de l'ancien onglet au nouveau (la barre est redessinée à chaque changement : position retenue)
+const TLP = {};
+function tabLine() {
+  document.querySelectorAll('#vodInner .vtop .vtabs, #homeInner .vtop.tvtabs').forEach(host => {
+    const on = host.querySelector('.chip.on'), key = host.closest('#vodInner') ? 'v' : 't'; if (!on || !on.offsetWidth) return;
+    if (!host.classList.contains('tlhost')) host.classList.add('tlhost'); let ln = host.querySelector(':scope>.tline');
+    const to = { l: on.offsetLeft + 6, w: on.offsetWidth - 12 }, P = TLP[key];
+    // barre redessinée juste après le clic (l'onglet passe « actif » puis la page est refaite) : départ de l'ancien onglet
+    if (!ln) { ln = document.createElement('i'); ln.className = 'tline'; host.append(ln); const fr = P ? (Date.now() - P.at < 1500 && P.from ? P.from : P.to) : to; if (P) P.from = null;   // une seule fois
+      ln.style.transition = 'none'; ln.style.left = fr.l + 'px'; ln.style.width = fr.w + 'px'; ln.offsetWidth; ln.style.transition = ''; }
+    if (P && (P.to.l !== to.l || P.to.w !== to.w)) TLP[key] = { to, from: P.to, at: Date.now() }; else if (!P) TLP[key] = { to, at: 0 };
+    if (ln.style.left !== to.l + 'px' || ln.style.width !== to.w + 'px') requestAnimationFrame(() => requestAnimationFrame(() => { ln.style.left = to.l + 'px'; ln.style.width = to.w + 'px'; }));
+  });
+}
+['vodInner', 'homeInner'].forEach(id => new MutationObserver(() => { clearTimeout(tabLine.t); tabLine.t = setTimeout(tabLine, 0); }).observe(document.getElementById(id), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }));
+addEventListener('resize', () => { clearTimeout(tabLine.t); tabLine.t = setTimeout(tabLine, 100); });
 // téléphone : barre d'onglets rangée en descendant, ressortie en remontant (ou en haut de page)
 document.addEventListener('scroll', e => { const t = e.target; if (innerWidth > 700 || !t || !(t.id === 'vod' || t.id === 'home')) return;
   const v = t.querySelector('.vtop'); if (!v) return; const y = t.scrollTop, d = y - (t._lastY || 0); t._lastY = y;
@@ -7777,7 +7804,8 @@ async function renderVod() {
     // Reprendre (films commencés, épisode en cours ou suivant de chaque série) et Ma liste
     const hist = histAll().slice().sort((a, b) => (b.at || 0) - (a.at || 0)).map(e => ({ e, it: itemOf(e) })).filter(x => x.it && kinds.includes(x.e.k[0]))
       .filter((x, i, a) => a.findIndex(y => y.it === x.it || y.e.k === x.e.k || (x.e.g && y.e.g === x.e.g)) === i)   // une seule fois par titre (la plus récente)
-      .filter(({ e, it }) => it.kind !== 'movie' || movResumable(it, e));   // film fini (générique atteint, ou vu depuis) : plus à reprendre
+      .filter(({ e, it }) => it.kind !== 'movie' || movResumable(it, e))   // film fini (générique atteint, ou vu depuis) : plus à reprendre
+      .filter(({ e, it }) => !(it.kind === 'series' && !(e.pos > 0) && e.lab && nxUnaired(it, e.lab)));   // épisode suivant pas encore sorti : revient à sa sortie
     { const NE = kinds.includes('s') ? followNew().map(([k, o]) => ({ o, it: itemOf({ k, g: o.g }) || (o.tm && o.name ? virtItem('s' + o.tm, { t: o.name }) : null) })).filter(x => x.it) : [];
       if (NE.length) { const ks = new Set(NE.map(x => x.it)); for (let i = hist.length - 1; i >= 0; i--) if (ks.has(hist[i].it)) hist.splice(i, 1);
         h += `<div class="vrow" data-dd="keep"><h3>Nouveaux épisodes</h3><div class="vwrap"><div class="vscroll">${NE.map(({ o, it }) => posterHtml(it, V.shown.push(it) - 1, 0, { pct: 0, lab: o.new > 1 ? o.new + ' nouveaux épisodes' : 'Nouvel épisode · S' + o.ls + 'E' + o.le }).replace(/<span class="pvu"[^>]*>.*?<\/span>/, '').replace('<div class="im">', '<div class="im"><span class="nsb">Nouveau</span>')).join('')}</div></div></div>`; } }
@@ -8405,6 +8433,21 @@ async function followScan(force) {
 setTimeout(() => followScan(), 8000); setInterval(() => followScan(), 3600e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) followScan(); });
 // séries avec de nouveaux épisodes (rangée de l'accueil)
+/* « À suivre » d'une série : l'épisode suivant est-il sorti ? (date de diffusion TMDB, saison gardée 7 jours) ;
+   true seulement quand on sait qu'il ne l'est pas — inconnu : vérifié en coulisse, puis l'accueil se redessine */
+const NXA = new Map();
+function nxUnaired(it, lab) {
+  const m = /S0*(\d+)\s*E0*(\d+)/i.exec(lab); if (!m) return false;
+  const k = (it.tmdb || gKey(it)) + ':' + m[1] + ':' + m[2]; if (NXA.has(k)) return NXA.get(k) === 1;
+  NXA.set(k, 0);
+  (async () => { const id = it.tmdb || await tmdbIdOf(it).catch(() => null); if (!id) return;
+    const eps = await tmdbSeason(id, +m[1]); if (!eps) return;
+    const ep = eps.find(x => x.n === +m[2]), today = new Date().toISOString().slice(0, 10);
+    if (ep && ep.air && ep.air <= today) return;
+    NXA.set(k, 1); clearTimeout(nxUnaired.t);
+    nxUnaired.t = setTimeout(() => { if (document.body.classList.contains('vod') && !V.q && !V.open && ['home', 'series'].includes(V.tab)) renderVod(); }, 400); })().catch(() => {});
+  return false;
+}
 const followNew = () => Object.entries(LS.get('vod.follow', {}) || {}).filter(([, o]) => o.new > 0).sort((a, b) => (b[1].chk || 0) - (a[1].chk || 0));
 function histDrop(k) { LS.set('vod.hist', histAll().filter(x => x.k !== k)); }
 // entrée « Reprendre » d'un titre : la plus récente parmi ce titre et ses autres versions (même fiche TMDB : autre catégorie
