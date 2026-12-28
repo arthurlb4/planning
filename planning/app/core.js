@@ -1340,7 +1340,7 @@ function _payPageHtml(ym){
   var _fT=function(ls){return function(id){return ls.some(function(l){return id==='f:'+l;});};};
   var row=function(lbl,val,col,n){return '<div class="pp-r"><span class="pp-l">'+lbl+'</span>'+(c?(n||E):'')+'<b'+(col?' style="color:'+col+'"':'')+'>'+fe(val)+'</b></div>';};
   var sub=function(lbl,val,n){return '<div class="pp-r pp-s"><span>'+lbl+'</span>'+(c?(n||E):'')+'<span class="pp-v"><b class="stag">'+fe(val)+'</b></span></div>';};
-  var tit=function(t,first){return '<div class="btit" style="margin:'+(first?'4px':'14px')+' 0 4px">'+t+'</div>';};
+  var tit=function(t,first){return '<div class="btit" style="margin:'+(first?'4px':'16px')+' 0 8px">'+t+'</div>';};
   var vl='',vb=0;
   var vr=function(k,lbl,aq,am,col){var r=rowsBy[k];if(!(aq>0)&&!r)return;var bm=r?r.bm:0;vb+=bm+(r?r.rm:0);
     vl+=row(lbl,am,col,c?(r?(r.ok?(r.mix?'<span class="pp-n" style="color:var(--green)">'+(k==='coord'?'antenne <span class="tk">✓</span>':'coord <span class="tk">✓</span>')+'</span>':r.rq?'<span class="pp-n" style="color:var(--green)">en '+MCs[r.rFrom[0]%12].toLowerCase()+' <span class="tk">✓</span></span>':OK):bul(false,bm+r.rm,'r:'+k)):bul(false,0,'r:'+k)):null);};
