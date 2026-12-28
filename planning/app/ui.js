@@ -1688,11 +1688,13 @@ function openDay(key){
   var _noteHtml=_note?'<div onclick="event.stopPropagation();openNoteModal(\''+key+'\')" style="cursor:pointer;margin-top:8px;padding:7px 10px;border-radius:10px;background:rgba(255,250,243,.05);font-size:13px;color:var(--text2);line-height:1.4;display:flex;gap:7px"><i class="ti ti-note" style="font-size:15px;color:var(--text3);margin-top:1px"></i><span style="white-space:pre-wrap;word-break:break-word"></span></div>':'';
   var _wlk=dk(getMonday(date)),_wlHtml=S.weekLines&&S.weekLines[_wlk]!=null?'<div style="font-size:11px;color:#c88048;margin-top:3px">\u21c4 Semaine échangée : S'+(lineIdx(getMonday(date))+1)+' au lieu de S'+(_lineIdxBase(getMonday(date))+1)+'</div>':'';
   var _dayBox='';
+  // titre de la fiche : la date, puis la vacation (ou Repos, RH, Férié, absence) en pastille de la couleur du calendrier
+  var _dhTitle=function(d,l,t,k){return '<div class="dh-t"><span class="dh-d">'+(d.getFullYear()===NOW.getFullYear()?l.replace(' '+d.getFullYear(),''):l)+'</span>'+(t?'<span class="dh-p '+k+'">'+t+'</span>':'')+'</div>';};
   if(vac&&vac!=='RH'&&!absent&&VAC[vac]){
     // Vacation cédée par échange (je ne la fais pas) : barrée, sans nuit ni primes, avec la mention de l'échange
     var _given=echange&&!ecSelf,_ttH=_given&&tt?'<span style="text-decoration:line-through;color:var(--text3)">'+tt+'</span>':tt;
     _dayBox='<div class="dbox" onclick="openCustomVacModal()" style="cursor:pointer;background:var(--bg3);border-radius:10px;padding:10px 14px;margin-bottom:12px">'
-      +_renduBtn+'<div style="display:flex;align-items:center;gap:8px;height:22px;overflow:hidden"><div style="font-size:15px;font-weight:600;color:var(--text);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(date.getFullYear()===NOW.getFullYear()?lbl.replace(' '+date.getFullYear(),''):lbl)+(tt?' | '+_ttH:'')+'</div></div>'
+      +_renduBtn+_dhTitle(date,lbl,tt,_given?'g':'w')
       +'<div class="dtm" style="font-size:13px;color:'+(_given?'var(--text3);text-decoration:line-through':'var(--text2)')+';margin-top:3px">'+VAC[vac].deb+'→'+VAC[vac].fin+' · '+fmtMin(dur)+'</div>'
       +(echange?'<div style="font-size:13px;color:#e09a9a;margin-top:3px;display:flex;align-items:center;gap:5px"><i class="ti ti-arrows-exchange" style="font-size:15px"></i>'+_mvTxt(key,_given)+'</div>':'')
       +(epvHtml&&!_given?'<div style="margin-top:3px">'+epvHtml+'</div>':'')
@@ -1702,7 +1704,7 @@ function openDay(key){
       +'</div>';
   } else {
     _dayBox='<div class="dbox" onclick="openCustomVacModal()" style="cursor:pointer;background:var(--bg3);border-radius:10px;padding:10px 14px;margin-bottom:12px">'
-      +_renduBtn+'<div style="display:flex;align-items:center;gap:8px;height:22px;overflow:hidden"><div style="font-size:15px;font-weight:600;color:var(--text);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(date.getFullYear()===NOW.getFullYear()?lbl.replace(' '+date.getFullYear(),''):lbl)+(tt?' | '+tt:'')+'</div></div>'
+      +_renduBtn+_dhTitle(date,lbl,tt,absent?'a':isFer?'f':'n')
       +_wlHtml+(_isResv?'<div style="font-size:13px;color:var(--amber);margin-top:3px">● Couvert sous réserve d’un report automatique (7h ou moins restantes)</div>':'')
       +_exrHtml
       +_noteHtml
@@ -6452,10 +6454,10 @@ function openCustomVacModal(){
     // Ajout d'une vacation perso (sans jour) : seulement le menu des primes
     :'<div class="mrow" style="margin:8px 0 2px"><label>Primes</label><select id="custom-prime" style="width:100%;'+fs+'"><option value="">Aucune</option><option value="antenne">Antenne</option><option value="reel">Réal</option><option value="coord">Coordination</option></select></div></div>')
     +'</div>'
-    +(key?'<div style="display:flex;gap:8px;margin:0 0 10px"><button type="button" class="adj-pill" id="cv-more-b" style="flex:1 1 0;min-width:0;white-space:nowrap;padding:0 10px;height:30px;font-size:13px;'+((x&&x.dur>0)||n?'display:none':'')+'" onclick="this.style.display=\'none\';document.getElementById(\'cv-more\').style.display=\'\'">+ Rendu acquis, note</button>'
-      +'<button type="button" class="adj-pill" style="flex:1 1 0;min-width:0;white-space:nowrap;padding:0 10px;height:30px;font-size:13px" onclick="_cvSetWhen(\'week\')">Échanger la semaine…</button></div>'
+    +(key?'<div class="cv-lnks"><button type="button" class="cv-lnk" id="cv-more-b" style="'+((x&&x.dur>0)||n?'display:none':'')+'" onclick="this.style.display=\'none\';document.getElementById(\'cv-more\').style.display=\'\'">+ Rendu acquis, note</button>'
+      +'<button type="button" class="cv-lnk" onclick="_cvSetWhen(\'week\')">Échanger la semaine…</button></div>'
       // proposer ce jour à l'équipe (bourse aux échanges) : jour à venir, compte connecté
-      +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button type="button" class="adj-pill" style="width:100%;height:30px;font-size:13px;margin:-2px 0 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px;color:var(--blue)"></i>Proposer à l’équipe</button>':'')
+      +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button type="button" class="cv-lnk" style="width:100%;margin:-6px 0 8px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px"></i>Proposer à l’équipe</button>':'')
       +'<div id="cv-more"'+((x&&x.dur>0)||n?'':' style="display:none"')+'>':'')
     +(key?'<div class="hd-card" style="'+card+'"><div class="btit" style="margin:0 0 8px">Heures de rendu acquises</div>'
       +'<div style="display:flex;gap:8px"><input id="cv-exr-lbl" placeholder="Réunion, formation…" value="'+String((x&&x.label)||'').replace(/"/g,'&quot;')+'" style="flex:1;min-width:0;'+fs+'"><select id="cv-exr-dur" onchange="_cvRmSync()" style="width:96px;'+fs+'">'+dO+'</select><button id="cv-exr-rm" class="cv-rm'+(x&&x.dur>0?' on':'')+'" type="button" aria-label="Retirer les heures acquises" onclick="_cvRmClick(this)"><i class="ti ti-trash"></i></button></div></div>'
