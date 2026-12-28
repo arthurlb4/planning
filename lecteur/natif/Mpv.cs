@@ -32,7 +32,10 @@ public class Mpv
             "--input-default-bindings=no", "--input-vo-keyboard=no", "--no-input-cursor", "--input-cursor-passthrough=yes", "--cursor-autohide=no", "--background=color", "--background-color=#000000",
             "--volume=" + Math.Round(Math.Clamp((double?)o["vol"] ?? 1, 0, 1) * 100),
             "--alang=" + (lang.TryGetValue(al, out var a1) ? a1 : al), sl != "off" ? "--slang=" + (lang.TryGetValue(sl, out var s1) ? s1 : sl) : "--sid=no",
-            "--sub-auto=fuzzy", "--msg-level=all=no", "--no-terminal" };
+            "--sub-auto=fuzzy", "--msg-level=all=no", "--no-terminal",
+            // chaînes et films en HDR sur un écran normal : conversion faite pour la télé (BT.2446a), luminosité suivie image par
+            // image et couleurs ramenées sans saturer (avant : image sombre et trop contrastée à côté de la même chaîne en HD)
+            "--tone-mapping=bt.2446a", "--hdr-compute-peak=yes", "--gamut-mapping-mode=perceptual" };
         double start = (double?)o["start"] ?? 0; if (start > 1) args.Add("--start=" + Math.Floor(start));
         // serveur IPTV (direct ou replay) : même nom que l'appli auprès de lui, et reconnexion si le flux coupe
         if ((bool?)o["iptv"] == true || (bool?)o["live"] == true)
