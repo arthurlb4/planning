@@ -2998,7 +2998,7 @@ function _autreVacHtml(k,ex){
   function section(title,vns){
     if(!vns.length)return'';
     // ordre des noms (A1, A2, A3, B1… D1, D2, P423), comme on les cherche ; avant : par heure de début (D2 avant D1)
-    const _nm=function(v){var x=VAC[v];return String(x&&x.label?x.label:v);};
+    const _nm=function(v){var x=VAC[v]||(typeof _globalVacs!=='undefined'&&_globalVacs[v]);return String(x&&x.label?x.label:v).trim();};
     const sorted=vns.slice().sort(function(a,b){return _nm(a).localeCompare(_nm(b),'fr',{numeric:true,sensitivity:'base'});});
     return'<div style="margin-top:10px;margin-bottom:5px;font-size:13px;font-weight:700;color:var(--text2)">'+title+'</div>'
       +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px">'
