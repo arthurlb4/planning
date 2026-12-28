@@ -6506,8 +6506,8 @@ function _dayFiche(key){var D=window._cvDay||{},d=new Date(key+'T12:00:00'),g=ge
     +row('ti-arrows-exchange','Échange avec un autre jour','ou toute la semaine',"_dayPg('other')")
     +row('ti-school','Formation, détachement…','formateur, délégation syndicale',"_dayPg('named')")
     +(wk?row('ti-calendar-plus','Congé, rendu, absence','mode pose, ce jour déjà coché',"_dayTab('pose')"):'')
-    +'</div><div class="cv-lnks"><button type="button" class="cv-lnk" onclick="window._addFrom=null;openExtraRenduModal(\''+key+'\')">'+(x&&x.dur>0?'Heures de rendu acquises':'+ Heures de rendu acquises')+'</button>'
-    +'<button type="button" class="cv-lnk" onclick="window._addFrom=null;openNoteModal(\''+key+'\')">'+(n?'Modifier la note':'+ Note')+'</button></div>'
+    +row('ti-clock-plus',x&&x.dur>0?'Heures de rendus acquises':'Ajouter des heures de rendus',x&&x.dur>0?'+'+fmtMin(x.dur)+(x.label?' · '+_h(x.label):''):'réunion, formation…',"window._addFrom=null;openExtraRenduModal(\''+key+'\')")
+    +'</div><div class="cv-lnks"><button type="button" class="cv-lnk" onclick="window._addFrom=null;openNoteModal(\''+key+'\')">'+(n?'Modifier la note':'+ Note')+'</button></div>'
     +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button type="button" class="cv-lnk" style="display:block;margin:-4px 4px 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px"></i>Proposer à l’équipe</button>':'')
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
   document.getElementById('modal-root').innerHTML=h;}
