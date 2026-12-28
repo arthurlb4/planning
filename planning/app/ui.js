@@ -1856,7 +1856,7 @@ function _askRemoveScope(key,type,set){
 // Type d'un jour de congé : choisi, ou automatique (indiqué)
 function _cgTypeRow(k){var T=(S.cgT||{})[k],cur=cgTypeOf(k);
   return '<div style="font-size:11px;color:var(--text3);margin:2px 0 4px">Type de congé'+(T?'':' · automatique')+'</div><div class="cv-seg" style="margin-bottom:10px">'
-    +Object.keys(CG_T).map(function(t){return '<button type="button"'+(cur===t?' class="on"':'')+' onclick="setCgType(\''+k+'\',\''+t+'\')">'+CG_TS[t]+'</button>';}).join('')+'</div>';}
+    +Object.keys(CG_T).map(function(t){return '<button type="button"'+(cur===t?' class="on"':'')+' onclick="setCgType(\''+k+'\',\''+t+'\')">'+CG_TT[t]+'</button>';}).join('')+'</div>';}
 function setCgType(k,t){_haptic();S.cgT=S.cgT||{};if(S.cgT[k]===t)delete S.cgT[k];else S.cgT[k]=t;saveState();render();openDay(k);}
 function removeCongé(mode){
   const key=pendingKey;
@@ -2415,7 +2415,7 @@ function _pmBar(){var P=window._PM;if(!P)return;var b=document.getElementById('p
   if(!document.getElementById('pm-cap')){var c=document.createElement('div');c.id='pm-cap';c.innerHTML='<span class="pm-dot"></span>Mode pose<button type="button" onclick="_pmEnd()">Quitter</button>';document.body.appendChild(c);}
   b.innerHTML='<div class="pm-mo"><button type="button" onclick="_pmMonth(-1)" aria-label="Mois précédent"><i class="ti ti-chevron-left"></i></button><b id="pm-mt">'+MC[curM]+' '+curY+'</b><button type="button" onclick="_pmMonth(1)" aria-label="Mois suivant"><i class="ti ti-chevron-right"></i></button></div>'
     +'<div class="cv-seg" id="pm-type">'+[['cg','Congé'],['rend','Rendu'],['absent','Absence'],['del','Retirer']].map(function(x){return '<button type="button" data-v="'+x[0]+'"'+(P.type===x[0]?' class="on"':'')+' onclick="_pmType(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>'
-    +(P.type==='cg'?'<div class="cv-seg" id="pm-cgt" style="margin-top:6px">'+Object.keys(CG_T).map(function(t){return [t,CG_TS[t]];}).map(function(x){return '<button type="button" style="font-size:13px;padding-left:2px;padding-right:2px;line-height:1.25" data-v="'+x[0]+'"'+(P.cgT===x[0]?' class="on"':'')+' onclick="_pmCgT(\''+x[0]+'\')">'+x[1]+'<span class="pm-n" data-t="'+x[0]+'" style="display:block;font-size:11px;font-family:var(--font-num)"></span></button>';}).join('')+'</div>':'')
+    +(P.type==='cg'?'<div class="cv-seg" id="pm-cgt" style="margin-top:6px">'+Object.keys(CG_T).map(function(t){return [t,CG_TT[t]];}).map(function(x){return '<button type="button" style="font-size:13px;padding-left:2px;padding-right:2px;line-height:1.25" data-v="'+x[0]+'"'+(P.cgT===x[0]?' class="on"':'')+' onclick="_pmCgT(\''+x[0]+'\')">'+x[1]+'<span class="pm-n" data-t="'+x[0]+'" style="display:block;font-size:11px;font-family:var(--font-num)"></span></button>';}).join('')+'</div>':'')
     +(P.type==='absent'?'<div id="pm-exc" style="margin-top:8px">'+_poseExcHtml(new Date((P.last||dk(NOW))+'T12:00:00'))+'</div>':'')
     +'<div id="pm-sum"></div>'
     +'<div class="pm-btns"><button type="button" class="mb" id="pm-week" onclick="_pmWeek()"'+(P.last?'':' disabled')+'>Semaine</button><button type="button" class="mb" onclick="_pmEnd()">Annuler</button><button type="button" class="mb pri" onclick="_pmGo()">Valider</button></div>';
@@ -4172,7 +4172,7 @@ function openMergedRenduCgModal(limit,tab){
       // Reportés de l'année d'avant (accord IX.4.2) : des jours en plus sur un type existant (principaux par défaut), jusqu'à une date limite
       var _lim=repC?new Date(repC.lim+'T12:00:00'):null,_past=repC&&dk(NOW)>repC.lim;
       var rep=`<div class="recap-row"><span style="color:var(--text3)">Reportés de ${nowY-1}</span><div style="display:flex;align-items:center;gap:6px">${_adjBtn('adjCgRep',nowY+',-1','−')}${_adjBtn('adjCgRep',nowY+',1','+')}<b style="min-width:26px;text-align:right;color:${repC?'var(--green)':'var(--text3)'}">${repC?repC.n:0} j</b></div></div>`
-        +(repC?`<div style="font-size:11px;color:var(--text3);margin:4px 0 4px">Ajoutés aux</div><div class="cv-seg" style="margin-bottom:8px">${Object.keys(CG_T).map(function(t){return '<button type="button"'+(repC.t===t?' class="on"':'')+' onclick="setCgRepType('+nowY+',\''+t+'\')">'+CG_TS[t]+'</button>';}).join('')}</div>`
+        +(repC?`<div style="font-size:11px;color:var(--text3);margin:4px 0 4px">Ajoutés aux</div><div class="cv-seg" style="margin-bottom:8px">${Object.keys(CG_T).map(function(t){return '<button type="button"'+(repC.t===t?' class="on"':'')+' onclick="setCgRepType('+nowY+',\''+t+'\')">'+CG_TT[t]+'</button>';}).join('')}</div>`
           +`<div class="recap-row"><span style="color:var(--text3)">À prendre avant le</span><input type="date" value="${repC.lim}" min="${nowY}-01-01" max="${nowY}-12-31" onchange="setCgRepLim(${nowY},this.value)" style="font-size:13px;padding:3px 8px;border-radius:10px;border:0.5px solid var(--border);background:var(--btn);color:${_past?'var(--text3)':'var(--text)'};font-family:var(--font)"></div>`
           +(_past&&repNow<repC.n?`<div style="font-size:11px;color:var(--text3);margin:2px 0 4px">${repC.n-repNow} j non pris avant le ${_lim.getDate()} ${MCs[_lim.getMonth()].toLowerCase()} : perdus.</div>`:''):'');
       return _card('Reportés',rep);})();

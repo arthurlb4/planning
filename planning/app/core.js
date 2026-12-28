@@ -745,6 +745,8 @@ function getFlottants(year){
 // Fractionnés : forfait ancienneté (3 j) + 1 j si ≥5 CG du 15/01 au 15/03 + 1 j si ≥5 CG du 15/09 au 30/11
 // Types de congés : chaque jour posé en congé est d'un type ; choisi (S.cgT) ou, sinon, réparti automatiquement
 var CG_T={cpp:'Principal',anc:'Ancienneté',fra:'Fractionné',flo:'Flottant'},CG_TS={cpp:'Principaux',anc:'Ancienneté',fra:'Fractionnés',flo:'Flottants'};
+// noms courts des onglets (quatre sur une ligne de téléphone)
+var CG_TT={cpp:'Princip.',anc:'Ancien.',fra:'Fract.',flo:'Flott.'};
 function _cgYearKeys(year){return Object.keys(S.conges||{}).filter(function(k){return S.conges[k]==='cg'&&k.startsWith(year+'-');}).sort();}
 // Congés reportés de l'année précédente (accord IX.4.2) : S.profile.cgRep[année] = {n, t, lim, limSet}
 // Ils s'ajoutent aux droits d'un type (principaux par défaut) ; les congés déjà posés ne changent pas de type.
