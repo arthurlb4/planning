@@ -6498,17 +6498,19 @@ function _dayChgHtml(key){var o=(S.overrides||{})[key];if(!o)return '';if(o.echa
 function _dayRevert(){var k=pendingKey;if(!k||!(S.overrides||{})[k])return;_haptic();pushUndo('Vacation remise');
   delete S.overrides[k];if(S.dayPrimes)delete S.dayPrimes[k];removeHistoryForKey(k);saveState();render();gcalTrigger();openDay(k);}
 function _dayFiche(key){var D=window._cvDay||{},d=new Date(key+'T12:00:00'),g=getVac(d),wk=g.vac&&g.vac!=='RH'&&!g.absent;
-  var row=function(ic,t,sub,f){return '<button type="button" class="df-r" onclick="'+f+'"><i class="ti '+ic+'"></i><span><b>'+t+'</b><small>'+sub+'</small></span><i class="ti ti-chevron-right df-ch"></i></button>';};
+  var row=function(ic,t,v,f){return '<button type="button" class="df-r" onclick="'+f+'"><i class="ti '+ic+'"></i><span><b>'+t+'</b></span>'+(v?'<em class="df-v">'+v+'</em>':'')+'<i class="ti ti-chevron-right df-ch"></i></button>';};
   var x=(S.extraRendus||{})[key],n=(S.notes||{})[key];
   var h='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet dfiche"><div class="sh"></div>'+(D.head||'')+_dayChgHtml(key)
-    +'<div class="cv-sec">Ce jour-là</div><div class="df-rows">'
-    +row('ti-calendar-time','Autre vacation ou autres horaires','échange avec un collègue, dépassement d’horaires',"_dayPg('vac')")
-    +row('ti-arrows-exchange','Échange avec un autre jour','ou toute la semaine',"_dayPg('other')")
-    +row('ti-school','Formation, détachement…','formateur, délégation syndicale',"_dayPg('named')")
-    +(wk?row('ti-beach','Congé, rendu, absence','mode pose, ce jour déjà coché',"_dayTab('pose')"):'')
-    +row('ti-clock-plus',x&&x.dur>0?'Heures de rendus acquises':'Ajouter des heures de rendus',x&&x.dur>0?'+'+fmtMin(x.dur)+(x.label?' · '+_h(x.label):''):'réunion, formation…',"window._addFrom=null;openExtraRenduModal(\''+key+'\')")
-    +'</div><div class="cv-lnks"><button type="button" class="cv-lnk" onclick="window._addFrom=null;openNoteModal(\''+key+'\')">'+(n?'Modifier la note':'+ Note')+'</button></div>'
-    +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button type="button" class="cv-lnk" style="display:block;margin:-4px 4px 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px"></i>Proposer à l’équipe</button>':'')
+    +'<div class="cv-sec">Changer ce jour</div><div class="df-rows">'
+    +row('ti-calendar-time','Autre vacation, horaires','',"_dayPg('vac')")
+    +row('ti-arrows-exchange','Échange avec un autre jour','',"_dayPg('other')")
+    +row('ti-school','Formation, détachement','',"_dayPg('named')")
+    +'</div><div class="cv-sec">Ajouter</div><div class="df-rows">'
+    +(wk?row('ti-beach','Congé, rendu, absence','',"_dayTab('pose')"):'')
+    +row('ti-clock-plus','Heures de rendus',x&&x.dur>0?'+'+fmtMin(x.dur):'',"window._addFrom=null;openExtraRenduModal(\''+key+'\')")
+    +row('ti-pencil','Note',n?_h(String(n).replace(/<[^>]*>/g,'').slice(0,18))+(String(n).length>18?'…':''):'',"window._addFrom=null;openNoteModal(\''+key+'\')")
+    +'</div>'
+    +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button type="button" class="cv-lnk" style="display:block;margin:0 4px 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px"></i>Proposer à l’équipe</button>':'')
     +'<button class="mcancel mclose" onclick="closeModal()">Fermer</button></div></div>';
   document.getElementById('modal-root').innerHTML=h;}
 // Ouvre une page de la fiche : vac (autre vacation ou horaires), other (autre jour), named (formation, détachement…)
@@ -6518,27 +6520,53 @@ function _dayPg(pg){var k=pendingKey;if(!k)return;_haptic();var o=(S.overrides||
   if(pg==='vac'&&o.echange&&o.pair)window._cvPg='other';
   openCustomVacModal();var W=window._cvW;if(window._cvPg==='other'&&W&&!W.ad&&W.when!=='other'){W.ad=true;_cvRerender();}
   var sh=document.querySelector('#modal-root .sheet');if(sh)sh.scrollTop=0;}
-var _PG_T={vac:'Autre vacation ou autres horaires',other:'Échange avec un autre jour',named:'Formation, détachement…'};
+var _PG_T={vac:'Autre vacation',other:'Échange',named:'Formation, détachement'};
 function _cvPgDress(){var pg=window._cvPg,sh=document.querySelector('#modal-root .sheet');if(!sh)return;
   sh.classList.add('cvpg','cvpg-'+pg);
   // retour à la fiche, titre de la page
   var hd=sh.querySelector('.dbox');var t=document.createElement('div');t.className='pg-hd';
-  t.innerHTML='<button type="button" class="cv-lnk pg-back" onclick="window._cvPg=null;openDay(pendingKey)"><i class="ti ti-chevron-left"></i>Fiche</button><div class="pg-t">'+_PG_T[pg]+'</div>';
+  t.innerHTML='<button type="button" class="cv-lnk pg-back" onclick="window._cvPg=null;openDay(pendingKey)"><i class="ti ti-chevron-left"></i>'+_cvSd(pendingKey)+'</button><div class="pg-t">'+_PG_T[pg]+'</div><span class="pg-sp"></span>';
   sh.insertBefore(t,sh.children[1]||null);
-  var an=sh.querySelector('.mbtns .mb:not(.pri)');if(an)an.setAttribute('onclick','window._cvPg=null;openDay(pendingKey)');
+  var an=sh.querySelector('.mbtns .mb:not(.pri)');if(an)an.setAttribute('onclick','window._cvPg=null;openDay(pendingKey)');var pr=sh.querySelector('.mbtns .mb.pri');if(pr)pr.textContent=pg==='other'?'Enregistrer l’échange':'Enregistrer';
   // formation, détachement… : le type en boutons à la place de la liste
   if(pg==='named'){var mt=document.getElementById('cv-motif-t'),mm=document.getElementById('cv-motif');if(mt)mt.textContent='Type';
     if(mm&&!document.getElementById('cv-type')){var sg=document.createElement('div');sg.className='cv-seg cv-type';sg.id='cv-type';
       sg.innerHTML=[['forme','Formation'],['formateur','Formateur'],['detache','Détachement'],['syndic','Délégation']].map(function(x){return '<button type="button" data-m="'+x[0]+'" class="'+(window._cvMotif===x[0]?'on':'')+'" onclick="_cvTypePick(\''+x[0]+'\')">'+x[1]+'</button>';}).join('');
       mm.after(sg);}}
-  _pg1Sync();}
+  _pg1Sync();_pgDeco();}
+// Décor des pages (refait après chaque rendu partiel) : étapes de l'échange, ligne « Horaires », pastilles du résumé
+function _pgDeco(){var sh=document.querySelector('#modal-root .sheet.cvpg');if(!sh)return;var pg=window._cvPg,W=window._cvW||{};
+  if(pg==='other'){[].forEach.call(sh.querySelectorAll('div'),function(e){if(e.children.length===0&&/^(Jour travaillé à la place|Jour cédé en échange)$/.test(e.textContent)){e.className='pg-st';e.innerHTML='<i>1</i>'+(W.role==='give'?'Je travaille à la place le…':'Je cède le…');}});
+    var tl=sh.querySelector('#cv-tiles>div:first-child');if(tl&&!tl.classList.contains('pg-st')){tl.className='pg-st';tl.innerHTML='<i>2</i>Pour y faire';}}
+  // Horaires : une ligne ; la toucher ouvre Début, Fin, Pause
+  var cb=document.getElementById('cv-exhr');if(cb&&pg!=='named'){var tr=cb.closest('div');tr.classList.add('pg-hide');var r=document.getElementById('pg-hr');
+    if(!r){r=document.createElement('button');r.type='button';r.id='pg-hr';r.className='pg-hr';r.onclick=function(){_haptic();var c=document.getElementById('cv-exhr');c.checked=!c.checked;_cvExHr(c.checked);_pgDeco();};tr.after(r);}
+    var g=function(id){var e=document.getElementById(id);return e?e.value:'';};
+    r.innerHTML=cb.checked?'<span>Horaires modifiés</span><em>Rétablir</em>':'<span>Horaires</span><em>'+(g('custom-deb')&&g('custom-fin')?g('custom-deb')+' → '+g('custom-fin'):'—')+'<i class="ti ti-chevron-right"></i></em>';}
+  _pgRes();}
+function _pgRes(){var sh=document.querySelector('#modal-root .sheet.cvpg');if(!sh)return;var W=window._cvW||{},R=window._cvCalcRef,sum=sh.querySelector('.cv-sum');if(!sum)return;
+  var g=function(id){var e=document.getElementById(id);return e?e.value:'';},d=g('custom-deb'),f=g('custom-fin'),t=0;
+  if(d&&f){t=parseHM(f)-parseHM(d);if(t<=0)t+=1440;var pz=parseInt(g('custom-pause'))||0;if(pz>=45)t-=pz;}
+  // heures sup : le choix n'apparaît que si les heures ou les horaires diffèrent de la vacation prévue
+  var dif=!!(R&&t&&R.dur>0&&(t!==R.dur||(W.exHr&&R.deb&&R.fin&&(d!==R.deb||f!==R.fin))));sh.classList.toggle('hs-on',dif);
+  var c=document.getElementById('cv-calc'),m=c?c.textContent.match(/\+(\d+h\d\d) en heures sup/):null;
+  var box=document.getElementById('pg-res');if(!box){box=document.createElement('div');box.id='pg-res';box.className='pg-res';sum.before(box);}
+  var ch=[];if(pg2()==='other'&&W.other){var od=new Date(W.other+'T12:00:00'),pk=new Date(pendingKey+'T12:00:00'),cv=getCycleVac(od).cycleVac,sd=function(x){var q=_cvSd(dk(x));return q.charAt(0).toUpperCase()+q.slice(1);};
+    if(W.role==='give')ch.push(sd(pk)+' libre');if(W.exVac)ch.push(sd(W.role==='give'?od:pk)+' : '+W.exVac+(cv&&cv!==W.exVac&&W.role==='give'?' au lieu de '+cv:''));}
+  if(t)ch.push(fmtMin(t)+(m?' → <b class="pg-hs">+'+m[1]+' sup</b>':''));
+  box.innerHTML=ch.map(function(x){return '<span class="pg-c">'+x+'</span>';}).join('');
+  var pr=document.getElementById('custom-prime');if(pr&&pr.style.display!=='none'&&pr.parentNode!==box)box.appendChild(pr);
+  if(pr&&pr.parentNode===box)box.appendChild(pr);
+  var hn=document.getElementById('cv-motif-hint');if(hn&&hn.style.display!=='none'&&hn.textContent){var s2=document.createElement('span');s2.className='pg-c pg-g';s2.textContent=/vacation faite/.test(hn.textContent)?'primes de '+(W.exVac||'la vacation'):hn.textContent;box.appendChild(s2);}
+  var xe=document.getElementById('cv-x');if(xe&&xe.textContent.trim()&&xe.textContent.trim()!=='—')xe.innerHTML.split(' · ').forEach(function(x){var s3=document.createElement('span');s3.className='pg-c';s3.innerHTML=x;box.appendChild(s3);});}
+function pg2(){return window._cvPg;}
 function _cvTypePick(k){_haptic();_cvSetMotif(k);[].forEach.call(document.querySelectorAll('#cv-type button'),function(b){b.classList.toggle('on',b.getAttribute('data-m')===k);});}
 // Autre vacation ou horaires : le motif suit ce qui est choisi (même vacation aux horaires changés → « Horaires modifiés », sinon échange) ;
 // le calcul des heures sup n'apparaît que si quelque chose change
 var _pg1In=0;function _pg1Sync(){if(window._cvPg!=='vac'||_pg1In)return;var W=window._cvW,k=pendingKey;if(!W||!k)return;_pg1In=1;
   try{var cv=getCycleVac(new Date(k+'T12:00:00')).cycleVac,same=W.exVac===cv,want=same&&W.exHr?'autre':'echange';if(window._cvMotif!==want)_cvSetMotif(want);
-    var hs=document.getElementById('cv-hsw');if(hs)hs.style.display=same&&!W.exHr?'none':'';}finally{_pg1In=0;}}
-(function(){var a=_cvPickExVac,b=_cvExHr;_cvPickExVac=function(x){a(x);_pg1Sync();};_cvExHr=function(on){b(on);_pg1Sync();};})();
+    }finally{_pg1In=0;}}
+(function(){var a=_cvPickExVac,b=_cvExHr,c=_cvCalc;_cvPickExVac=function(x){a(x);_pg1Sync();};_cvExHr=function(on){b(on);_pg1Sync();};_cvCalc=function(){c.apply(this,arguments);if(window._cvPg)try{_pgDeco();}catch(e){}};})();
 
 
 
