@@ -617,6 +617,7 @@ async function finish() {
     if (worth(t)) { t._bg = true; bgSelect(t); idxTouch(t, { bg: 1, w: [...(t._watched || [])] }); } else { try { idxTouch(t); t.destroy({ destroyStore: false }); } catch (e) {} } });
   bgKick();
 }
+const QNV = new Set();   // empreintes vérifiées sans vidéo (musique, livres, logiciels…) : jamais montrées
 const QVF = new Map();   // empreinte → nom du fichier vidéo principal dans qBittorrent
 module.exports = function handleTorrent(req, res, u) {
   if (!u.pathname.startsWith('/torrent/')) return false;
@@ -700,9 +701,15 @@ module.exports = function handleTorrent(req, res, u) {
     /* tous les torrents de qBittorrent, y compris ceux ajoutés directement dedans : les films et séries (nom de fichier
        vidéo ou de sortie vidéo) sont repris dans la liste de l'appli (ext : pas lancé par l'appli) */
     if (await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info').catch(() => null); if (Array.isArray(l)) { qOk = true;
-      let add = false; l.forEach(x => { const h = String(x.hash || '').toLowerCase(); if (!/^[0-9a-f]{40}$/.test(h) || o[h] || x.state === 'missingFiles') return;
+      let add = false; l.forEach(x => { const h = String(x.hash || '').toLowerCase(); if (!/^[0-9a-f]{40}$/.test(h) || o[h] || QNV.has(h) || x.state === 'missingFiles') return;
         if (!(VIDEO.test(x.name || '') || /\b(2160p|1080p|720p|480p|x26[45]|h\.?26[45]|hevc|av1|web[ .-]?(dl|rip)?|blu-?ray|bdrip|brrip|dvdrip|hdtv|remux|french|truefrench|multi|vostfr|vff|s\d{1,2}e\d{1,3}|s\d{1,2}|saison)\b/i.test(x.name || ''))) return;
         o[h] = { qbt: true, ext: 1, name: x.name || '', size: x.size || x.total_size || 0, at: ((x.completion_on > 0 ? x.completion_on : x.added_on) || 0) * 1000 }; add = true; });
+      /* ajoutés directement dans qBittorrent : montrés seulement s'ils contiennent vraiment une vidéo (fichier vidéo de 50 Mo
+         et plus) — avant, un nom avec « MULTI », « FRENCH » ou « WEB » suffisait (albums, livres, logiciels) ; vérifié une fois */
+      const chk = Object.keys(o).filter(h => o[h].ext && !o[h].vv).slice(0, 15);
+      await Promise.all(chk.map(async h => { const f = await qbt('/api/v2/torrents/files?hash=' + h).catch(() => null); if (!Array.isArray(f) || !f.length) return;   // (liste des fichiers pas encore connue : décidé plus tard)
+        const v = f.filter(z => VIDEO.test(z.name || '') && (z.size || 0) >= 50e6).sort((a, b) => b.size - a.size)[0];
+        if (v) { o[h].vv = 1; QVF.set(h, path.basename(v.name)); } else { QNV.add(h); delete o[h]; } add = true; }));
       if (add) idxWrite(o); qh = Object.keys(o).filter(h => o[h].qbt);
       const set = new Set(qh); l.filter(x => set.has(String(x.hash || '').toLowerCase())).forEach(x => { qp[x.hash] = x.state === 'missingFiles' ? -1 : x.progress; if (/^(paused|stopped)/.test(x.state || '')) qs[x.hash] = 1; qx[x.hash] = { name: x.name || '', size: x.size || x.total_size || 0, down: x.dlspeed || 0, eta: x.eta > 0 && x.eta < 8640000 ? x.eta : 0, peers: x.num_seeds || 0, stalled: /stalled|meta/i.test(x.state || '') }; }); } }
     /* torrent de qBittorrent sans numéro d'épisode dans son nom : nom de son plus gros fichier vidéo, demandé une fois (gardé) */
