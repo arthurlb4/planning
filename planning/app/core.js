@@ -2997,7 +2997,9 @@ function _autreVacHtml(k,ex){
   function debMin(vn){const v=VAC[vn];if(!v)return 9999;const m=(v.deb||'').match(/(\d+)h(\d*)/i);return m?parseInt(m[1])*60+(parseInt(m[2])||0):9999;}
   function section(title,vns){
     if(!vns.length)return'';
-    const sorted=vns.slice().sort(function(a,b){return debMin(a)-debMin(b);});
+    // ordre des noms (A1, A2, A3, B1… D1, D2, P423), comme on les cherche ; avant : par heure de début (D2 avant D1)
+    const _nm=function(v){var x=VAC[v];return String(x&&x.label?x.label:v);};
+    const sorted=vns.slice().sort(function(a,b){return _nm(a).localeCompare(_nm(b),'fr',{numeric:true,sensitivity:'base'});});
     return'<div style="margin-top:10px;margin-bottom:5px;font-size:13px;font-weight:700;color:var(--text2)">'+title+'</div>'
       +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px">'
       +sorted.map(vacBtn).join('')+'</div>';
