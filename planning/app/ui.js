@@ -4663,7 +4663,7 @@ function openMergedMoisModal(mym,tab){
   if(_primesGroups.length){
     _primesSubHTML='<div class="ucard" style="margin:0;padding:8px 12px"><div style="display:flex;justify-content:space-between;padding:2px 0 4px"><span></span><span style="font-size:11px;color:var(--text3)">nombre</span></div>'
       +'<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;margin-bottom:4px"><span style="font-size:11px;color:var(--text3)">total</span><b style="font-size:15px;color:var(--gold-pay)">'+_primesTotal+'</b></div>'
-      +'<div style="font-size:11px">'+_primesGroups.map(g=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0"><span style="color:var(--text3)">'+g[0]+'</span><b style="color:var(--text)">'+g[1]+'</b></div>').join('')+'</div></div>';
+      +'<div style="font-size:11px">'+_primesGroups.map(g=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0"><span style="color:var(--text3)">'+g[0]+'</span><b style="color:var(--gold-pay)">'+g[1]+'</b></div>').join('')+'</div></div>';
   }
   const _wkMap={},_wkOrder=[];
   Object.keys(_pd).sort().forEach(function(k){var e=_pd[k],date=new Date(k+'T12:00:00'),jidx=date.getDay(),wk=isoWeek(date);
@@ -4672,7 +4672,7 @@ function openMergedMoisModal(mym,tab){
   let _pid=0,_primesWeekHTML='';
   _wkOrder.forEach(function(wk){
     const days=_wkMap[wk],id='_pw'+(++_pid);
-    _primesWeekHTML+=_mmWk(id,'Semaine '+wk,'<b style="color:var(--text)">'+days.reduce(function(s,d){return s+d.types.length;},0)+'</b>',
+    _primesWeekHTML+=_mmWk(id,'Semaine '+wk,'<b style="color:var(--gold-pay)">'+days.reduce(function(s,d){return s+d.types.length;},0)+'</b>',
       days.map(e=>_mmSub(e.lbl+'<span style="margin-left:5px;font-size:10px;opacity:.7">'+e.vac+'</span>','<b style="color:var(--text)">'+e.types.join(' · ')+'</b>')).join(''));
   });
   let paniersHtml='';
