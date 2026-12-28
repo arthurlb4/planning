@@ -441,7 +441,8 @@ function _titleTo(txt,d){var el=document.getElementById('mtit');if(!el)return;wi
 // Nom de l'en-tête : celui du profil, sinon celui du compte ; gardé sur l'appareil pour s'afficher dès le chargement
 function _hdrName(){var n=S&&S.profile&&S.profile.name;if(!n){try{n=(JSON.parse(localStorage.getItem('auth_user')||'{}')||{}).name;}catch(e){}}n=n?capitalize(n):'';
   if(n){try{localStorage.setItem('pl_hdr_name',n);}catch(e){}}return n||'Profil';}
-function render(){
+function render(){try{if(typeof _saveBootGeoSoon==='function')_saveBootGeoSoon();}catch(e){} // squelette de chargement relevé après chaque affichage
+
   _startMigrate();
   if(S.matelasKeys&&Object.keys(S.matelasKeys).length)recalcAllMatelas();
   autoReportEph();
@@ -7699,8 +7700,12 @@ function _saveBootGeo(){try{if(_isLand()){if(!document.querySelector('#modal-roo
     bar:R(document.querySelector('.mbar')),cal:R(document.querySelector('.cal-wrap')),sm:R(document.getElementById('side-month')),bl:Math.round(bl[0].getBoundingClientRect().left-lyL),b:[].map.call(bl,function(e){var r=e.getBoundingClientRect();return[Math.round(r.top),Math.round(r.height)];}),
     // contenu de chaque case (titres, cases internes, pastilles, ligne de paie) : le squelette en reprend la forme
     s:[].map.call(bl,_bootShapes)}));}catch(e){}}
+var _bgT=null;function _saveBootGeoSoon(){clearTimeout(_bgT);_bgT=setTimeout(_saveBootGeo,900);}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')_saveBootGeo();});
+addEventListener('pagehide',function(){_saveBootGeo();});
 function _bootShapes(e){var o=e.getBoundingClientRect(),S=[],P=function(r,k){if(r.width<3||r.height<3)return;S.push([Math.round(r.left-o.left),Math.round(r.top-o.top),Math.round(r.width),Math.round(r.height),k]);};
-  try{[].forEach.call(e.querySelectorAll('.sv2-t,.sv2-pay'),function(z){var w=document.createTreeWalker(z,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())){if(!n.textContent.trim())continue;var g=document.createRange();g.selectNodeContents(n);var r=g.getBoundingClientRect();if(r.width)P(r,'t');}});
+  // textes : un trait par morceau, tous à la hauteur de leur ligne (titre et « • payées en janvier » alignés)
+  try{[].forEach.call(e.querySelectorAll('.sv2-t,.sv2-pay'),function(z){var L=z.getBoundingClientRect(),w=document.createTreeWalker(z,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())){var tx=n.textContent,i0=tx.search(/\S/);if(i0<0)continue;var i1=tx.replace(/\s+$/,'').length;var g=document.createRange();g.setStart(n,i0);g.setEnd(n,i1);var r=g.getBoundingClientRect();if(r.width)P({left:r.left,top:L.top,width:r.width,height:L.height},'t');}});
     [].forEach.call(e.querySelectorAll('.sv2-col'),function(z){P(z.getBoundingClientRect(),'k');});
     [].forEach.call(e.querySelectorAll('.sv2-chip'),function(z){P(z.getBoundingClientRect(),'c');});}catch(x){}
   return S;}
