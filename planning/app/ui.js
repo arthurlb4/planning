@@ -5600,7 +5600,7 @@ function openSettingsModal(tab){
           +'</div></div>';
       }).join('');
       return (rows?'<div style="margin-bottom:8px">'+rows+'</div>':'')
-        +'<button onclick="openAddPrimeFixeModal(TODAY_YM,true)" style="margin:10px 0;width:100%;height:32px;font-size:13px;background:transparent;color:var(--blue);border:0.5px solid var(--blue);border-radius:var(--r);cursor:pointer;font-family:var(--font)">+ Ajouter une prime</button>';
+        +'<button onclick="openAddPrimeFixeModal(TODAY_YM,true)" class="mb" style="margin:12px 0;width:100%;color:var(--blue)">+ Ajouter une prime</button>';
     })()
   tab1+='</div>';
   // ── TAB 2: CALCUL (départ, génération des rendus, mes données) ──
