@@ -93,7 +93,7 @@ document.addEventListener('DOMContentLoaded',function(){_checkSideBelow();setTim
 
 // Sirhius : menu sous le bouton — depuis le réseau de Radio France (intranet) ou de l'extérieur
 function pcSirhius(btn){_haptic();if(document.getElementById('lp-menu'))return _closeDayMenu();
-  var it=function(ic,lbl,sub,url){return '<button onclick="_closeDayMenu();openExternalUrl(\''+url+'\',true)"><i class="ti '+ic+'" style="color:var(--amber)"></i><span>'+lbl+'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sub+'</span></span></button>';};
+  var it=function(ic,lbl,sub,url){return '<button onclick="_closeDayMenu();openExternalUrl(\''+url+'\',true)"><i class="ti '+ic+'" style="color:var(--cet)"></i><span>'+lbl+'<span style="display:block;font-size:11px;color:var(--text3);font-weight:400">'+sub+'</span></span></button>';};
   var veil=document.createElement('div');veil.id='lp-veil';veil.addEventListener('click',function(e){e.stopPropagation();_closeDayMenu();});
   var m=document.createElement('div');m.id='lp-menu';
   m.innerHTML=it('ti-building','Depuis Radio France','réseau interne','https://sirhius-radiofrance.intranet-soprahronline.com/')+it('ti-world','Hors Radio France','depuis l’extérieur','https://sirhius-radiofrance.soprahronline.com/');

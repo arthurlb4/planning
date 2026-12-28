@@ -1988,6 +1988,9 @@ document.addEventListener('scroll',function(e){var el=e.target,ov=el&&el.closest
 (function(){
   var sx=0,sy=0,t0=0,lock=0,sh=null,W=0,un=null,ovC=null;
   function under(ov){var st=window._tbStack||[],pv=st[st.length-1];ovC=ov;ov.style.setProperty('background','transparent','important');
+    // page du Suivi ouverte depuis l'accueil : le retour mène au Suivi, c'est donc lui qu'on voit dessous (dessiné pour l'occasion)
+    if(!pv&&!st.length&&window._tbRoot==='suivi'&&_NAV.length>1&&_NAV[_NAV.length-2].k==='suivi'){window._svGhostMk=1;try{openSuiviRoot();}catch(e){}var h=window._svGhostMk;window._svGhostMk=0;
+      if(typeof h==='string'){var tw=document.createElement('div');tw.innerHTML=h;pv=tw.firstChild;pv.classList.add('tbpage');var cv=pv.querySelector('.svr-cv');if(cv)cv.classList.add('done');}}
     if(!pv)return; // sous-page de l'Accueil : l'accueil est déjà dessous
     un=document.createElement('div');un.id='tb-under';pv.classList.remove('tbpush','tbpop','tbanim','tbswap');pv.style.zIndex='199';pv.style.pointerEvents='none';
     un.appendChild(pv);document.body.appendChild(un);if(pv._sc)pv._sc.forEach(function(y,el){el.scrollTop=y;});}
@@ -4445,11 +4448,12 @@ function openMergedRenduCgModal(limit,tab){
 
 function openSuiviRoot(){
   if(!_isPhone())return openMergedRenduCgModal(6,window._rcgShown??2);
-  _navPage('suivi','Suivi',openSuiviRoot);
+  var _ghost=window._svGhostMk===1; // page dessinée seulement (dessous pendant le glisser retour), sans rien ouvrir
+  if(!_ghost)_navPage('suivi','Suivi',openSuiviRoot);
   // retour depuis une sous-page (ou page redessinée) : la courbe ne se redessine pas
   var _noAnim=!!(window._tbPop||document.body.classList.contains('tb-sub')||document.getElementById('sv-root'));
-  if(!document.body.classList.contains('modal-open'))_lockBodyScroll();
-  try{_rhCmpRefresh();}catch(e){}
+  if(!_ghost&&!document.body.classList.contains('modal-open'))_lockBodyScroll();
+  if(!_ghost)try{_rhCmpRefresh();}catch(e){}
   var y=NOW.getFullYear(),MF=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   var cell=function(l,v,c){return '<span class="svr-k"><small>'+l+'</small><b style="color:'+c+'">'+v+'</b></span>';};
   var ok='var(--green)',am='var(--amber)',mu='var(--text3)';
@@ -4483,14 +4487,16 @@ function openSuiviRoot(){
   var cg=block(1,'ti-beach',ok,'Congés '+y,[
     cell('Restants',cr+' j',cr>0?ok:mu),
     cell('Posés',cu+' j',cu>0?'var(--text)':mu),
-    cell('CET',ce?ce+' j':'—',ce?am:mu)]);
+    cell('CET',ce?ce+' j':'—',ce?'var(--cet)':mu)]);
   // Paie : brut du mois (bulletin, sinon estimé), écart avec les bulletins, bulletins importés
   var pay='';try{var pm=TODAY_YM,pb=(S.bulletins||{})[pm],pe=calcPayeMois(Math.floor(pm/12),pm%12),E=_bulEcart(),eb=E&&E.nBad?E.bal:0;
     pay=block('_openPayMonth('+pm+')','ti-receipt-euro','var(--gold-pay)','Paie '+y,[
       cell('Brut '+['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][pm%12],pb&&pb.brut?fmtEuro(pb.brut).replace(/\s*€/,''):pe&&pe.configured?fmtEuro(pe.total).replace(/\s*€/,''):'—',pe&&pe.configured?'var(--gold-pay)':mu),
       cell('Écart',!nb?'—':Math.abs(eb)>0.05?(eb>0?'+':'−')+fmtEuro(Math.abs(eb)).replace(/\s*€/,''):'✓',!nb?mu:Math.abs(eb)>0.05?(eb<0?'var(--red)':ok):ok),
       cell('Bulletins',nb?String(nb):'—',nb?'var(--text)':mu)]);}catch(e){}
-  document.getElementById('modal-root').innerHTML='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet" data-title="Suivi"><div id="sv-root">'+ctrl+pay+rend+cg+'</div></div></div>';
+  var _svH='<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="sheet" data-title="Suivi"><div id="sv-root">'+ctrl+pay+rend+cg+'</div></div></div>';
+  if(_ghost){window._svGhostMk=_svH;return;}
+  document.getElementById('modal-root').innerHTML=_svH;
   var cv=!_noAnim&&document.querySelector('#sv-root .svr-cv');if(cv)requestAnimationFrame(function(){try{_cvAnim(cv);}catch(e){}});}
 function _rgStep(d){_haptic();var c=window._rgYM!=null?window._rgYM:(typeof curY!=='undefined'?curY*12+curM:TODAY_YM);window._rgYM=d?c+d:TODAY_YM;
   var sh=document.querySelector('#modal-root .sheet'),y=sh?sh.scrollTop:0;openMergedRenduCgModal(6,0);sh=document.querySelector('#modal-root .sheet');if(sh)sh.scrollTop=y;}
