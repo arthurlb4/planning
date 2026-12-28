@@ -2934,7 +2934,7 @@ function _cvWhenHtml(key,W,inl){var mon=getMonday(new Date(key+'T12:00:00'));mon
 function _cvExGrid(fk){var W=window._cvW||{},d=new Date(fk+'T12:00:00'),VAC=getVAC(d);
   var dv=_dayVacRows(d,VAC),typ=dv.rows.reduce(function(a,r){return a.concat(r);},[]).filter(function(n){var v=VAC[n];return n!=='SV'&&n!=='Autre'&&v&&!v.mixte&&v.dur>0;});
   // vacation prévue ce jour en tête de la grille (repérée d'un fin contour)
-  var pv=getCycleVac(d).cycleVac;if(pv&&typ.indexOf(pv)>0){typ.splice(typ.indexOf(pv),1);typ.unshift(pv);}
+  var pv=d&&!isNaN(d)?getCycleVac(d).cycleVac:null;if(pv&&typ.indexOf(pv)>0){typ.splice(typ.indexOf(pv),1);typ.unshift(pv);}
   var bt=function(n){return '<button type="button" class="mb vt'+(n===W.exVac?' exsel':'')+(n===pv?' plan':'')+'" data-exv="'+n+'" onclick="_cvPickExVac(this)" style="background:var(--blue-l);color:var(--text)"><div style="font-weight:700">'+vLbl(n,VAC)+'</div><div style="font-size:10px;opacity:.7;font-weight:400">'+fmtMin(VAC[n].dur)+'</div></button>';};
   // « Autres » : celles du jour hors grille, rangées par catégorie (comme la fiche du jour) ; ouvert si la vacation choisie en fait partie
   if(dv.sched){window._autreVacsForDay=dv.acc;window._cycleVacsShown=dv.sched;}
