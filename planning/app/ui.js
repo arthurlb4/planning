@@ -267,13 +267,13 @@ function openCongesModal(){
   const cetSection=`
     <div style="margin-top:16px;padding:12px;background:var(--bg3);border-radius:var(--r);border:0.5px solid var(--border)">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-        <span style="font-size:13px;font-weight:600;color:var(--amber)">CET — Compte Épargne Temps</span>
-        <span style="font-size:15px;font-weight:700;color:var(--amber)" id="cet-val">${cet} j</span>
+        <span style="font-size:13px;font-weight:600;color:var(--cet)">CET — Compte Épargne Temps</span>
+        <span style="font-size:15px;font-weight:700;color:var(--cet)" id="cet-val">${cet} j</span>
       </div>
       <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Jours mis en réserve depuis le solde annuel</div>
       <div style="display:flex;gap:6px;align-items:center">
         <button onclick="adjCET(-1,${nowY})" style="flex:1;padding:8px;border:0.5px solid var(--border);border-radius:var(--r);background:var(--btn);color:var(--text2);cursor:pointer;font-size:13px">− 1 j</button>
-        <button onclick="adjCET(+1,${nowY})" style="flex:1;padding:8px;border:0.5px solid var(--border2);border-radius:var(--r);background:rgba(224,152,48,.12);color:var(--amber);cursor:pointer;font-size:13px;font-weight:500">+ 1 j CET</button>
+        <button onclick="adjCET(+1,${nowY})" style="flex:1;padding:8px;border:0.5px solid var(--border2);border-radius:var(--r);background:rgba(95,179,168,.14);color:var(--cet);cursor:pointer;font-size:13px;font-weight:500">+ 1 j CET</button>
       </div>
       <div style="font-size:10px;color:var(--text3);margin-top:6px;text-align:center">Mettre en CET retire 1 j du solde de l’année en cours (${nowY})</div>
     </div>`;
@@ -1154,7 +1154,7 @@ function openPaniersModal(){
         +'<span style="color:var(--text2)">'+days.length+'j</span>'
         +'</div>'
         +'<div id="'+id+'" style="display:none">'
-        +days.map(e=>'<div style="display:flex;justify-content:space-between;padding:1px 0 1px 8px"><span style="color:var(--text3)">'+e.lbl+'</span><b style="color:var(--amber)">'+e.vac+'</b></div>').join('')
+        +days.map(e=>'<div style="display:flex;justify-content:space-between;padding:1px 0 1px 8px"><span style="color:var(--text3)">'+e.lbl+'</span><b style="color:var(--text)">'+e.vac+'</b></div>').join('')
         +'</div>'
         +'</div>';
     });
@@ -1650,11 +1650,11 @@ function openDay(key){
     if(_pv){
       var _nMin=getNuitMinDay(date,VAC);if(_nMin>0)_epv.push('<span class="dtm" style="color:#9c7fe0">Nuit '+fmtMin(_nMin)+'</span>');
       var _hsD=_dayHSMin(date);if(_hsD>0)_epv.push('<span style="color:var(--blue)">HS +'+fmtMin(_hsD)+(sett.hsRendu?' rendues':'')+'</span>');
-      if(_pv.primes&&_pv.primes.antenne)_epv.push('<span style="color:var(--amber)">Antenne</span>');
-      if(_pv.primes&&_pv.primes.reel)_epv.push('<span style="color:var(--amber)">Réal</span>');
-      if(_pv.primes&&_pv.primes.coord)_epv.push('<span style="color:var(--amber)">Coord</span>');
-      if(_isMatin(date,_pv))_epv.push('<span style="color:var(--amber)">Matin</span>');
-      if(isPanier(date))_epv.push('<span style="color:var(--amber)">Panier</span>');
+      if(_pv.primes&&_pv.primes.antenne)_epv.push('<span style="color:var(--gold-pay)">Antenne</span>');
+      if(_pv.primes&&_pv.primes.reel)_epv.push('<span style="color:var(--gold-pay)">Réal</span>');
+      if(_pv.primes&&_pv.primes.coord)_epv.push('<span style="color:var(--gold-pay)">Coord</span>');
+      if(_isMatin(date,_pv))_epv.push('<span style="color:var(--gold-pay)">Matin</span>');
+      if(isPanier(date))_epv.push('<span style="color:var(--gold-pay)">Panier</span>');
       if(isFer)_epv.push('<span style="color:var(--text2)">Férié ×'+getTauxForYM(date.getFullYear()*12+date.getMonth()).fer+'%</span>');
       else if(date.getDay()===0)_epv.push('<span style="color:var(--text2)">Dim ×'+getTauxForYM(date.getFullYear()*12+date.getMonth()).dim+'%</span>');
       else if(isRHDay(date)&&!echange)_epv.push('<span style="color:var(--text2)">RH ×'+getTauxForYM(date.getFullYear()*12+date.getMonth()).rh+'%</span>'); // pas de majoration RH sur une vacation faite par échange (comme le calcul)
@@ -1683,7 +1683,7 @@ function openDay(key){
   _renduBtn='<div style="float:right;margin:-3px 0 0 10px;display:flex;flex-direction:column;gap:6px;align-items:stretch">'+_plusBtn+'<button class="adj-pill" style="width:auto;padding:0 14px;height:28px;font-size:13px;flex-shrink:0" onclick="event.stopPropagation();openCustomVacModal()">Modifier</button>'+_rst+'</div>';
   var _exrHtml=_exr?'<div style="margin-top:8px;padding:7px 10px;border-radius:8px;background:rgba(150,180,100,.10);border:0.5px solid rgba(150,180,100,.25);display:flex;align-items:center;gap:8px;font-size:13px">'
     +'<i class="ti ti-clock-plus" style="font-size:15px;color:var(--rend-text)"></i><span style="flex:1;color:var(--text2)">Heures de rendu acquises'+(_exr.label?' · '+String(_exr.label).replace(/</g,'&lt;'):'')+'</span><b style="color:var(--rend-text)">+'+fmtMin(_exr.dur)+'</b></div>':'';
-  var _dp=(S.dayPrimes||{})[key];if(_dp&&_dp.amt>0&&epvHtml)epvHtml=epvHtml.replace('</div>',' · <span style="color:var(--amber)">'+(_dp.lbl||'Prime')+' '+fmtEuro(_dp.amt)+'</span></div>');
+  var _dp=(S.dayPrimes||{})[key];if(_dp&&_dp.amt>0&&epvHtml)epvHtml=epvHtml.replace('</div>',' · <span style="color:var(--gold-pay)">'+(_dp.lbl||'Prime')+' '+fmtEuro(_dp.amt)+'</span></div>');
   var _noteHtml=_note?'<div onclick="event.stopPropagation();openNoteModal(\''+key+'\')" style="cursor:pointer;margin-top:8px;padding:7px 10px;border-radius:8px;background:rgba(255,250,243,.05);font-size:13px;color:var(--text2);line-height:1.4;display:flex;gap:7px"><i class="ti ti-note" style="font-size:15px;color:var(--text3);margin-top:1px"></i><span style="white-space:pre-wrap;word-break:break-word"></span></div>':'';
   var _wlk=dk(getMonday(date)),_wlHtml=S.weekLines&&S.weekLines[_wlk]!=null?'<div style="font-size:11px;color:#c88048;margin-top:3px">\u21c4 Semaine échangée : S'+(lineIdx(getMonday(date))+1)+' au lieu de S'+(_lineIdxBase(getMonday(date))+1)+'</div>':'';
   var _dayBox='';
@@ -1956,8 +1956,8 @@ function openHdrMenu(){
   m.innerHTML='<div class="hm-row">'+it('ti-arrow-back-up','var(--text2)','Annuler','undoAction()'+pg,ub&&ub.disabled)+it('ti-arrow-forward-up','var(--text2)','Rétablir','redoAction()'+pg,rb&&rb.disabled)+'</div>'
     +it('ti-history','var(--text2)','Historique','openHistModal()')
     +(document.body.classList.contains('tb-pg')?'':'<div class="hm-sep"></div>'
-    +(SWAP_ON?it('ti-arrows-exchange','var(--amber)','Échanges'+(swNew?'<span class="hm-dot"></span>':''),'openSwaps()'):'')
-    +it('ti-calendar-time','var(--amber)','Sirhius',ext('Sirhius'))+it('ti-send','var(--green)','Demande de congés',ext('Demande'))
+    +(SWAP_ON?it('ti-arrows-exchange','var(--blue)','Échanges'+(swNew?'<span class="hm-dot"></span>':''),'openSwaps()'):'')
+    +it('ti-calendar-time','var(--cet)','Sirhius',ext('Sirhius'))+it('ti-send','var(--green)','Demande de congés',ext('Demande'))
     +'<div class="hm-sep"></div>'
     +it('ti-calendar-month','var(--blue)',annualOpen?'Vue du mois':'Vue de l’année','toggleAnnual()')
     +(function(){var g=_gcalLine();return it(_gIco(g[0],g[2]),'',g[1],'gcalHandleClick()');})())+(function(l){return l?'<div class="hm-sep"></div>'+l:'';})(_verLine()+_syncLine());
@@ -2166,7 +2166,7 @@ function _openDayMenu(cell){
     items='<button onclick="_dayMenuAct(\''+key+'\',\'rend\')"'+(noRend?' disabled':'')+'><i class="ti ti-clock" style="color:var(--rend-text)"></i>Rendu</button>'
       +'<button onclick="_dayMenuAct(\''+key+'\',\'cg\')"'+(cR<=0?' disabled':'')+'><i class="ti ti-beach" style="color:var(--green)"></i>Congé</button>'
       +'<button onclick="_dayMenuAct(\''+key+'\',\'mod\')"><i class="ti ti-pencil" style="color:var(--blue)"></i>Modifier</button>'
-      +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button onclick="_dayMenuAct(\''+key+'\',\'swap\')"><i class="ti ti-arrows-exchange" style="color:var(--amber)"></i>Proposer à l’équipe</button>':'');
+      +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button onclick="_dayMenuAct(\''+key+'\',\'swap\')"><i class="ti ti-arrows-exchange" style="color:var(--blue)"></i>Proposer à l’équipe</button>':'');
   }
   items+='<button onclick="_dayMenuAct(\''+key+'\',\'open\')" style="color:var(--text2)"><i class="ti ti-dots"></i>Ouvrir la journée</button>';
   _haptic();
@@ -2264,7 +2264,7 @@ function _openRepMenu(btn,ym,limit,rr){
   var ext=getEphExtensions(ym),auto=(S.autoExtend&&S.autoExtend[ym])||0,dl=function(e){return MCs[e%12]+' '+String(Math.floor(e/12)).slice(2);};
   var items=[0,1,2,3].map(function(n){var e=ym+3+n*3,dis=n<auto,cur=n===ext;
     return '<button onclick="_repMenuAct('+ym+','+n+','+limit+')"'+(dis?' disabled':'')+'><i class="ti '+(cur?'ti-check':'ti-point')+'" style="color:'+(cur?'var(--orange)':'var(--text3)')+'"></i>'
-      +(n?'Jusqu’à fin '+dl(e):'Sans report · fin '+dl(e))+'<span class="rep-tag">'+(n===rr?'<span style="color:var(--amber)">tableau</span>':n?'+'+n*3+' mois':'')+(dis?' · auto':'')+'</span></button>';}).join('');
+      +(n?'Jusqu’à fin '+dl(e):'Sans report · fin '+dl(e))+'<span class="rep-tag">'+(n===rr?'<span style="color:var(--text2)">tableau</span>':n?'+'+n*3+' mois':'')+(dis?' · auto':'')+'</span></button>';}).join('');
   _haptic();
   var veil=document.createElement('div');veil.id='lp-veil';veil.style.zIndex=450;
   veil.addEventListener('click',function(e){e.stopPropagation();_closeDayMenu();});
@@ -3357,7 +3357,7 @@ function rhCompareShow(rh,silent){
   const ks=ON.filter(o=>o.keys).reduce((t,o)=>t.concat(o.keys),[]);
   const ecCase=(DT.length||bad(de)||selM!=null)?'<div class="hd-card" style="font-size:13px">'
     // l'écart, mis en valeur : + le tableau vous laisse plus, − il vous compte moins
-    +'<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span>'
+    +'<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:17px;color:var(--text)">Écart</b></span>'
       +(bad(de)?'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:'+(de<0?'var(--red)':'var(--green)')+';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">'+fH(de)+'</span>':'<span></span><span style="justify-self:end;white-space:nowrap;font-family:var(--font-num);font-weight:700;font-size:16px;color:var(--green);padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)">0h00</span>')+'</div>'
     +frise
     +'<div class="tg-list">'
@@ -4166,7 +4166,7 @@ function openMergedRenduCgModal(limit,tab){
       return _card('Reportés',rep);})();
     })()
     +_card('Total',`<div class="recap-row"><span style="color:var(--text3)">Droits de l’année</span><b style="color:var(--text)">${soldeEffectif} j</b></div>`
-    +_rr('Mis en CET',cet+' j','var(--amber)',_adjBtn('adjCET','-1,'+nowY,'−')+_adjBtn('adjCET','1,'+nowY,'+'))
+    +_rr('Mis en CET',cet+' j','var(--cet)',_adjBtn('adjCET','-1,'+nowY,'−')+_adjBtn('adjCET','1,'+nowY,'+'))
     +(cetTotal!==cet?_rr('CET total',cetTotal+' j','var(--text2)'):''));
   // détail des droits toujours affiché (plus de dépliant)
   const cgFold='<div class="fold"><div class="fb" style="border-top:none;padding-top:10px">'+cgSection+'</div></div>';
@@ -4176,7 +4176,7 @@ function openMergedRenduCgModal(limit,tab){
   const _cgRing=(function(){var T=Math.max(1,soldeEffectif),fu=Math.min(1,usedNow/T),fc=Math.min(1-fu,cet/T),fg=Math.max(0,1-fu-fc),C=2*Math.PI*27,G=_cgGeo(fg,fc,fu);
     var arc=function(k,col){var g=G[k];return '<circle cx="34" cy="34" r="27" fill="none" stroke="'+col+'" stroke-width="8" stroke-linecap="round" stroke-dasharray="'+C.toFixed(2)+' '+C.toFixed(2)+'" class="cg-arc" data-k="'+k+'" style="transform-origin:34px 34px;transform:rotate('+g.r.toFixed(2)+'deg);stroke-dashoffset:'+(C-g.L).toFixed(2)+'px;stroke-width:'+g.w.toFixed(2)+';opacity:'+g.o+'"/>';};
     return '<svg class="cg-ring" data-g="'+fg+'" data-c="'+fc+'" data-u="'+fu+'" width="68" height="68" viewBox="0 0 68 68" style="transform:rotate(-90deg);flex-shrink:0"><circle cx="34" cy="34" r="27" fill="none" stroke="var(--border2)" stroke-width="8"/>'
-      +arc('g','var(--green)')+arc('c','var(--amber)')+arc('u','var(--red)')+'</svg>';})();
+      +arc('g','var(--green)')+arc('c','var(--cet)')+arc('u','var(--red)')+'</svg>';})();
   const _cgCell=(lbl,val,col,from)=>'<div class="hd3-c"><span>'+lbl+'</span><b style="color:'+col+'"><span class="cg-n" data-n="'+val+'" data-f="'+(from||0)+'">'+val+'</span> j</b></div>';
   const cgSoldeHeader=''
     +'<div class="cg-hd hd3">'
@@ -4184,7 +4184,7 @@ function openMergedRenduCgModal(limit,tab){
     +'<div class="hd3-cs">'
     +_cgCell('restants',restNow,restNow>0?'var(--green)':'var(--text3)',soldeEffectif)
     +_cgCell('posés',usedNow,usedNow>0?'var(--red)':'var(--text3)')
-    +_cgCell('CET '+nowY,cet,cet>0?'var(--amber)':'var(--text3)')
+    +_cgCell('CET '+nowY,cet,cet>0?'var(--cet)':'var(--text3)')
     +'</div></div>';
   // mois vu : celui de l'accueil, ou celui choisi avec ‹ › en haut de l'onglet Rendus
   const _viewedYM=window._rgYM!=null?window._rgYM:(typeof curY!=='undefined'&&typeof curM!=='undefined')?curY*12+curM:TODAY_YM;
@@ -4648,8 +4648,8 @@ function openMergedMoisModal(mym,tab){
   let _primesSubHTML='';
   if(_primesGroups.length){
     _primesSubHTML='<div class="ucard" style="margin:0;padding:8px 12px"><div style="display:flex;justify-content:space-between;padding:2px 0 4px"><span></span><span style="font-size:11px;color:var(--text3)">nombre</span></div>'
-      +'<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;margin-bottom:4px"><span style="font-size:11px;color:var(--text3)">total</span><b style="font-size:15px;color:var(--amber)">'+_primesTotal+'</b></div>'
-      +'<div style="font-size:11px">'+_primesGroups.map(g=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0"><span style="color:var(--text3)">'+g[0]+'</span><b style="color:var(--amber)">'+g[1]+'</b></div>').join('')+'</div></div>';
+      +'<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;margin-bottom:4px"><span style="font-size:11px;color:var(--text3)">total</span><b style="font-size:15px;color:var(--gold-pay)">'+_primesTotal+'</b></div>'
+      +'<div style="font-size:11px">'+_primesGroups.map(g=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0"><span style="color:var(--text3)">'+g[0]+'</span><b style="color:var(--text)">'+g[1]+'</b></div>').join('')+'</div></div>';
   }
   const _wkMap={},_wkOrder=[];
   Object.keys(_pd).sort().forEach(function(k){var e=_pd[k],date=new Date(k+'T12:00:00'),jidx=date.getDay(),wk=isoWeek(date);
@@ -4658,8 +4658,8 @@ function openMergedMoisModal(mym,tab){
   let _pid=0,_primesWeekHTML='';
   _wkOrder.forEach(function(wk){
     const days=_wkMap[wk],id='_pw'+(++_pid);
-    _primesWeekHTML+=_mmWk(id,'Semaine '+wk,'<b style="color:var(--amber)">'+days.reduce(function(s,d){return s+d.types.length;},0)+'</b>',
-      days.map(e=>_mmSub(e.lbl+'<span style="margin-left:5px;font-size:10px;opacity:.7">'+e.vac+'</span>','<b style="color:var(--amber)">'+e.types.join(' · ')+'</b>')).join(''));
+    _primesWeekHTML+=_mmWk(id,'Semaine '+wk,'<b style="color:var(--text)">'+days.reduce(function(s,d){return s+d.types.length;},0)+'</b>',
+      days.map(e=>_mmSub(e.lbl+'<span style="margin-left:5px;font-size:10px;opacity:.7">'+e.vac+'</span>','<b style="color:var(--text)">'+e.types.join(' · ')+'</b>')).join(''));
   });
   let paniersHtml='';
   if(_primesTotal>0){
@@ -5281,7 +5281,7 @@ function _renderExchangeModalOld(){
     +_modeSeg
     +(_wk?_exWeekHtml(mon):'<div style="font-size:13px;color:var(--text3);margin-bottom:8px">Jour pris au collègue (ou ce même jour, pour échanger la vacation) :</div>'
       +'<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><button type="button" class="ibtn" style="flex:none;width:36px;height:34px;justify-content:center;border:none;border-radius:10px;background:var(--btn);color:var(--text2);cursor:pointer" onclick="_exState.wOff=(_exState.wOff||0)-1;_exState.step=1;_exState.targetKey=null;renderExchangeModal()">‹</button>'
-      +'<span style="flex:1;text-align:center;font-size:13px;color:'+(_wo?'var(--amber)':'var(--text2)')+'">'+(_wo?'Semaine du '+fmtDate(mon2):'Cette semaine')+'</span>'
+      +'<span style="flex:1;text-align:center;font-size:13px;color:'+(_wo?'var(--blue)':'var(--text2)')+'">'+(_wo?'Semaine du '+fmtDate(mon2):'Cette semaine')+'</span>'
       +'<button type="button" class="ibtn" style="flex:none;width:36px;height:34px;justify-content:center;border:none;border-radius:10px;background:var(--btn);color:var(--text2);cursor:pointer" onclick="_exState.wOff=(_exState.wOff||0)+1;_exState.step=1;_exState.targetKey=null;renderExchangeModal()">›</button></div>'
       +'<div class="exchange-days" id="ex-day-grid">'+dayBtns+'</div>'+vacGrid)
     +'<button class="mcancel" onclick="closeModal()">Fermer</button>'
@@ -5584,8 +5584,8 @@ function openSettingsModal(tab){
       var off=pr.profile.primesConvOff||{};
       return getPrimesConvAllForYM(TODAY_YM).map(function(p){
         return '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:0.5px solid var(--border);cursor:pointer">'
-          +'<span style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);min-width:0"><input type="checkbox" '+(off[p.id]?'':'checked ')+'onchange="togglePrimeConv(\''+p.id+'\',this.checked);this.closest(\'label\').lastChild.style.color=this.checked?\'var(--amber)\':\'var(--text3)\'" style="width:16px;height:16px;accent-color:var(--blue);flex-shrink:0">'+p.label+'</span>'
-          +'<span style="font-size:13px;color:'+(off[p.id]?'var(--text3)':'var(--amber)')+'">+'+fmtEuro(p.montant)+'</span></label>';
+          +'<span style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);min-width:0"><input type="checkbox" '+(off[p.id]?'':'checked ')+'onchange="togglePrimeConv(\''+p.id+'\',this.checked);this.closest(\'label\').lastChild.style.color=this.checked?\'var(--text)\':\'var(--text3)\'" style="width:16px;height:16px;accent-color:var(--blue);flex-shrink:0">'+p.label+'</span>'
+          +'<span style="font-size:13px;color:'+(off[p.id]?'var(--text3)':'var(--text)')+'">+'+fmtEuro(p.montant)+'</span></label>';
       }).join('');
     })()
     +(function(){
@@ -5595,7 +5595,7 @@ function openSettingsModal(tab){
         return '<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:0.5px solid var(--border)">'
           +'<span style="font-size:13px;color:var(--text2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+_h(p.label)+'<span style="color:var(--text3)">'+_pfPeriod(p)+'</span></span>'
           +'<div style="display:flex;align-items:center;gap:8px;flex-shrink:0">'
-          +'<span style="font-size:13px;color:var(--amber)">+'+fmtEuro(p.montant)+'</span>'
+          +'<span style="font-size:13px;color:var(--text)">+'+fmtEuro(p.montant)+'</span>'
           +'<button onclick="openDeletePrimeFixeModal(\''+p.id+'\',TODAY_YM);window._pfFromSettings=true" style="width:20px;height:20px;border-radius:50%;border:0.5px solid var(--border);background:transparent;color:var(--red);cursor:pointer;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center">×</button>'
           +'</div></div>';
       }).join('');
@@ -6441,7 +6441,7 @@ function openCustomVacModal(){
     +(key?'<div style="display:flex;gap:8px;margin:0 0 10px"><button type="button" class="adj-pill" id="cv-more-b" style="flex:1 1 0;min-width:0;white-space:nowrap;padding:0 10px;height:30px;font-size:13px;'+((x&&x.dur>0)||n?'display:none':'')+'" onclick="this.style.display=\'none\';document.getElementById(\'cv-more\').style.display=\'\'">+ Rendu acquis, note</button>'
       +'<button type="button" class="adj-pill" style="flex:1 1 0;min-width:0;white-space:nowrap;padding:0 10px;height:30px;font-size:13px" onclick="_cvSetWhen(\'week\')">Échanger la semaine…</button></div>'
       // proposer ce jour à l'équipe (bourse aux échanges) : jour à venir, compte connecté
-      +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button type="button" class="adj-pill" style="width:100%;height:30px;font-size:13px;margin:-2px 0 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px;color:var(--amber)"></i>Proposer à l’équipe</button>':'')
+      +(SWAP_ON&&key>=dk(NOW)&&window._authToken?'<button type="button" class="adj-pill" style="width:100%;height:30px;font-size:13px;margin:-2px 0 10px" onclick="_swapPostModal(\''+key+'\')"><i class="ti ti-arrows-exchange" style="margin-right:5px;color:var(--blue)"></i>Proposer à l’équipe</button>':'')
       +'<div id="cv-more"'+((x&&x.dur>0)||n?'':' style="display:none"')+'>':'')
     +(key?'<div class="hd-card" style="'+card+'"><div class="btit" style="margin:0 0 8px">Heures de rendu acquises</div>'
       +'<div style="display:flex;gap:8px"><input id="cv-exr-lbl" placeholder="Réunion, formation…" value="'+String((x&&x.label)||'').replace(/"/g,'&quot;')+'" style="flex:1;min-width:0;'+fs+'"><select id="cv-exr-dur" onchange="_cvRmSync()" style="width:96px;'+fs+'">'+dO+'</select><button id="cv-exr-rm" class="cv-rm'+(x&&x.dur>0?' on':'')+'" type="button" aria-label="Retirer les heures acquises" onclick="_cvRmClick(this)"><i class="ti ti-trash"></i></button></div></div>'
@@ -6498,8 +6498,8 @@ function _cvCalc(){var el=document.getElementById('cv-calc'),R=window._cvCalcRef
   // Ce que le jour rapporte en plus : nuit (formation suivie → la plus grande des deux), matin, panier, majoration du jour
   var _W=window._cvW||{},syn=window._cvMotif==='syndic'&&R.dur>0,forme=(window._cvMotif==='forme'||syn)&&R.dur>0,key=_W.when==='other'&&_W.role==='give'&&_W.other?_W.other:pendingKey,date=key?new Date(key+'T12:00:00'):null,ch=[];
   var nu=calcNuitMinShift({deb:d,fin:f}),nf=forme&&(R.nuit||0)>nu;if(forme)nu=Math.max(nu,R.nuit||0);if(nu>0)ch.push('<span class="dtm" style="color:#9c7fe0">Nuit '+fmtMin(nu)+(nf?' (celle de '+R.n+')':'')+'</span>');
-  var md=forme&&!syn&&R.deb?_toMinApp(R.deb):a;if(md!==null&&md<240)ch.push('<span style="color:var(--amber)">Matin</span>');
-  if(pz<45&&coversMealSlot(a,b))ch.push('<span style="color:var(--amber)">Panier</span>');
+  var md=forme&&!syn&&R.deb?_toMinApp(R.deb):a;if(md!==null&&md<240)ch.push('<span style="color:var(--gold-pay)">Matin</span>');
+  if(pz<45&&coversMealSlot(a,b))ch.push('<span style="color:var(--gold-pay)">Panier</span>');
   if(date){var tx=getTauxForYM(date.getFullYear()*12+date.getMonth()),gv=getVac(date);
     var hx=fmtMin(t);if(FERIES.has(key))ch.push('Férié '+hx+' <span style="opacity:.6">×'+tx.fer+'%</span>');else if(date.getDay()===0)ch.push('Dimanche '+hx+' <span style="opacity:.6">×'+tx.dim+'%</span>');else if(isRHDay(date)&&!(gv.echange&&!gv.ecSelf))ch.push('RH '+hx+' <span style="opacity:.6">×'+tx.rh+'%</span>');}
   el.innerHTML=l1;if(xe)xe.innerHTML=ch.length?ch.join(' · '):'—';

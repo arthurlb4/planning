@@ -1549,7 +1549,7 @@ function _bulEcartHtml(c,b,IT,ro){ // ro : seulement les lignes (comptées puis 
   if(ro){var _so=function(x,y){return _bulOrd(x.id)-_bulOrd(y.id);};return {on:IT.slice().sort(_so).map(rw).join(''),ig:IGN.slice().sort(_so).map(rw).join(''),s:s,n:IT.length,ni:IGN.length};}
   // 1. l'écart, mis en valeur (montant dans la colonne de son signe) ; 2. total manque / trop perçu ; 3. détail des lignes
   var big=function(v,col){return '<span style="justify-self:end;text-align:right;white-space:nowrap;font-family:var(--font-num);font-variant-numeric:tabular-nums;font-weight:700;font-size:16px;color:'+col+(v?';padding:4px 12px;border-radius:999px;background:var(--btn);border:0.5px solid var(--border)':'')+'">'+(v?(v<0?'−':'+')+fe(v):'')+'</span>';};
-  var h='<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span style="min-width:0;line-height:1.25"><b style="font-size:16px;color:var(--amber)">Écart</b></span>'+(IT.length?'<span></span>'+big(s,s<0?'var(--red)':'var(--green)'):'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--text3)">tout ignoré</span>')+'</div>'
+  var h='<div class="ec-g" style="align-items:center;padding:6px 0 8px"><span style="min-width:0;line-height:1.25"><b style="font-size:17px;color:var(--text)">Écart</b></span>'+(IT.length?'<span></span>'+big(s,s<0?'var(--red)':'var(--green)'):'<span></span><span style="justify-self:end;white-space:nowrap;font-size:13px;color:var(--text3)">tout ignoré</span>')+'</div>'
     +'<div style="border-top:0.5px solid var(--border2);padding-top:3px">'+(function(){
       // écarts comptés d'abord, ignorés ensuite ; ceux déjà ignorés à l'ouverture de la page sont rangés dans un dépliant
       var I0=window._bulIgn0||(window._bulIgn0={});try{if(!document.querySelector('[data-ecym="'+b.ym+'"]'))I0[b.ym]=IGN.map(function(i){return i.id;});}catch(e){}
@@ -1630,7 +1630,7 @@ function _svSalHtml(y){
     // + le total brut estimé de l'année, en bas de cette case
     var top=cut<0?ph:ph.slice(0,cut);if(cut>=0&&rows&&/<\/div>$/.test(top))top=top.slice(0,-6)+'<div class="pp-r" style="margin-top:4px;padding-top:7px;border-top:0.5px solid var(--border2)"><span class="pp-l">Total brut estimé '+y+'</span><b style="color:var(--gold-pay)">'+fe(tot)+'</b></div></div>';
     pay=cut<0?ph:top+(pOn?'<div id="sv-pay">'+ph.slice(cut)+'</div>':'');}
-  var ecC=rows?'<div class="hd-card" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:16px;color:var(--amber)">Écart</b></span><span></span>'+pill+'</div>'+fr
+  var ecC=rows?'<div class="hd-card" style="font-size:13px"><div class="ec-g" style="align-items:center;padding:6px 0 8px"><span><b style="font-size:17px;color:var(--text)">Écart</b></span><span></span>'+pill+'</div>'+fr
     +'<div class="tg-list"><div style="border-top:0.5px solid var(--border2);padding-top:3px">'+lst+'</div>'
     +(igL?'<div class="tg-bar"><span class="tg-fold" onclick="event.stopPropagation();this.parentElement.nextElementSibling.classList.toggle(\'on\');this.querySelector(\'.rv-ch\').classList.toggle(\'r\')">Ignorés · '+nIgT+' <i class="ti ti-chevron-down rv-ch'+(selM!=null?' r':'')+'"></i></span></div>'
       +'<div class="rv-det'+(selM!=null?' on':'')+'">'+igL+'</div>':'')
