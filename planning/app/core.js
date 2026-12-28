@@ -745,6 +745,8 @@ function getFlottants(year){
 // Fractionnés : forfait ancienneté (3 j) + 1 j si ≥5 CG du 15/01 au 15/03 + 1 j si ≥5 CG du 15/09 au 30/11
 // Types de congés : chaque jour posé en congé est d'un type ; choisi (S.cgT) ou, sinon, réparti automatiquement
 var CG_T={cpp:'Principal',anc:'Ancienneté',fra:'Fractionné',flo:'Flottant'},CG_TS={cpp:'Principaux',anc:'Ancienneté',fra:'Fractionnés',flo:'Flottants'};
+// noms courts des onglets (quatre sur une ligne de téléphone)
+var CG_TT={cpp:'Princip.',anc:'Ancien.',fra:'Fract.',flo:'Flott.'};
 function _cgYearKeys(year){return Object.keys(S.conges||{}).filter(function(k){return S.conges[k]==='cg'&&k.startsWith(year+'-');}).sort();}
 // Congés reportés de l'année précédente (accord IX.4.2) : S.profile.cgRep[année] = {n, t, lim, limSet}
 // Ils s'ajoutent aux droits d'un type (principaux par défaut) ; les congés déjà posés ne changent pas de type.
@@ -1696,7 +1698,7 @@ function _cvHtml(y,hh){
   var c0=(S.profile&&S.profile.ephSoldeCreatedYM!=null)?S.profile.ephSoldeCreatedYM:2026*12,f0=Math.max(0,c0-y*12);
   var a=[],u=[],b=[],bu=[],i;for(i=0;i<12;i++){a.push(tot(y*12+i));u.push(used[y*12+i]||0);b.push(tot((y-1)*12+i));bu.push(used[(y-1)*12+i]||0);}
   var R=_rendRestYear(y);
-  var hasB=c0<=(y-1)*12&&b.concat(bu).some(function(v){return v>0;}),mx=Math.max.apply(null,R.slice(f0).concat(a.slice(f0)).concat(u.slice(f0)).concat([60])),W=300,H=hh||110,P=6;
+  var hasB=c0<=(y-1)*12&&b.concat(bu).some(function(v){return v>0;}),mx=Math.max.apply(null,R.slice(f0).concat(a.slice(f0)).concat(u.slice(f0)).concat([60])),W=300,H=hh||70,P=6;
   var X=function(i){return W*(i+.5)/12;},Y=function(v){return P+(H-2*P)*(1-v/mx);};
   // trait lissé passant par les points (Catmull-Rom)
   var path=function(v,from,to){var d='',pts=[];for(var k=from;k<=to;k++)pts.push([X(k),Y(v[k])]);
@@ -2931,14 +2933,17 @@ function _cvWhenHtml(key,W,inl){var mon=getMonday(new Date(key+'T12:00:00'));mon
 // Échange : vacations du jour fait (celles du cycle ce jour-là, puis les autres)
 function _cvExGrid(fk){var W=window._cvW||{},d=new Date(fk+'T12:00:00'),VAC=getVAC(d);
   var dv=_dayVacRows(d,VAC),typ=dv.rows.reduce(function(a,r){return a.concat(r);},[]).filter(function(n){var v=VAC[n];return n!=='SV'&&n!=='Autre'&&v&&!v.mixte&&v.dur>0;});
-  var bt=function(n){return '<button type="button" class="mb vt'+(n===W.exVac?' exsel':'')+'" data-exv="'+n+'" onclick="_cvPickExVac(this)" style="background:var(--blue-l);color:var(--text)"><div style="font-weight:700">'+vLbl(n,VAC)+'</div><div style="font-size:10px;opacity:.7;font-weight:400">'+fmtMin(VAC[n].dur)+'</div></button>';};
+  // vacation prévue ce jour en tête de la grille (repérée d'un fin contour)
+  var pv=d&&!isNaN(d)?getCycleVac(d).cycleVac:null;if(pv&&typ.indexOf(pv)>0){typ.splice(typ.indexOf(pv),1);typ.unshift(pv);}
+  var bt=function(n){return '<button type="button" class="mb vt'+(n===W.exVac?' exsel':'')+(n===pv?' plan':'')+'" data-exv="'+n+'" onclick="_cvPickExVac(this)" style="background:var(--blue-l);color:var(--text)"><div style="font-weight:700">'+vLbl(n,VAC)+'</div><div style="font-size:10px;opacity:.7;font-weight:400">'+fmtMin(VAC[n].dur)+'</div></button>';};
   // « Autres » : celles du jour hors grille, rangées par catégorie (comme la fiche du jour) ; ouvert si la vacation choisie en fait partie
   if(dv.sched){window._autreVacsForDay=dv.acc;window._cycleVacsShown=dv.sched;}
   var oth=_autreVacHtml(fk,1),open=!!(W.exVac&&typ.indexOf(W.exVac)<0);
   // tuiles (vacation faite, horaires modifiés) : masquées pour formation, formateur, détachement, délégation (nom et horaires à saisir)
-  return '<div id="cv-tiles"><div style="font-size:11px;color:var(--text2);margin:2px 0 6px">Vacation faite le '+_cvSd(fk)+'</div>'
+  return '<div id="cv-tiles"><div style="font-size:11px;color:var(--text2);margin:2px 0 6px">'+(fk&&!isNaN(d)?'Vacation faite le '+_cvSd(fk):'Vacation faite : choisir d’abord le jour')+'</div>'
     +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'+typ.map(bt).join('')
-    +(oth?'<button type="button" class="mb vt" style="background:var(--bg0);color:var(--text2);font-weight:700" onclick="var o=document.getElementById(\'cv-exo\');o.style.display=o.style.display?\'\':\'none\'">Autres</button>':'')+'</div>'
+    // « Autres » : ouvre les autres vacations du jour (par catégorie) puis disparaît ; absent si déjà ouvert
+    +(oth&&!open?'<button type="button" class="mb vt" style="background:var(--bg0);color:var(--text2);font-weight:700" onclick="document.getElementById(\'cv-exo\').style.display=\'\';this.remove()">Autres</button>':'')+'</div>'
     +(oth?'<div id="cv-exo"'+(open?'':' style="display:none"')+'>'+oth+'</div>':'')
     +'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 2px 0"><span style="font-size:13px">Horaires modifiés</span>'
     +'<label class="tgl"><input type="checkbox" id="cv-exhr"'+(W.exHr?' checked':'')+' onchange="_cvExHr(this.checked)"><span class="tgl-s"></span></label></div>'
@@ -2992,7 +2997,9 @@ function _autreVacHtml(k,ex){
   function debMin(vn){const v=VAC[vn];if(!v)return 9999;const m=(v.deb||'').match(/(\d+)h(\d*)/i);return m?parseInt(m[1])*60+(parseInt(m[2])||0):9999;}
   function section(title,vns){
     if(!vns.length)return'';
-    const sorted=vns.slice().sort(function(a,b){return debMin(a)-debMin(b);});
+    // ordre des noms (A1, A2, A3, B1… D1, D2, P423), comme on les cherche ; avant : par heure de début (D2 avant D1)
+    const _nm=function(v){var x=VAC[v]||(typeof _globalVacs!=='undefined'&&_globalVacs[v]);return String(x&&x.label?x.label:v).trim();};
+    const sorted=vns.slice().sort(function(a,b){return _nm(a).localeCompare(_nm(b),'fr',{numeric:true,sensitivity:'base'});});
     return'<div style="margin-top:10px;margin-bottom:5px;font-size:13px;font-weight:700;color:var(--text2)">'+title+'</div>'
       +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px">'
       +sorted.map(vacBtn).join('')+'</div>';
