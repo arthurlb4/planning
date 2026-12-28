@@ -11421,7 +11421,13 @@ function torRelease(c) {
 }
 /* ---------- Fenêtre Téléchargements (appli Windows) : torrents de l'appli, avancement et état ; bouton en haut tant qu'un
    téléchargement est en cours ---------- */
-var DLW = { l: [], n: +LS.get('dev.dlwn', 0) || 0 };   // var : lu par la barre d'onglets, qui peut être dessinée avant cette ligne ; pastille du dernier relevé, tout de suite
+var DLW = { l: [], n: +LS.get('dev.dlwn', 0) || 0 };
+/* Supprimer : la ligne disparaît tout de suite, la suppression se fait derrière */
+const DLGONE = new Map();
+function dlDrop(ids) { ids.forEach(id => DLGONE.set(id, Date.now())); DLW.l = (DLW.l || []).filter(x => !DLGONE.has(x.id)); try { dlPaint(); } catch (e) {}
+  // l'une après l'autre (le serveur local réécrit sa liste à chaque suppression : en même temps, l'une effaçait l'autre)
+  (async () => { const ok = []; for (const id of ids) ok.push(await fetch(window.desktop.remux + '/torrent/delete?id=' + id, { method: 'POST' }).then(r => r.ok, () => false)); return ok; })()
+    .then(ok => { if (ok.some(v => !v)) toast('Suppression pas terminée : réessayez'); ids.forEach((id, k) => { if (!ok[k]) DLGONE.delete(id); }); dlPoll(); }); }   // var : lu par la barre d'onglets, qui peut être dessinée avant cette ligne ; pastille du dernier relevé, tout de suite
 // reprise d'un téléchargement : bouton avec son nom (le ▶ seul se confondait avec « Lire »)
 const DLRES = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5"/></svg>';
 const DL_ST = { paused: 'En pause', play: 'En lecture', bg: 'En arrière-plan', held: 'En pause : une lecture passe avant', vpn: 'En pause : VPN coupé', wait: 'Reprendra au prochain lancement', qbt: 'Terminé : partagé par qBittorrent', open: 'Ouvert', kept: 'Arrêté' };
@@ -11468,7 +11474,9 @@ const dlGo = () => { closeModals(); V.tab = 'dl'; V.q = ''; V.cat = null; if (do
 document.addEventListener('click', e => { if (!e.target.closest || !e.target.closest('[data-dlgo]')) return; e.stopPropagation(); dlGo(); }, true);
 async function dlPoll() {
   if (!window.desktop || !window.desktop.remux || typeof torOk !== 'function' || !torOk()) return;
-  const L = await fetch(window.desktop.remux + '/torrent/list').then(r => r.ok ? r.json() : null).catch(() => null); if (!Array.isArray(L)) return;
+  let L = await fetch(window.desktop.remux + '/torrent/list').then(r => r.ok ? r.json() : null).catch(() => null); if (!Array.isArray(L)) return;
+  // suppressions en cours (fichiers effacés, Ma médiathèque, qBittorrent : quelques secondes) : déjà retirées de la liste
+  DLGONE.forEach((t, id) => { if (Date.now() - t > 120e3 || !L.some(x => x.id === id)) DLGONE.delete(id); }); L = L.filter(x => !DLGONE.has(x.id));
   /* état provisoire (qBittorrent pas encore répondu, torrent de l'appli encore en ouverture) : le dernier état connu est gardé,
      au lieu d'afficher quelques secondes un état faux (« en pause », « 0 ko ») */
   const prev = new Map((DLW.l || []).map(x => [x.id, x]));
@@ -11576,7 +11584,7 @@ document.addEventListener('click', async e => { if (!e.target.closest || !e.targ
   const bg = e.target.closest('[data-dldelg]');
   if (bg) { const ids = bg.dataset.dldelg.split(','), x = (DLW.l || []).find(y => y.id === ids[0]) || {}, m = (LS.get('vod.tordl', {}) || {})[x.id] || {};
     if (!(await askConfirm('Supprimer ' + ids.length + ' épisode' + (ids.length > 1 ? 's' : '') + ' de « ' + ((m.n) || x.title || 'cette série') + ' » ?', ['Retirés de qBittorrent, fichiers effacés du disque, aussi dans Ma médiathèque.'], 'Supprimer'))) return;
-    for (const id of ids) await fetch(window.desktop.remux + '/torrent/delete?id=' + id, { method: 'POST' }).catch(() => {}); dlPoll(); return; }
+    dlDrop(ids); return; }
   const b = e.target.closest('[data-dldel]');
   // ligne (hors boutons) : la fiche du film ou de la série
   if (!b) { const fb = !e.target.closest('button') && e.target.closest('[data-dlfiche]'); if (fb) { const it = dlItem(fb.dataset.dlfiche); if (it) { $('#dlModal').classList.remove('open'); openVod(it); } } return; }
@@ -11584,7 +11592,7 @@ document.addEventListener('click', async e => { if (!e.target.closest || !e.targ
   const x = (DLW.l || []).find(y => y.id === b.dataset.dldel) || {}, M = LS.get('vod.tordl', {}) || {}, m = M[x.id];
   const nm = (m && m.n) || x.title || x.name || 'ce téléchargement';
   if (!(await askConfirm('Supprimer « ' + nm + ' » ?', [x.st === 'qbt' && (x.pct || 0) >= 0.999 ? 'Retiré de qBittorrent : il ne sera plus partagé.' : 'Téléchargement arrêté.', 'Fichiers effacés du disque, aussi dans Ma médiathèque (Films, Séries). Impossible à annuler.'], 'Supprimer'))) return;
-  await fetch(window.desktop.remux + '/torrent/delete?id=' + b.dataset.dldel, { method: 'POST' }).catch(() => {}); dlPoll();
+  dlDrop([b.dataset.dldel]);
 });
 setInterval(dlPoll, 5000); setTimeout(dlPoll, 300); setTimeout(dlPoll, 3000); setTimeout(dlPoll, 25000);   // dès le lancement (moteur parfois pas encore prêt : redemandé)
 function stopAll() { torRelease(S.current); token++; stopEngines(); unfreeze(); S.engine = ''; S.current = null; document.body.classList.remove('playing', 'mini', 'hasmatch', 'vodplay', 'rplay', 'live'); MATCH.ev = null; MATCH.key = ''; toggleStats(false); toggleSide(false); $('#nowEpg').textContent = ''; setStatus('msg', '<span class="hint">Choisissez une chaîne dans la liste.</span>'); $('#nowName').textContent = '—'; $('#nowSub').textContent = ''; qualBtnUpdate(null); document.title = 'Lecteur IPTV'; }
