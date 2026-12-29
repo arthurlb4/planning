@@ -6934,10 +6934,11 @@ document.addEventListener('click', e => {
     // « Déjà vu » : retiré tout de suite de Ma liste (et des rangées de découverte), étiquette « Vu » ailleurs ; « Ma liste »
     // décoché depuis la rangée Ma liste : retiré aussi
     const row = p.closest('.vrow'), inML = row && /^Ma liste/.test((row.querySelector('h3') || {}).textContent || '');
-    if ((on && fb.dataset.fb === 'seen' && (inML || (row && !['keep', 'rank', 'list'].includes(row.dataset.dd)))) || (!on && fb.dataset.fb === 'list' && inML)) { hovClose(true); p.style.transition = 'opacity .3s'; p.style.opacity = '0'; setTimeout(() => { p.remove(); if (row && !row.querySelector('.poster')) row.remove(); }, 300); }
-    else if (fb.dataset.fb === 'seen') { const pt = p.querySelector('.pt'), vb = pt && pt.querySelector('.pvu'), nt = pt && pt.querySelector('.pnt');
-      if (on && pt && !vb) pt.insertAdjacentHTML('beforeend', vuIco());
-      if (!on && vb) vb.remove(); }
+    const sk = fb.dataset.fb === 'seen' || (fb.dataset.fb === 'like' && on), sOn = !!(fbOf(it) || {}).seen;   // J'aime coche aussi Déjà vu
+    if ((on && sk && (inML || (row && !['keep', 'rank', 'list'].includes(row.dataset.dd)))) || (!on && fb.dataset.fb === 'list' && inML)) { hovClose(true); p.style.transition = 'opacity .3s'; p.style.opacity = '0'; setTimeout(() => { p.remove(); if (row && !row.querySelector('.poster')) row.remove(); }, 300); }
+    else if (sk) { const pt = p.querySelector('.pt'), vb = pt && pt.querySelector('.pvu'), nt = pt && pt.querySelector('.pnt');
+      if (sOn && pt && !vb) pt.insertAdjacentHTML('beforeend', vuIco());
+      if (!sOn && vb) vb.remove(); }
     vodCacheClear(true);
     return;
   }
@@ -9232,18 +9233,25 @@ function fbSet(it, k) {
   if (k === 'list') return toggleMyList(it);
   const o = fbAll(), g = gKey(it), cur = o[g] || {}, on = !cur[k], e = Object.assign({}, cur, { [k]: on, at: Date.now(), n: it.name, kind: it.kind, tmdb: it.tmdb || 0, y: it.year || 0 });
   if (on && k === 'like') e.no = false; if (on && k === 'no') e.like = false;
+  /* J'aime = vu : « Déjà vu » vraiment coché, avec tout ce qui va avec (œil sur l'affiche, historique, retiré de Ma liste et des
+     rangées de découverte…) ; avant, seulement affiché coché. « Déjà vu » décoché : J'aime aussi */
+  const seenOn = on && (k === 'seen' || (k === 'like' && !cur.seen));
+  if (seenOn) e.seen = true;
+  if (k === 'seen' && !on) e.like = false;
   if (on && (k === 'seen' || k === 'like')) trkSyncSoon(30000);   // Trakt relié : marqué vu, envoyé
   if (!e.like && !e.seen && !e.no) delete o[g]; else o[g] = e;
   const keys = Object.keys(o); if (keys.length > 800) keys.sort((a, b) => o[a].at - o[b].at).slice(0, keys.length - 800).forEach(x => delete o[x]);
   LS.set('vod.fb', o);
-  if (k === 'seen' && on && !it.tor) seenPut(itemKey(it), '', true);
-  if (k === 'seen' && on) setTimeout(() => dropSeen(it), 350);   // retiré de Notre sélection et des autres rangées de découverte
-  if (k === 'seen' && on && inMyList(it)) toggleMyList(it);          // vu : sorti de Ma liste
-  if (k === 'seen' && on && it.kind === 'series') tvSeasons(it).then(T => { if (!T || !T.ns) return; const o2 = fbAll(); if (o2[g] && o2[g].seen) { o2[g].ns = T.ns; LS.set('vod.fb', o2); } }).catch(() => {});       // titre de l'abonnement : aussi dans l'historique des vus
+  if (seenOn && !it.tor) seenPut(itemKey(it), '', true);
+  if (seenOn) setTimeout(() => dropSeen(it), 350);   // retiré de Notre sélection et des autres rangées de découverte
+  if (seenOn && inMyList(it)) toggleMyList(it);          // vu : sorti de Ma liste
+  if (seenOn && it.kind === 'series') tvSeasons(it).then(T => { if (!T || !T.ns) return; const o2 = fbAll(); if (o2[g] && o2[g].seen) { o2[g].ns = T.ns; LS.set('vod.fb', o2); } }).catch(() => {});       // titre de l'abonnement : aussi dans l'historique des vus
 
   return on;
 }
 const FB_ICON = { list: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>', listOn: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', like: '<svg viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.6 10H19a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.8 20H7"/></svg>', seen: '<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>', no: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>' };
+// anciens « J'aime » sans « Déjà vu » enregistré : cochés vus une fois pour toutes (œil, filtres des vus)
+try { if (!LS.get('dev.likeseen', 0)) { const o = fbAll(); let n = 0; Object.values(o).forEach(f => { if (f && f.like && !f.seen) { f.seen = true; n++; } }); if (n) LS.set('vod.fb', o); LS.set('dev.likeseen', 1); } } catch (e) {}
 const FB_LAB = { list: 'Ma liste', like: 'J\'aime', seen: 'Déjà vu', no: 'Ne pas recommander' };
 const fbButtons = (it, cls) => { const f = Object.assign({}, fbOf(it) || {}, { list: inMyList(it) }); return ['list', 'like', 'seen', 'more', 'no'].map(k => k === 'more' ? (cls === 'fbb' && !f.no ? `<button class="fbb fbmore" data-fbmore title="Plus d'options" aria-label="Plus d'options"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>` : '') : `<button class="${cls}${f[k] ? ' on' : ''}${k === 'no' && cls === 'fbb' && !f.no ? ' fbno' : ''}" data-fb="${k}" title="${k === 'list' ? (f.list ? 'Retirer de Ma liste' : 'Ajouter à Ma liste') : FB_LAB[k]}">${k === 'list' && f.list ? FB_ICON.listOn : FB_ICON[k]}${cls === 'fbb' ? '<span>' + FB_LAB[k] + '</span>' : ''}</button>`).join(''); };
 /* Titre, année et affiche de chaque film ou série regardé (synchronisés) : l'Historique et Reprendre le retrouvent même sans
