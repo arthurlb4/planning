@@ -50,7 +50,7 @@ public class MainForm : Form
     CoreWebView2CompositionController comp; CoreWebView2 web;
     public readonly VideoPanel Video = new() { BackColor = Color.Black, Visible = false };
     Mpv mpv; Backend backend; CoreWebView2Environment webEnv; Form ytWin;
-    bool tracking; IntPtr cursor = IntPtr.Zero; bool wasMax;
+    bool tracking; IntPtr cursor = IntPtr.Zero; bool curKnown; bool wasMax;
     FormWindowState lastState = FormWindowState.Normal;
 
     public MainForm()
@@ -96,7 +96,7 @@ public class MainForm : Form
             case 0x0231: Sizing = true; break;
             case 0x0232: Sizing = false; BeginInvoke(() => { mpv?.Place(); mpv?.FitChild(); }); break;
             case WM_SETCURSOR:
-                if ((m.LParam.ToInt64() & 0xFFFF) == HTCLIENT && comp != null) { SetCursor(cursor != IntPtr.Zero ? cursor : LoadCursor(IntPtr.Zero, 32512)); m.Result = (IntPtr)1; return; }
+                if ((m.LParam.ToInt64() & 0xFFFF) == HTCLIENT && comp != null) { SetCursor(curKnown ? cursor : LoadCursor(IntPtr.Zero, 32512));   // curseur caché par la page (aucun) : gardé caché (avant : la flèche revenait) m.Result = (IntPtr)1; return; }
                 break;
         }
         if (comp != null && ((m.Msg >= WM_MOUSEFIRST && m.Msg <= WM_MOUSELAST) || m.Msg == WM_MOUSELEAVE)) { ForwardMouse(ref m); return; }
@@ -107,7 +107,7 @@ public class MainForm : Form
     {
         int sx = (short)(lp.ToInt64() & 0xFFFF), sy = (short)((lp.ToInt64() >> 16) & 0xFFFF);
         var pt = new POINT { X = sx, Y = sy }; ScreenToClient(Handle, ref pt);
-        if (!IsZoomed(Handle) && WindowState != FormWindowState.Maximized)
+        if (!full && !IsZoomed(Handle) && WindowState != FormWindowState.Maximized)   // plein écran : pas de bord de redimensionnement (curseur double flèche qui restait au bord, même caché)
         {
             uint dpi = GetDpiForWindow(Handle); int b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
             bool l = pt.X < b, r = pt.X >= ClientSize.Width - b, t = pt.Y < b, bo = pt.Y >= ClientSize.Height - b;
@@ -173,7 +173,7 @@ public class MainForm : Form
         comp.DefaultBackgroundColor = Color.Transparent;
         comp.Bounds = new Rectangle(Point.Empty, ClientSize);
         comp.IsVisible = true;
-        comp.CursorChanged += (s, a) => { try { cursor = comp.Cursor; SetCursor(cursor); } catch { } };
+        comp.CursorChanged += (s, a) => { try { cursor = comp.Cursor; curKnown = true; SetCursor(cursor); } catch { } };
         web = comp.CoreWebView2;
         web.Settings.IsNonClientRegionSupportEnabled = true;
         web.Settings.IsStatusBarEnabled = false;
