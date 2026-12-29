@@ -672,6 +672,7 @@ html #hlJump .chip.on,html.verre #hlJump .chip.on{background:none!important;colo
 .vscroll{scrollbar-width:none}.vscroll::-webkit-scrollbar{display:none}
 .vscroll.drag .ca,.vscroll.drag .tvc{pointer-events:none}
 .vwrap{position:relative}
+.vwrap.rbL{-webkit-mask:linear-gradient(90deg,transparent,#000 46px);mask:linear-gradient(90deg,transparent,#000 46px)}.vwrap.rbR{-webkit-mask:linear-gradient(270deg,transparent,#000 46px);mask:linear-gradient(270deg,transparent,#000 46px)}
 .varr{position:absolute;top:2px;bottom:12px;width:46px;z-index:3;display:flex;align-items:center;justify-content:center;color:#fff;opacity:0;transition:opacity .2s,background .2s;border-radius:10px}
 .varr svg{width:30px;height:30px;stroke:#fff;stroke-width:2.6;fill:none;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
 .varr.l{left:0;background:linear-gradient(90deg,rgba(0,0,0,.75),transparent)}
@@ -6328,10 +6329,16 @@ let vdrag = null, vglide = null;
 const rbCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rbMax = sc => Math.max(0, sc.scrollWidth - sc.clientWidth);
 const rbRub = x => { const w = 110; return Math.sign(x) * w * (1 - 1 / (Math.abs(x) / w * 0.6 + 1)); };   // résistance croissante
-function rbSet(sc, o) { if (!o && !sc._rb) return; sc._rb = o; sc.style.transform = o ? `translateX(${o.toFixed(1)}px)` : ''; }
-function rbBack(sc) { const o = sc._rb || 0; rbSet(sc, 0); if (Math.abs(o) < 0.5 || rbCalm()) return;
+/* pendant l'élasticité, les affiches qui passent sous la zone de la flèche s'y effacent en fondu (côté où la rangée part) et
+   ne dépassent plus du bord de la rangée (avant : elles restaient nettes sous la flèche et au-delà) */
+function rbMask(sc, o) { const w = sc.parentElement; if (!w || !w.classList.contains('vwrap')) return; clearTimeout(w._rbM);
+  w.classList.toggle('rbL', o < 0); w.classList.toggle('rbR', o > 0); }
+function rbMaskOff(sc, ms) { const w = sc.parentElement; if (!w) return; clearTimeout(w._rbM); w._rbM = setTimeout(() => w.classList.remove('rbL', 'rbR'), ms || 0); }
+function rbSet(sc, o) { if (!o && !sc._rb) return; sc._rb = o; sc.style.transform = o ? `translateX(${o.toFixed(1)}px)` : ''; if (o) rbMask(sc, o); else rbMaskOff(sc); }
+function rbBack(sc) { const o = sc._rb || 0; rbSet(sc, 0); if (Math.abs(o) < 0.5 || rbCalm()) return; rbMask(sc, o); rbMaskOff(sc, 500);
   sc.animate([{ transform: `translateX(${o}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.25,1.35,.45,1)' }); }
 function rbBump(sc, dir, amt) { if (rbCalm() || sc._rbA) return; const o = -dir * Math.min(34, amt);   // butée heurtée : petit rebond
+  rbMask(sc, o); rbMaskOff(sc, 540);
   sc._rbA = sc.animate([{ transform: 'none' }, { transform: `translateX(${o}px)`, offset: .3 }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.3,.9,.4,1)' });
   sc._rbA.finished.then(() => { sc._rbA = null; }, () => { sc._rbA = null; }); }
 // molette / trackpad horizontal en butée
