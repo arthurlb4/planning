@@ -8445,12 +8445,21 @@ async function vodBuild(h) {
 }
 // Films & séries préparé en coulisse au lancement (sans l'ouvrir) : page prête, titres vérifiés dans les indexeurs d'avance
 const vodOn = () => document.body.classList.contains('vod') || !!V.pre;
-function vodPre() {
-  if (V.pre || VQ.home || document.body.classList.contains('vod') || V.q || V.cat || (V.tab && V.tab !== 'home')) return;
-  V.pre = 1; V.tab = 'home';
-  renderVod().catch(() => {}).finally(() => { V.pre = 0; });
+/* au lancement : Accueil, puis Films, puis Séries préparés l'un après l'autre (avant : Accueil seul, au bout de 8 s) ; arrêté si
+   Films & séries est ouvert entre-temps. Chaque page gardée (VQ) s'affiche ensuite d'un coup au clic sur son onglet */
+async function vodPre() {
+  if (V.pre || document.body.classList.contains('vod') || V.q || V.cat || (V.tab && V.tab !== 'home')) return;
+  V.pre = 1;
+  try {
+    for (const t of ['home', 'movie', 'series']) {
+      if (document.body.classList.contains('vod') || V.q || V.cat) break;
+      if (VQ[t] && VQ[t].pl === S.pl) continue;
+      V.tab = t; await renderVod().catch(() => {});
+      await new Promise(r => setTimeout(r, 300));   // l'appli reste réactive entre deux pages
+    }
+  } finally { V.pre = 0; if (!document.body.classList.contains('vod')) V.tab = 'home'; }
 }
-setTimeout(() => { try { vodPre(); } catch (e) {} }, 8000);
+setTimeout(() => { try { vodPre(); } catch (e) {} }, 3000);
 const vodCacheClear = seen => { Object.keys(VQ).forEach(k => delete VQ[k]); if (seen) { FMEMO.s.clear(); FMEMO.r.clear(); } };   // seen : avis « déjà vu » changé   // avis changé : pages gardées recalculées
 function vodPost(box) {
   // affiches manquantes : recherche TMDB reposée (la page a pu être préparée hors écran, voir vodBuild)
@@ -8834,7 +8843,8 @@ function vodTab(t) {
 }
 // dès l'appui sur le bouton de la souris (comme les onglets d'un navigateur), sans attendre qu'il soit relâché
 $('#vodInner').addEventListener('pointerdown', e => { if (e.button || e.pointerType === 'touch') return; const t = e.target.closest('.vtop [data-tab]'); if (t) vodTab(t); });
-$('#vodBtn').onclick = () => { document.body.classList.remove('drawer'); setSolo(false); setHomeView(true, true, 'vod'); };
+$('#vodBtn').onclick = () => { if (V.pre) V.tab = 'home';   // préchargement en cours (Films ou Séries) : on ouvre bien sur l'Accueil
+  document.body.classList.remove('drawer'); setSolo(false); setHomeView(true, true, 'vod'); };
 const fmtDur = s => { s = +s || 0; if (!s) return ''; const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m} min`; };
 /* serveur des flux : certains fournisseurs donnent la liste par un serveur et diffusent par un autre (les chaînes de la liste
    l'indiquent). Films et séries demandés au même serveur que les chaînes : l'adresse de la liste répondait « 405 » */
