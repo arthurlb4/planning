@@ -273,7 +273,7 @@ function openCongesModal(){
       <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Jours mis en réserve depuis le solde annuel</div>
       <div style="display:flex;gap:6px;align-items:center">
         <button onclick="adjCET(-1,${nowY})" style="flex:1;padding:8px;border:0.5px solid var(--border);border-radius:var(--r);background:var(--btn);color:var(--text2);cursor:pointer;font-size:13px">− 1 j</button>
-        <button onclick="adjCET(+1,${nowY})" style="flex:1;padding:8px;border:0.5px solid var(--border2);border-radius:var(--r);background:rgba(95,179,168,.14);color:var(--cet);cursor:pointer;font-size:13px;font-weight:600">+ 1 j CET</button>
+        <button onclick="adjCET(+1,${nowY})" style="flex:1;padding:8px;border:0.5px solid var(--border2);border-radius:var(--r);background:rgba(224,148,140,.14);color:var(--cet);cursor:pointer;font-size:13px;font-weight:600">+ 1 j CET</button>
       </div>
       <div style="font-size:10px;color:var(--text3);margin-top:6px;text-align:center">Mettre en CET retire 1 j du solde de l’année en cours (${nowY})</div>
     </div>`;
