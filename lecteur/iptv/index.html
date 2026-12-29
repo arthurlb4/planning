@@ -1397,12 +1397,14 @@ html.verre #rows{left:8px;right:8px}html.verre{--row:66px}html.verre .ch{border:
 .lposb:disabled{cursor:default;color:rgba(255,255,255,.7)}.lposb:not(:disabled):hover{background:rgba(40,40,38,.9)}.lposb.out{opacity:0}
 .updask{display:flex;align-items:center;gap:12px;flex:none;-webkit-app-region:no-drag;font-size:13px;color:var(--text2);white-space:nowrap;animation:updAskIn .3s var(--ease)}@keyframes updAskIn{from{opacity:0}}
 .updask button{background:none;border:0;padding:4px 0;font:inherit;font-weight:600;color:var(--text3);cursor:pointer}.updask [data-updgo]{color:var(--text)}.updask button:hover{color:var(--text)}
+body.pgwait #vod,body.pgwait #vodModal{opacity:0!important}
 body.pgin #vod,body.pgin #home,body.pgin #agenda{animation:pgIn .45s var(--ease) both}
 body.pgin #vodModal.open .sheet{animation:pgSheet .45s var(--ease) both}
 body.pgin #vodModal.open{animation:pgIn .35s ease both}
 @keyframes pgIn{from{opacity:0}}
 @keyframes pgSheet{from{opacity:0;transform:translateY(14px) scale(.985)}}
 @media (prefers-reduced-motion:reduce){body.pgin *{animation:none!important}}
+#vodDetail .ep.unair{opacity:.45;cursor:default}#vodDetail .btn.primary[data-epk]:disabled{opacity:.55;cursor:default}
 .poster .im.shm::before{content:'';position:absolute;top:0;bottom:0;left:-60%;width:60%;z-index:1;pointer-events:none;   /* affiche en chargement : un reflet passe */
   background:linear-gradient(100deg,transparent,rgba(255,255,255,.07),transparent);animation:shim 1.4s linear infinite;will-change:transform}
 @keyframes shim{to{transform:translateX(270%)}}   /* (déplacement seul : calculé par la carte graphique, sans redessiner la page) */
@@ -3151,12 +3153,16 @@ if (window.desktop && window.desktop.win) {
 $('#vodBack').onclick = async e => {
   e.stopPropagation(); const B = V.back; if (!B) return;
   V.tab = B.tab === 'tor' ? 'home' : B.tab; V.cat = B.cat; V.q = B.q || '';
+  /* page cachée le temps d'être remise en état (onglet, défilement, fiche), puis montrée en fondu (avant : elle arrivait d'un
+     coup, se remplissait et défilait sous les yeux) */
+  const BC = document.body.classList; BC.add('pgwait'); setTimeout(() => BC.remove('pgwait'), 5000);
   document.body.classList.remove('drawer'); setSolo(false); setHomeView(true, true, 'vod');
   for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 100)); if ($('#vodInner .vrow, #vodInner .vgrid') && !$('#vodInner > .spin')) break; }
   await new Promise(r => setTimeout(r, 150));
   $('#vod').scrollTop = B.top || 0;
   document.querySelectorAll('#vod .vscroll').forEach((x, i) => { if (B.rows[i]) { x.scrollLeft = B.rows[i]; if (typeof varrState === 'function') varrState(x); } });
   if (B.fiche) openVod(B.fiche);
+  requestAnimationFrame(() => { BC.remove('pgin'); void document.body.offsetWidth; BC.add('pgin'); BC.remove('pgwait'); clearTimeout(setHomeView.t); setHomeView.t = setTimeout(() => BC.remove('pgin'), 900); });
 };
 /* Saisie d'un texte dans le style de l'appli : la fenêtre prompt() du navigateur n'existe pas dans l'appli Windows
    (elle n'affiche rien et ne renvoie rien) */
@@ -6338,12 +6344,16 @@ const SPORTS = [
   ['Sports mécaniques', /\b(formule 1|f1|grand prix|motogp|moto gp|moto2|rallye|wrc|nascar|indycar|endurance|wec|24 heures)\b/i],
   ['Cyclisme', /\b(cyclisme|tour de france|giro|vuelta|[ée]tape|paris[- ]roubaix|milan[- ]san remo|liège|critérium|paris[- ]nice)\b/i],
   ['Handball', /\b(handball|starligue|ehf)\b/i],
-  ['Golf', /\b(golf|pga|ryder cup|dp world)\b/i],
+  ['Golf', /\b(golf|pga|ryder cup|dp world|augusta|lpga|open championship)\b/i],
   ['Sports de combat', /\b(boxe|ufc|mma|pfl|combat)\b/i],
   ['Sports US', /\b(nfl|nhl|mlb|super bowl)\b/i]
 ];
 const IS_LIVE = /( - | – | \/ | vs\.? | contre |grand prix|[ée]tape|course|match|finale|demi|quart|journ[ée]e|j\d+\b|en direct|direct|live|qualif|gp\b)/i;
 const NOT_LIVE = /\b(magazine|late foot|club|r[ée]sum[ée]|best of|rediff|highlights|l'after|talk|d[ée]brief|avant[- ]match|apr[èe]s[- ]match|plateau|le mag|tel[ée]foot|documentaire|portrait|histoire|classique)\b/i;
+/* sport donné par la source corrigé quand le titre dit clairement autre chose (« Masters d'Augusta » classé en tennis, à cause
+   de « Masters ») : golf reconnu d'après le titre, la compétition ou la chaîne */
+const sportFix = e => { const t = [e.match, e.title, e.comp, e.desc].filter(Boolean).join(' ') + ' ' + ((e.tv || []).map(x => x && (x.name || x)).join(' '));
+  return e.sport !== 'Golf' && /\b(golf\+?|augusta|pga|lpga|ryder cup|dp world)\b/i.test(t) && !/\b(tennis|atp|wta)\b/i.test(e.comp || '') ? 'Golf' : e.sport; };
 const AGENDA = { at: 0, events: null, day: null, sport: LS.get('ag.sport', 'Tous') };
 async function epgFull(c) {
   const x = epgCtx(), id = streamId(c); if (!x || !id) return [];
@@ -6384,7 +6394,7 @@ async function loadGuideAgenda() {
     return j.events.map(e => {
       const tv = [], missing = [];
       e.ch.forEach(c => { const f = chanFor(c.name); if (f && !tv.some(t => t.list[0] === f.list[0])) tv.push(f); else if (!f) missing.push(c.name); });
-      return { start: e.start, end: e.end, sport: e.sport, comp: e.comp, title: e.match || e.title, desc: e.desc, img: e.img || '', imgs: e.imgs || (e.img ? [e.img] : []), tv, missing };
+      return { start: e.start, end: e.end, sport: sportFix(e), comp: e.comp, title: e.match || e.title, desc: e.desc, img: e.img || '', imgs: e.imgs || (e.img ? [e.img] : []), tv, missing };
     });
   } catch (e) { return null; }
 }
@@ -9536,7 +9546,8 @@ async function vodEnrich(it) {
           if (e.s && e.s.length) { const av = Math.round(e.s.reduce((a, x) => a + x[1], 0) / e.s.length * 10) / 10;
             notes.push({ v: av, l: e.s.length === 1 ? e.s[0][0] : e.s.length + ' éclaireurs', t: (e.s.length > 1 ? 'Moyenne de mes éclaireurs · ' : 'Note de mon éclaireur · ') + e.s.map(x => x[0] + ' ' + x[1]).join(', ') }); }
           draw(); }).catch(() => {});
-        if (scOn !== 3 && sc.r && sc.n >= 10) { scOn = 3; scPut(sc.r, 'Note SensCritique · ' + sc.n + ' notes', sc.u); scSync(it, ti.kind, ti.id, sc.r, 3); }
+        if (scOn !== 3 && sc.r && sc.n >= 1) {   // (avant : 10 notes au moins ; une série toute récente gardait la note IMDb de secours)
+        scOn = 3; scPut(sc.r, 'Note SensCritique · ' + sc.n + ' notes', sc.u); scSync(it, ti.kind, ti.id, sc.r, 3); }
         const cur = it.name;
         if (d.original_language === 'fr' && o0 && scN(o0) !== scN(cur)) { frTSet(ky, o0); it.name = o0; const h3 = $('#vodDetail .vd h3'); if (h3 && h3.textContent === cur) h3.textContent = o0; return; }
         if (frBetter(sc, cur, o0, t0)) {
@@ -9590,6 +9601,13 @@ async function vodEnrich(it) {
       const im = b.querySelector('.epi'); if (im && e.still_path) { im.dataset.still = img(e.still_path, 'w300'); if (!im.style.backgroundImage) im.style.backgroundImage = `url('${im.dataset.still}')`; }
       const pl = b.querySelector('.eppl'); if (pl && !pl.textContent && e.overview) pl.textContent = e.overview;
       const t = b.querySelector('.ept b'); if (t && /^[ÉE]pisode\s*\d+$/i.test(t.textContent.trim()) && e.name) t.textContent = e.name;
+      /* pas encore diffusé (d'après TMDB) : l'abonnement liste parfois les épisodes à venir, sans vidéo → grisé, avec sa date ;
+         le bouton principal qui le visait aussi */
+      const air = e.air_date ? Date.parse(e.air_date + 'T23:59:59') : 0;
+      if (air > Date.now()) { const dt = new Date(air).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+        b.disabled = true; b.classList.add('unair'); b.title = 'Pas encore diffusé : le ' + dt;
+        const k = +b.dataset.epk, pb = $('#vodDetail .btn.primary[data-epk="' + k + '"]');
+        if (pb) { pb.disabled = true; pb.innerHTML = `S${sn}E${e.episode_number} · le ${dt}`; pb.title = 'Pas encore diffusé'; } }
     });
     epImgCheck();
   }
