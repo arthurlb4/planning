@@ -6383,8 +6383,14 @@ function chanFor(name) {                                    // chaîne du guide 
   const c = canonText(name).replace(/\b(la chaine|chaine|hd|uhd|4k)\b/g, ' ').replace(/\s+/g, ' ').trim();
   const lbl = LABEL_BY_CANON[canonText(name)] || LABEL_BY_CANON[c];
   const tries = [c, c.replace(/\blive\b /, ''), lbl ? canonText(lbl) : '', c.replace(/^la /, '')];
-  if (lbl) { const f = homeIndex().flatMap(f => f.subs).find(x => x.label === lbl); if (f) return { label: lbl, list: f.list }; }
+  if (lbl) { const f = homeIndex().flatMap(f => f.subs).find(x => x.label === lbl); if (f && f.list && f.list.length) return { label: lbl, list: f.list }; }   // (liste vide : on cherche autrement)
   for (const k of tries) { const l = k && chCanon.m.get(k); if (l && l.length) return { label: name, list: l }; }
+  /* dernier essai, comme la recherche : chaînes dont le nom (sans pays, qualité, « tv ») est exactement ce nom, en collant les
+     mots aussi (« l equipe » = « lequipe ») ; chaînes françaises d'abord, la meilleure qualité en tête */
+  { const sq = k => k.replace(/\b(fr|france|tv|hd|fhd|uhd|4k|sd|hevc|h265|live|direct|raw|backup|vip|\d{3,4}p)\b/g, ' ').replace(/[^a-z0-9+]+/g, '');
+    const want = new Set(tries.filter(Boolean).map(sq).concat(lbl ? [sq(canonText(lbl))] : []).filter(k => k.length >= 3));
+    if (want.size) { const hit = S.channels.filter(ch => !ch.vod && want.has(sq(canonText(niceName(ch)))));
+      if (hit.length) { hit.sort((a, b) => (chInfo(b).fr ? 1 : 0) - (chInfo(a).fr ? 1 : 0) || chScore(b) - chScore(a)); return { label: lbl || name, list: hit }; } } }
   return null;
 }
 async function loadGuideAgenda() {
