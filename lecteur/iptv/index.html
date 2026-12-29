@@ -1379,8 +1379,7 @@ html.verre #rows{left:8px;right:8px}html.verre{--row:66px}html.verre .ch{border:
 .poster .im:has(img.fi:not(.ld))::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;   /* affiche en chargement : un reflet passe */
   background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.07) 50%,transparent 65%) 0 0/250% 100% no-repeat;animation:shim 1.4s linear infinite}
 @keyframes shim{from{background-position:130% 0}to{background-position:-30% 0}}
-@media (prefers-reduced-motion: reduce){.poster .im::before{animation:none!important}}
-.flyim{position:fixed;z-index:200;object-fit:cover;pointer-events:none;transform-origin:0 0;box-shadow:0 18px 40px rgba(0,0,0,.5);will-change:transform}html.verre #vodDetail .vd h3{font-size:34px;font-weight:700;letter-spacing:-.01em;line-height:1.1;margin-bottom:8px}html.verre .vd .plot{font-size:15px;line-height:1.6;color:rgba(255,255,255,.8)}html.verre .more{color:#fff;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.4)}html.verre .ep{border-radius:14px}html.verre .ep:hover{background:rgba(255,255,255,.06)}
+@media (prefers-reduced-motion: reduce){.poster .im::before{animation:none!important}}html.verre #vodDetail .vd h3{font-size:34px;font-weight:700;letter-spacing:-.01em;line-height:1.1;margin-bottom:8px}html.verre .vd .plot{font-size:15px;line-height:1.6;color:rgba(255,255,255,.8)}html.verre .more{color:#fff;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.4)}html.verre .ep{border-radius:14px}html.verre .ep:hover{background:rgba(255,255,255,.06)}
 @media (max-width:700px){html.verre .vd{grid-template-columns:110px minmax(0,1fr);gap:14px}html.verre #vodDetail .vd h3{font-size:24px}html.verre #vodModal .sheet{padding:20px}html.verre #vodModal .sheet.hastr #vodTrailer{margin:-20px -20px 18px}html.verre #channels{margin:0;border-radius:0}}html.tv.verre .modal,html.tv.verre #qualMenu,html.tv.verre .pmenu,html.tv.verre .hovc{-webkit-backdrop-filter:none;backdrop-filter:none}html.verre body.homeview:not(.vod) #homeBtn,html.verre body.homeview.vod #vodBtn,html.verre body.homeview.agenda #agendaBtn{color:#000;background:linear-gradient(180deg,#f4f3f0,#d2d0cb) padding-box,linear-gradient(#fff,#bbb) border-box}
 /* Style verre · page TV : carrés des marques et vignettes en verre, chaîne en cours en plaque éclairée ; agenda */
 html.verre .brand{border-radius:24px;overflow:hidden}
@@ -9117,7 +9116,6 @@ async function openVod(it) {
   if (!it) return;
   hovClose(true);
   $('#vodModal h2 span').textContent = it.kind === 'series' ? 'Série' : 'Film'; $('#vodModal .sheet').classList.remove('hastr');
-  flyOpen();   // (avant le vidage de la fiche : l'affiche cliquée peut être dans « Titres similaires »)
   $('#vodDetail').innerHTML = '<div class="spin" style="margin:30px auto"></div>'; openModal('vodModal');
   let info = {}, eps = null;
   try {
@@ -11394,50 +11392,7 @@ function openModal(id) {
   if (id === 'plModal') { if (typeof psReset === 'function') psReset(); if (typeof ptab === 'function') ptab(); if (typeof pDet === 'function') { pDet(false); $('#plModal').classList.remove('psrch'); } document.documentElement.style.setProperty('--hdrH', $('header').offsetHeight + 'px'); }
   $('#' + id).classList.add('open');
 }
-/* Affiche → fiche : l'affiche cliquée s'envole jusqu'à sa place dans la fiche (et y retourne à la fermeture).
-   Copie de l'image posée par-dessus tout, animée de la place de l'affiche à celle de la fiche ; l'affiche d'origine est
-   masquée pendant le vol. Coupé si « réduire les animations » est demandé par le système */
-const FLY = { el: null, t: 0, src: '' };
-document.addEventListener('click', e => { const im = e.target.closest && e.target.closest('.poster .im'), img = im && im.querySelector('img');
-  const bt = e.target.closest('button,[data-hplay],.pvu'); if (!im || !img || !img.complete || !img.naturalWidth || (bt && im.contains(bt))) return;   // (bouton posé sur l'affiche : pas d'envol)
-  FLY.el = im; FLY.t = Date.now(); FLY.src = img.currentSrc || img.src; }, true);
-const flyCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-function flyClone(r, src, rad) {
-  const c = document.createElement('img'); c.src = src; c.className = 'flyim';
-  Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: rad });
-  document.body.appendChild(c); return c;
-}
-function flyTo(c, a, b, rad0, rad1, ms) {
-  const dx = b.left - a.left, dy = b.top - a.top, sx = b.width / a.width, sy = b.height / a.height;
-  return c.animate([{ transform: 'none', borderRadius: rad0 }, { transform: `translate(${dx}px,${dy}px) scale(${sx},${sy})`, borderRadius: rad1 }],
-    { duration: ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }).finished;
-}
-function flyOpen() {
-  const src = FLY.el; if (!src || Date.now() - FLY.t > 700 || flyCalm() || !src.isConnected) return;
-  FLY.t = 0; const a = src.getBoundingClientRect(); if (!a.width) return;
-  const c = flyClone(a, FLY.src, '12px'); src.style.visibility = 'hidden'; FLY.back = src;
-  let n = 0;
-  const done = () => { src.style.visibility = ''; c.remove(); };
-  const wait = () => {   // fiche pas encore prête (informations demandées au serveur) : la copie attend sur place
-    const cv = $('#vodModal.open #vodDetail .vd .cv'), b = cv && cv.getBoundingClientRect();
-    if (!$('#vodModal.open')) return done();
-    if (!b || !b.width || !b.height) { if (++n < 150) return requestAnimationFrame(wait); c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 }).finished.then(done); return; }
-    cv.style.opacity = '0';
-    flyTo(c, a, b, '12px', getComputedStyle(cv).borderRadius || '22px', 420).then(() => { cv.style.opacity = ''; done(); });
-  };
-  requestAnimationFrame(wait);
-}
-function flyClose() {
-  const src = FLY.back; FLY.back = null; if (!src || flyCalm()) { if (src) src.style.visibility = ''; return; }
-  const cv = $('#vodModal.open #vodDetail .vd .cv'), a = cv && cv.getBoundingClientRect();
-  if (!cv || !a || !a.width || !src.isConnected || src.closest('#vodModal') || cv.tagName !== 'IMG' || !cv.complete) { src.style.visibility = ''; return; }
-  const c = flyClone(a, cv.currentSrc || cv.src, getComputedStyle(cv).borderRadius);
-  requestAnimationFrame(() => { const b = src.getBoundingClientRect();
-    if (!b.width || b.bottom < 0 || b.top > innerHeight) { c.remove(); src.style.visibility = ''; return; }
-    src.style.visibility = 'hidden';
-    flyTo(c, a, b, getComputedStyle(cv).borderRadius, '12px', 360).then(() => { src.style.visibility = ''; c.remove(); }); });
-}
-function closeModals() { if ($('#vodModal.open')) flyClose(); pmClose(); document.querySelectorAll('.modal.open').forEach(m => m.classList.remove('open')); document.querySelectorAll('#vodTrailer').forEach(f => f.remove()); $('#vodModal .sheet').classList.remove('hastr'); }
+function closeModals() { pmClose(); document.querySelectorAll('.modal.open').forEach(m => m.classList.remove('open')); document.querySelectorAll('#vodTrailer').forEach(f => f.remove()); $('#vodModal .sheet').classList.remove('hastr'); }
 document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) closeModals(); }));
 /* Écran tactile : toucher une affiche pour arrêter un défilement (ou en glissant) ne l'ouvre pas. Ignoré : un toucher
    commencé moins de 350 ms après un défilement, ou un doigt qui a bougé de plus de 10 px */
