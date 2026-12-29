@@ -530,6 +530,8 @@ function bgKick() {
   client.torrents.forEach(t => {
     if (!t.ready || t._giving) return;
     // mis en pause dans la fenêtre Téléchargements : rien ne se télécharge (pas même en arrière-plan) jusqu'à la reprise
+    // disque presque plein (moins de 20 Go libres) : téléchargements en arrière-plan en pause (le film en lecture continue)
+    if (DISK.low && !live.includes(t)) { if (!t._held) { t._held = true; try { t.files.forEach(f => f.deselect()); t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } catch (e) {} } return; }
     if (t._upause && !live.includes(t)) { if (!t._held) { t._held = true; try { t.files.forEach(f => f.deselect()); t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } catch (e) {} } return; }
     if (live.length && !live.includes(t) && !(t._pre && Date.now() - t._pre < 20 * 60e3)) { if (!t._held) { t._held = true; try { t.files.forEach(f => f.deselect()); t.pause(); (t.wires || []).slice().forEach(w => w.destroy()); } catch (e) {} } return; }
     if (t._held && !blocked) { t._held = false; try { t.resume(); } catch (e) {} if (t._bg) bgSelect(t); }
@@ -543,6 +545,27 @@ function bgSelect(t) {
   fs0.forEach(f => { try { f.select(); } catch (e) {} });
 }
 setInterval(bgKick, 5000);
+/* Espace disque : au moins 20 Go libres gardés sur le disque des téléchargements (et celui des fichiers temporaires).
+   En dessous : téléchargements en arrière-plan de l'appli en pause, et ceux de qBittorrent lancés par l'appli arrêtés ;
+   repris tout seuls au-dessus de 22 Go (marge : pas de va-et-vient). La page affiche l'alerte (/torrent/disk) */
+const DISK_MIN = 20e9, DISK_OK = 22e9, DISK = { free: 0, total: 0, low: false, at: 0, qp: [] };
+async function diskTick() {
+  const dirs = [...new Set([qdir, DIR].filter(Boolean))]; let free = Infinity, total = 0;
+  for (const d of dirs) { try { fs.mkdirSync(d, { recursive: true }); const st = fs.statfsSync(d), f = st.bavail * st.bsize; if (f < free) { free = f; total = st.blocks * st.bsize; } } catch (e) {} }
+  if (free === Infinity) return; DISK.free = free; DISK.total = total; DISK.at = Date.now();
+  const was = DISK.low; DISK.low = was ? free < DISK_OK : free < DISK_MIN;
+  if (DISK.low && !was) {
+    bgKick();
+    if (await qbtUp(QBT)) { const l = await qbt('/api/v2/torrents/info?filter=downloading&tag=lecteur').catch(() => null);
+      const hs = (Array.isArray(l) ? l : []).map(x => String(x.hash || '').toLowerCase()).filter(h => /^[0-9a-f]{40}$/.test(h));
+      if (hs.length) { const b = () => new URLSearchParams({ hashes: hs.join('|') }); await qbt('/api/v2/torrents/stop', { method: 'POST', body: b() }).catch(() => qbt('/api/v2/torrents/pause', { method: 'POST', body: b() })).catch(() => {}); DISK.qp = hs; QL.at = 0; } }
+  }
+  if (!DISK.low && was) {
+    bgKick();
+    if (DISK.qp.length && await qbtUp(QBT)) { const b = () => new URLSearchParams({ hashes: DISK.qp.join('|') }); await qbt('/api/v2/torrents/start', { method: 'POST', body: b() }).catch(() => qbt('/api/v2/torrents/resume', { method: 'POST', body: b() })).catch(() => {}); DISK.qp = []; QL.at = 0; }
+  }
+}
+setInterval(() => { diskTick().catch(() => {}); }, 60e3); setTimeout(() => diskTick().catch(() => {}), 5e3);
 // lancement : téléchargements pas finis (appli fermée avant la fin) repris
 async function bgResume() {
   if (blocked || !vpnUp()) return;
@@ -790,6 +813,7 @@ module.exports = function handleTorrent(req, res, u) {
       try {
         const o = JSON.parse(Buffer.concat(parts).toString() || '{}'), ep = o.ep && +o.ep.n ? { s: +o.ep.s, n: +o.ep.n } : null;
         if (blocked) throw new Error(VPN_MSG);
+        if (DISK.low) throw new Error('Disque presque plein (moins de 20 Go libres) : libérez de la place pour télécharger');
         const pick = names => names.map((nm, i) => [i, nm]).filter(([, nm]) => VID(nm) && (!ep || epRe(ep).some(r => r.test(path.basename(nm))))).map(([i]) => i);
         let h = /^[0-9a-f]{40}$/i.test(o.h || '') ? o.h.toLowerCase() : '';
         const hint = o.tmdb || o.title ? { kind: o.cat === 'series' ? 'series' : 'movie', tmdb: +o.tmdb || 0, title: o.title || '', orig: o.orig || '', year: +o.year || 0 } : null;
@@ -884,6 +908,7 @@ module.exports = function handleTorrent(req, res, u) {
   // films arrivés récemment d'après Radarr (voir ranger.js), même téléchargés sans l'appli
   if (u.pathname === '/torrent/arrseries') { RG.recentSeries().then(l => json(l || []), e => json({ error: e.message }, 502)); return true; }
   if (u.pathname === '/torrent/arrfilms') { RG.recentMovies().then(l => json(l || []), e => json({ error: e.message }, 502)); return true; }
+  if (u.pathname === '/torrent/disk') { diskTick().catch(() => {}).then(() => json({ free: DISK.free, total: DISK.total, low: DISK.low, min: DISK_MIN, paused: DISK.qp.length })); return true; }
   if (u.pathname === '/torrent/ping') { let v = ''; try { v = require('./package.json').version; } catch (e) {} json({ ok: true, v, busy: busy() }); return true; }   // réveil du module (surveillance, rangement)
   // rangement tout de suite (Paramètres) : compte rendu par torrent
   if (u.pathname === '/torrent/ranger') { RG.rangeAll().then(r => json({ ok: true, r }), e => json({ error: e.message }, 502)); return true; }

@@ -1391,6 +1391,10 @@ html.verre #rows{left:8px;right:8px}html.verre{--row:66px}html.verre .ch{border:
 #vodInner .vfx{display:none!important}
 #vodInner .poster.vfw{opacity:.35}
 .vfmenu{min-width:200px}.vfmenu .pi.on{color:var(--text);font-weight:600}
+.dldisk{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:rgba(255,170,60,.12);color:#ffcf8a;font-size:13.5px;line-height:1.45}
+.lposb{position:absolute;left:18px;bottom:84px;z-index:8;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:999px;background:rgba(20,20,19,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;font-size:14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.4);transition:opacity .3s}
+.lposb svg{width:18px;height:18px;stroke:currentColor;stroke-width:2}.lposb small{font-weight:500;color:rgba(255,255,255,.6);font-size:12.5px}
+.lposb:disabled{cursor:default;color:rgba(255,255,255,.7)}.lposb:not(:disabled):hover{background:rgba(40,40,38,.9)}.lposb.out{opacity:0}
 .poster .im.shm::before{content:'';position:absolute;top:0;bottom:0;left:-60%;width:60%;z-index:1;pointer-events:none;   /* affiche en chargement : un reflet passe */
   background:linear-gradient(100deg,transparent,rgba(255,255,255,.07),transparent);animation:shim 1.4s linear infinite;will-change:transform}
 @keyframes shim{to{transform:translateX(270%)}}   /* (déplacement seul : calculé par la carte graphique, sans redessiner la page) */
@@ -5264,7 +5268,35 @@ $('#qualMenu').addEventListener('click', e => {
   if (x && x !== S.current) play(x, v.filter(y => y !== x && chInfo(y).q <= chInfo(x).q));   // si elle ne passe pas : qualités en dessous
 });
 document.addEventListener('click', e => { if (!e.target.closest('#qualMenu,#qualBtn')) $('#qualMenu').hidden = true; });
+/* Reprise d'une chaîne en revenant : en la quittant, le moment regardé est retenu (direct ou différé) ; en y revenant (moins de
+   3 h après), un bouton propose de reprendre là, par le replay du serveur. Les 3 dernières minutes ne sont pas encore
+   enregistrées par le serveur : retour rapide → bouton grisé avec un compte à rebours, actif dès qu'elles le sont */
+const LPOS = new Map();
+const lpKey = c => c ? liveKey(c.replayOf || c) : '';
+function lposSave(cur) {
+  if (!cur || (cur.vod && !cur.replayOf) || !S._lp0 || S._lp0.k !== lpKey(cur) || Date.now() - S._lp0.at < 30e3) return;   // zappée en passant : rien
+  const now = Date.now(); let P = now;
+  if (cur.replayOf && cur.rpSeg) P = cur.rpSeg + curPos() * 1000;
+  else if (S.engine === 'mpv') { const w = mpvLiveWin(); if (w && !mpvAtLive(w)) P = now - Math.max(0, w[1] - mpvGap() - (S.mpvSt.pos || 0)) * 1000; }
+  if (P > now - 20e3) P = now;
+  LPOS.set(lpKey(cur), { p: P, at: now });
+}
+function lposOffer(c) {
+  const old = $('#lposBtn'); if (old) old.remove(); clearInterval(lposOffer.t);
+  const k = lpKey(c), e = LPOS.get(k); if (!e || c.vod) return; LPOS.delete(k);
+  const now = Date.now(), sp = rpSpan(c); if (!sp || now - e.at > 3 * 3600e3 || now - e.p < 60e3 || now - e.p > sp * 1000 - 60e3) return;
+  const b = document.createElement('button'); b.id = 'lposBtn'; b.className = 'lposb'; $('#screen').appendChild(b);
+  let shown = 0;
+  const tick = () => { if (!b.isConnected || S.current !== c) { clearInterval(lposOffer.t); b.remove(); return; }
+    const wait = Math.ceil((e.p - (Date.now() - RP_LAG * 1000)) / 1000), mins = Math.round((Date.now() - e.p) / 60e3);
+    b.disabled = wait > 0;
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" fill="none"/></svg>Reprendre à ${hm(e.p)}<small>${wait > 0 ? 'disponible dans ' + Math.floor(wait / 60) + ':' + String(wait % 60).padStart(2, '0') : '−' + mins + ' min'}</small>`;
+    if (wait <= 0 && ++shown > 25) { clearInterval(lposOffer.t); b.classList.add('out'); setTimeout(() => b.remove(), 300); } };   // 25 s une fois disponible
+  b.onclick = ev => { ev.stopPropagation(); if (b.disabled) return; clearInterval(lposOffer.t); b.remove(); playReplay(c, { title: 'Différé', start: e.p, end: Date.now(), at: true }); };
+  tick(); lposOffer.t = setInterval(tick, 1000);
+}
 function showNow(c, idle) {
+  if (S.current !== c && lpKey(S.current) !== lpKey(c)) { lposSave(S.current); S._lp0 = { k: lpKey(c), at: Date.now() }; if (!c.vod) setTimeout(() => { if (S.current === c) lposOffer(c); }, 1500); }
   if (S.current !== c) { document.body.classList.remove('hasmatch'); MATCH.ev = null; MATCH.key = ''; if (S.current) torRelease(S.current); }
   S.current = c;
   $('#nowName').textContent = c.vod ? c.name : niceName(c); $('#nowName').title = c.name;
@@ -11699,6 +11731,18 @@ function torRelease(c) {
 var DLW = { l: [], n: +LS.get('dev.dlwn', 0) || 0 };
 /* Supprimer : la ligne disparaît tout de suite, la suppression se fait derrière */
 const DLGONE = new Map();
+/* Espace disque du PC (appli Windows) : moins de 20 Go libres → alerte (une fois, puis rappel toutes les heures) ; le serveur
+   local met alors les téléchargements en pause */
+var DISKW = { low: false, free: 0, said: 0 };
+async function diskPoll() {
+  if (!window.desktop || !window.desktop.remux) return;
+  const j = await fetch(window.desktop.remux + '/torrent/disk').then(r => r.ok ? r.json() : null).catch(() => null); if (!j || !j.free) return;
+  const was = DISKW.low; DISKW.low = !!j.low; DISKW.free = j.free;
+  if (DISKW.low && (!was || Date.now() - DISKW.said > 3600e3)) { DISKW.said = Date.now(); toast(`Disque presque plein : ${(j.free / 1e9).toFixed(1).replace('.', ',')} Go libres · téléchargements en pause sous 20 Go`); }
+  if (!DISKW.low && was) toast('Place libérée : les téléchargements reprennent');
+  if (was !== DISKW.low) try { dlPaint(); } catch (e) {}
+}
+setTimeout(diskPoll, 8000); setInterval(diskPoll, 120e3);
 function dlDrop(ids) { ids.forEach(id => DLGONE.set(id, Date.now())); DLW.l = (DLW.l || []).filter(x => !DLGONE.has(x.id)); try { dlPaint(); } catch (e) {}
   // l'une après l'autre (le serveur local réécrit sa liste à chaque suppression : en même temps, l'une effaçait l'autre)
   (async () => { const ok = []; for (const id of ids) ok.push(await fetch(window.desktop.remux + '/torrent/delete?id=' + id, { method: 'POST' }).then(r => r.ok, () => false)); return ok; })()
@@ -11818,9 +11862,10 @@ function dlPaint() {
         + (DLX.has(k) ? g.slice().sort((a, b) => epOf(a).localeCompare(epOf(b))).map(z => row(z, true)).join('') : ''); });
     return h; };
   const sp = run.reduce((a, x) => a + (x.down > 0 ? x.down : 0), 0);
-  const html = !L.length ? '<p class="hint">Aucun téléchargement.</p>'
+  const dw = DISKW.low ? `<p class="dldisk">Disque presque plein : ${(DISKW.free / 1e9).toFixed(1).replace('.', ',')} Go libres. Les téléchargements sont en pause tant qu'il reste moins de 20 Go (ils reprennent seuls au-delà de 22 Go).</p>` : '';
+  const html = dw + (!L.length ? '<p class="hint">Aucun téléchargement.</p>'
     : (run.length ? sec('En cours', run.length + (sp > 0 ? ' · ' + mo(sp) + '/s' : '')) + grp(run) : '') + (done.length ? sec('Terminés', done.length) + grp(done) : '')
-      + (stop.length ? sec('Arrêtés', stop.length + ' · commencés, pas finis') + grp(stop) : '');
+      + (stop.length ? sec('Arrêtés', stop.length + ' · commencés, pas finis') + grp(stop) : ''));
   document.querySelectorAll('#dlList, #vodInner .dlview').forEach(el => { if (el._h === html) return; el._h = html;
     /* lignes qui changent de place (supprimée, passée de « En cours » à « Terminés »…) : elles glissent jusqu'à la nouvelle
        au lieu de sauter ; les nouvelles apparaissent en fondu (FLIP : positions avant / après le redessin) */
@@ -11881,7 +11926,7 @@ document.addEventListener('click', async e => { if (!e.target.closest || !e.targ
   dlDrop([b.dataset.dldel]);
 });
 setInterval(dlPoll, 5000); setTimeout(dlPoll, 300); setTimeout(dlPoll, 3000); setTimeout(dlPoll, 25000);   // dès le lancement (moteur parfois pas encore prêt : redemandé)
-function stopAll() { torRelease(S.current); token++; stopEngines(); unfreeze(); S.engine = ''; S.current = null; document.body.classList.remove('playing', 'mini', 'hasmatch', 'vodplay', 'rplay', 'live'); MATCH.ev = null; MATCH.key = ''; toggleStats(false); toggleSide(false); $('#nowEpg').textContent = ''; setStatus('msg', '<span class="hint">Choisissez une chaîne dans la liste.</span>'); $('#nowName').textContent = '—'; $('#nowSub').textContent = ''; qualBtnUpdate(null); document.title = 'Lecteur IPTV'; }
+function stopAll() { lposSave(S.current); S._lp0 = null; torRelease(S.current); token++; stopEngines(); unfreeze(); S.engine = ''; S.current = null; document.body.classList.remove('playing', 'mini', 'hasmatch', 'vodplay', 'rplay', 'live'); MATCH.ev = null; MATCH.key = ''; toggleStats(false); toggleSide(false); $('#nowEpg').textContent = ''; setStatus('msg', '<span class="hint">Choisissez une chaîne dans la liste.</span>'); $('#nowName').textContent = '—'; $('#nowSub').textContent = ''; qualBtnUpdate(null); document.title = 'Lecteur IPTV'; }
 
 /* Liste par adresse : directement si le serveur l'accepte, sinon via le serveur de l'app (CORS, adresse en http, blocage) */
 const RELAY = 'https://planning-gcal.arthur-lebreton94.workers.dev/iptv/m3u?url=';
