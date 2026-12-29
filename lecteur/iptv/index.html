@@ -4248,6 +4248,24 @@ const hdrLine = it => { const vs = vodVars(it); if (!vs.some(isHdrVar)) return '
   return '<span class="q hdr">HDR</span> ' + (sd.length ? 'existe aussi sans HDR (' + sd.map(vodLbl).join(', ') + ')' : 'seulement en HDR'); };
 const PM = { el: null, sub: false };
 function pmClose() { if (PM.el) PM.el.remove(); PM.el = null; PM.sub = false; }
+/* Menus (…, qualité, pistes, épisodes, sources, choix du torrent) : ils s'ouvrent en grandissant depuis le bouton pressé */
+(() => {
+  let pr = null, prT = 0;
+  document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('button,[role=button],a,.chip,label'); if (b) { pr = b.getBoundingClientRect(); prT = Date.now(); } }, true);
+  const pop = m => {
+    if (!m || !m.isConnected || m.hidden || !m.getAnimations || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    requestAnimationFrame(() => { const r = m.getBoundingClientRect(); if (!r.width) return;
+      let ox = r.width / 2, oy = 0;
+      if (pr && Date.now() - prT < 800) { ox = Math.max(0, Math.min(r.width, pr.left + pr.width / 2 - r.left)); oy = pr.top + pr.height / 2 < r.top + r.height / 2 ? 0 : r.height; }
+      m.style.transformOrigin = ox + 'px ' + oy + 'px';
+      m.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.9,.3,1.15)' }); });
+  };
+  const IDS = ['qualMenu', 'trackMenu', 'epMenu', 'srcMenu'];
+  new MutationObserver(ms => ms.forEach(m => {
+    if (m.type === 'attributes') { if (IDS.includes(m.target.id) && m.oldValue !== null && !m.target.hidden) pop(m.target); return; }
+    m.addedNodes.forEach(n => { if (n.nodeType === 1 && n.matches('.pmenu,.smenu')) pop(n); });
+  })).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
+})();
 function pmHtml() {
   const it = V.open && V.open.it; if (!it) return '';
   const vs = vodVars(it), pick = vodPick(it), url = it.tor ? '' : vodUrl('movie', pick.id, pick.ext), pos = url ? LS.get(posK(url), 0) : 0;
