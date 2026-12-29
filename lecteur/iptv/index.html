@@ -7649,16 +7649,21 @@ async function scFind(kind, id, t, o, y, dir) {
 const frT = (id, t, o, l) => (LS.get('dev.frt', {}) || {})[id] || (l === 'fr' && o ? o : t);
 // titres français retenus, lus une fois (affiches : sans relire le stockage à chacune)
 let FRTM = null; const frtMap = () => FRTM || (FRTM = LS.get('dev.frt', {}) || {});
-function frTSet(id, t) { if (!t) return; const m = LS.get('dev.frt', {}) || {}; if (m[id] !== t) { m[id] = t; LS.set('dev.frt', m); } FRTM = m; frTPaint(id, t); }
+function frTSet(id, t) { if (!t) return; const m = LS.get('dev.frt', {}) || {}; if (m[id] !== t) { m[id] = t; LS.set('dev.frt', m); } FRTM = m; frTPaint(id, t);
+  // fiche ouverte de ce titre : son nom changé aussi
+  const o = V.open && V.open.it; if (o && o.tmdb && (o.kind === 'series' ? 's' : 'm') + o.tmdb === id && o.name !== t) { const h3 = $('#vodDetail .vd h3'), was = o.name; o.name = t;
+    if (h3 && h3.firstChild && h3.firstChild.nodeType === 3 && h3.firstChild.textContent === was) h3.firstChild.textContent = t; } }
 // titre français arrivé : changé tout de suite sur les affiches déjà à l'écran
 /* titres affichés sous leur nom anglais (TMDB sans traduction française) : vérifiés une fois pour toutes, en fond, un à
    la fois — film français : titre original ; autre langue (hors anglais) : titre de SensCritique */
 const FRQ = { q: [], on: false, seen: new Set() };
 function frCheck(it) {
   if (!it || !it.tmdb || !LS.get('pref.tmdb', '')) return; const id = (it.kind === 'series' ? 's' : 'm') + it.tmdb;
-  if (FRQ.seen.has(id)) return; FRQ.seen.add(id); const D = LS.get('dev.frchk', {}) || {}; if (D[id]) return;
+  if (FRQ.seen.has(id)) return; FRQ.seen.add(id); const D = LS.get('dev.frchk2', {}) || {}; if (D[id]) return;
   FRQ.q.push(id); if (!FRQ.on) frRun();
 }
+// écritures autres que latine (le titre ne peut pas s'afficher tel quel pour un public français)
+const NONLAT = /[\u0370-\u03ff\u0400-\u04ff\u0590-\u05ff\u0600-\u06ff\u0750-\u077f\u0900-\u0dff\u0e00-\u0e7f\u10a0-\u10ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 async function frRun() {
   FRQ.on = true;
   while (FRQ.q.length) {
@@ -7669,9 +7674,16 @@ async function frRun() {
         const t = d.title || d.name || '', o = d.original_title || d.original_name || '', l = d.original_language || '', y = +String(d.release_date || d.first_air_date || '').slice(0, 4) || 0;
         const fr = (LS.get('dev.frt', {}) || {})[id];
         if (!fr && l === 'fr' && o && scN(o) !== scN(t)) frTSet(id, o);
-        else if (!fr && l && l !== 'en' && l !== 'fr') { const f = await scLook(sk === 's' ? 'tv' : 'movie', tm, t, o, y, t).catch(() => null);
-          if (f && f.t && !(LS.get('dev.frt', {}) || {})[id] && !/[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(f.t) && scN(f.t) !== scN(t)) frTSet(id, f.t); }
-        const D = LS.get('dev.frchk', {}) || {}; D[id] = 1; const ks = Object.keys(D); if (ks.length > 3000) ks.slice(0, 500).forEach(k => delete D[k]); LS.set('dev.frchk', D);
+        else if (!fr && l && l !== 'en' && l !== 'fr') {
+          /* pas de traduction française chez TMDB : il renvoie le titre original, parfois dans une autre écriture (arabe, russe,
+             chinois…), introuvable tel quel sur SensCritique → titre anglais de TMDB demandé, cherché sur SensCritique ; à
+             défaut, le titre anglais est gardé (« إن شئت كما في السماء » → « It Must Be Heaven ») */
+          let te = '';
+          if (NONLAT.test(t)) { const de = await tmdb('/' + (sk === 's' ? 'tv' : 'movie') + '/' + tm, { language: 'en-US' }).catch(() => null); te = de ? (de.title || de.name || '') : ''; if (NONLAT.test(te)) te = ''; }
+          const f = await scLook(sk === 's' ? 'tv' : 'movie', tm, te || t, o, y, te || t).catch(() => null);
+          const ok = f && f.t && !NONLAT.test(f.t) && scN(f.t) !== scN(t) ? f.t : te;
+          if (ok && !(LS.get('dev.frt', {}) || {})[id]) frTSet(id, ok); }
+        const D = LS.get('dev.frchk2', {}) || {}; D[id] = 1; const ks = Object.keys(D); if (ks.length > 3000) ks.slice(0, 500).forEach(k => delete D[k]); LS.set('dev.frchk2', D);
       }
     } catch (e) {}
     await new Promise(r => setTimeout(r, 250));
@@ -9565,6 +9577,7 @@ async function resumeHist(k) {
 const certLogo = t => { const m = /^-(\d{1,2})$/.exec(t || ''); return m ? `<span class="cert${m[1] === '18' ? ' c18' : ''}" title="Déconseillé aux moins de ${m[1]} ans">-${m[1]}</span>` : esc(t || ''); };
 // catalogue, images et résumés des épisodes quand le serveur n'en donne pas
 async function vodEnrich(it) {
+  if (it && NONLAT.test(it.name || '')) try { frCheck(it); } catch (e) {}   // titre dans une autre écriture : titre français cherché tout de suite
   const ti = await tmdbInfo(it).catch(() => null); if (!ti || !ti.d || !V.open || V.open.it !== it) return;
   const d = ti.d, img = (p, w) => p ? 'https://image.tmdb.org/t/p/' + w + p : '';
   let cert = '';
