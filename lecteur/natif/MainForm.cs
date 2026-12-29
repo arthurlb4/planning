@@ -96,7 +96,7 @@ public class MainForm : Form
             case 0x0231: Sizing = true; break;
             case 0x0232: Sizing = false; BeginInvoke(() => { mpv?.Place(); mpv?.FitChild(); }); break;
             case WM_SETCURSOR:
-                if ((m.LParam.ToInt64() & 0xFFFF) == HTCLIENT && comp != null) { SetCursor(curKnown ? cursor : LoadCursor(IntPtr.Zero, 32512));   // curseur caché par la page (aucun) : gardé caché (avant : la flèche revenait) m.Result = (IntPtr)1; return; }
+                if ((m.LParam.ToInt64() & 0xFFFF) == HTCLIENT && comp != null) { /* curseur caché par la page (aucun) : gardé caché (avant : la flèche revenait) */ SetCursor(curKnown ? cursor : LoadCursor(IntPtr.Zero, 32512)); m.Result = (IntPtr)1; return; }
                 break;
         }
         if (comp != null && ((m.Msg >= WM_MOUSEFIRST && m.Msg <= WM_MOUSELAST) || m.Msg == WM_MOUSELEAVE)) { ForwardMouse(ref m); return; }
