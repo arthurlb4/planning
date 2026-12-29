@@ -7591,12 +7591,23 @@ async function scApi(q) {
     if (!r.ok) return null; const j = await r.json(); return (j && j.data && j.data.searchProductExplorer && j.data.searchProductExplorer.items) || null;
   } catch (e) { return null; } finally { SCA.n--; const nx = SCA.q.shift(); if (nx) nx(); }
 }
+const SC_FIX = { s224377: 55566710 };   // Harry Potter (série, 2026)
+async function scProduct(pid) {
+  try { const r = await fetch('https://apollo.senscritique.com/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ query: 'query P($id:Int!){product(id:$id){title originalTitle rating universe yearOfProduction dateRelease url directors{name} stats{ratingCount}}}', variables: { id: pid } }) });
+    const j = r.ok ? await r.json() : null; return (j && j.data && j.data.product) || null; } catch (e) { return null; }
+}
 async function scFind(kind, id, t, o, y, dir) {
   const ck = 'scf1:' + kind + id, c = await DB.cacheGet(ck).catch(() => null);
-  if (c && Date.now() - c.at < (c.data ? 1 : 3) * 864e5 && (c.data || !dir || c.dir)) return c.data;   // note relue chaque jour (introuvable : 3 jours)
+  if (c && !(c.data === 0 && SC_FIX[(kind === 'tv' ? 's' : 'm') + id]) && Date.now() - c.at < (c.data ? 1 : 3) * 864e5 && (c.data || !dir || c.dir)) return c.data;   // note relue chaque jour (introuvable : 3 jours)
   const U = kind === 'tv' ? 4 : 1, names = [scN(t), scN(o)].filter(Boolean), yy = x => +String(x.yearOfProduction || x.dateRelease || '').slice(0, 4) || 0;
   const nb = x => +(x.stats && x.stats.ratingCount) || 0;
   let best = null, by = '', any = false;
+  /* titres que la recherche de SensCritique ne renvoie jamais (noyés sous les livres et films du même nom) : fiche donnée par
+     son numéro, lue directement */
+  { const fx = SC_FIX[(kind === 'tv' ? 's' : 'm') + id];
+    if (fx) { const p = await scProduct(fx); if (p) { any = true; best = p; by = 'fiche'; } } }
+  if (!best)
   for (const q of [...new Set([t, o].filter(Boolean))]) {
     const L = await scApi(q); if (!L) continue; any = true;
     best = L.filter(x => x.universe === U && (!y || !yy(x) || Math.abs(yy(x) - y) <= 1) && (names.includes(scN(x.title)) || names.includes(scN(x.originalTitle)))).sort((a, b) => nb(b) - nb(a))[0];
