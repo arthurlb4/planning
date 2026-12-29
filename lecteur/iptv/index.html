@@ -1417,6 +1417,7 @@ body.pgin #vodModal.open{animation:pgIn .35s ease both}
 .cert{display:inline-block;width:26px;height:22px;vertical-align:middle;margin-top:-2px}
 .poster.nxw .im{filter:grayscale(1) brightness(.6)}.poster.nxw:hover .im{filter:none;transition:filter .25s}.poster.nxw .pt,.poster.nxw .py{opacity:.55}
 .backveil{position:fixed;inset:0;z-index:9999;background:#000;pointer-events:none;opacity:1;transition:opacity .42s ease}.backveil.out{opacity:0}
+.updask.updl{gap:9px}.updask .updbar{display:inline-block;position:relative;width:64px;height:3px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden}.updask .updbar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--text2);border-radius:2px;transition:width .5s}
 .poster .im.shm::before{content:'';position:absolute;top:0;bottom:0;left:-60%;width:60%;z-index:1;pointer-events:none;   /* affiche en chargement : un reflet passe */
   background:linear-gradient(100deg,transparent,rgba(255,255,255,.07),transparent);animation:shim 1.4s linear infinite;will-change:transform}
 @keyframes shim{to{transform:translateX(270%)}}   /* (déplacement seul : calculé par la carte graphique, sans redessiner la page) */
@@ -11990,16 +11991,27 @@ setTimeout(diskPoll, 8000); setInterval(diskPoll, 120e3);
 const UPDP = { v: '', later: 0 };
 function updPrompt() {
   const d = window.desktop; if (!d || !d.natif || !d.updState) return;
-  const st = d.updState() || {}; if (st.state !== 'ready' || !st.version) return;
+  const st = d.updState() || {}, cur = $('#updAsk');
+  const place = b => { const hd = document.querySelector('header'), pn = $('#plName'); if (hd && pn) hd.insertBefore(b, pn); else document.body.appendChild(b); };   // dans l'en-tête, à gauche
+  // téléchargement en cours : avancement dans l'en-tête (pas de bouton), remplacé par l'invitation quand il est prêt
+  if (st.state === 'downloading' && st.version && !isFull()) {
+    let b = cur && cur.classList.contains('updl') ? cur : null; if (cur && !b) cur.remove();
+    if (!b) { b = document.createElement('div'); b.id = 'updAsk'; b.className = 'updask updl'; b.innerHTML = '<span></span><i class="updbar"><i></i></i>'; place(b); }
+    const pc = Math.max(0, Math.min(100, Math.round(st.pct || 0)));
+    b.querySelector('span').textContent = 'Mise à jour ' + st.version + ' · ' + pc + ' %'; b.querySelector('.updbar i').style.width = pc + '%';
+    const mo = n => (n / 1e6).toFixed(0) + ' Mo'; b.title = 'Téléchargement de la mise à jour' + (st.total ? ' : ' + mo(st.done || 0) + ' sur ' + mo(st.total) : '');
+    clearTimeout(updPrompt.t); updPrompt.t = setTimeout(updPrompt, 1000); return; }
+  if (cur && cur.classList.contains('updl')) cur.remove();
+  if (st.state !== 'ready' || !st.version) return;
   if ($('#updAsk') || isFull() || (UPDP.v === st.version && Date.now() < UPDP.later)) return;
   const b = document.createElement('div'); b.id = 'updAsk'; b.className = 'updask';
   b.innerHTML = `<span>Mise à jour ${esc(st.version)} prête</span><button data-updgo>Installer</button><button data-updlater>Plus tard</button>`;
-  { const hd = document.querySelector('header'), pn = $('#plName'); if (hd && pn) hd.insertBefore(b, pn); else document.body.appendChild(b); }   // dans l'en-tête, à gauche
+  place(b);
   b.onclick = e => { if (e.target.closest('[data-updgo]')) { b.remove(); d.checkUpdate(); }
     else if (e.target.closest('[data-updlater]')) { UPDP.v = st.version; UPDP.later = Date.now() + 6 * 3600e3; b.remove(); } };
 }
 if (window.desktop && window.desktop.natif) { setInterval(() => { if (isFull()) { const a = $('#updAsk'); if (a) a.remove(); } else updPrompt(); }, 5000);
-  if (window.desktop.onUpdate) window.desktop.onUpdate(() => setTimeout(updPrompt, 500)); }
+  if (window.desktop.onUpdate) window.desktop.onUpdate(() => setTimeout(updPrompt, 100)); }
 function dlDrop(ids) { ids.forEach(id => DLGONE.set(id, Date.now())); DLW.l = (DLW.l || []).filter(x => !DLGONE.has(x.id)); try { dlPaint(); } catch (e) {}
   // l'une après l'autre (le serveur local réécrit sa liste à chaque suppression : en même temps, l'une effaçait l'autre)
   (async () => { const ok = []; for (const id of ids) ok.push(await fetch(window.desktop.remux + '/torrent/delete?id=' + id, { method: 'POST' }).then(r => r.ok, () => false)); return ok; })()
