@@ -100,3 +100,8 @@ function pcSirhius(btn){_haptic();if(document.getElementById('lp-menu'))return _
   document.body.appendChild(veil);document.body.appendChild(m);
   var r=btn.getBoundingClientRect();m.style.top=(r.bottom+6)+'px';m.style.left=Math.max(12,Math.min(innerWidth-m.offsetWidth-12,r.left))+'px';m.style.transformOrigin='top left';
   requestAnimationFrame(function(){veil.classList.add('on');m.classList.add('on');});}
+
+// barre d'onglets : si un nom ne tient plus (police ronde plus large, colonne étroite), les icônes disparaissent
+(function(){function fit(){var n=document.getElementById('pc-tabs');if(!n)return;n.classList.remove('no-ic');
+  if([].some.call(n.children,function(b){return b.scrollWidth>b.clientWidth+1;}))n.classList.add('no-ic');}
+  window.addEventListener('resize',fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);setTimeout(fit,0);setTimeout(fit,800);})();
