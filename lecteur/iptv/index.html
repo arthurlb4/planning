@@ -719,7 +719,7 @@ html #hlJump .chip.on,html.verre #hlJump .chip.on{background:none!important;colo
 @media (max-width:700px){.hgrid .poster{width:104px}.hsep{height:156px}}
 .hsep span{position:relative;writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);background:var(--bg0);padding:8px 0;align-self:flex-start;margin-top:10px;white-space:nowrap}
 .vgrid .poster.xp,.vgrid .poster.xpc,.hgrid .poster.xp,.hgrid .poster.xpc{z-index:6}
-.vgrid .poster.xp .pt,.vgrid .poster.xp .py,.hgrid .poster.xp .pt,.hgrid .poster.xp .py{visibility:hidden}
+.hgrid .poster.xp .pt,.hgrid .poster.xp .py{visibility:hidden}
 .vd{display:grid;grid-template-columns:170px minmax(0,1fr);gap:18px}
 .vd>div{min-width:0}
 .vd .cv{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:var(--bg3)}
@@ -6752,7 +6752,7 @@ function hovClose(fast, keepNext) {
     // une fois réduite, l'affiche voisine a glissé sous la souris sans que le navigateur le signale : son aperçu est lancé
     if (grown) setTimeout(() => { if (HOV.el || HOV.mx == null) return; const u = document.elementFromPoint(HOV.mx, HOV.my), q = u && u.closest && u.closest('#vod .poster[data-v]');
       if (q && q !== el && canHover() && !$('#vodModal').classList.contains('open')) { clearTimeout(HOV.t); HOV.t = setTimeout(() => { if (!HOV.el) hovOpen(q); }, 120); } }, 360);
-    el.classList.remove('xp'); el.style.width = ''; el.style.marginLeft = ''; el.style.marginRight = '';
+    el.classList.remove('xp', 'xpg'); el.style.width = ''; el.style.marginLeft = ''; el.style.marginRight = ''; el.style.gridColumn = ''; el.style.gridRow = '';
     setTimeout(() => { if (!el.classList.contains('xp')) { el.classList.remove('xpc'); el.style.removeProperty('--ph'); } }, 340);
     const v = el.querySelector('.xpv'), b = el.querySelector('.xpb');
     if (v) { const f = v.querySelector('iframe'); if (f) f.remove(); }
@@ -6835,13 +6835,19 @@ function hovInline(poster, it) {
       // précédentes (son bord droit reste en place pendant l'animation)
       const sc0 = poster.closest('.vscroll'), a0 = poster.getBoundingClientRect(), b0 = sc0 && sc0.getBoundingClientRect();
       const pin = sc0 && a0.left + w > b0.right - 8 ? a0.right : 0;
-      poster.style.setProperty('--ph', h + 'px'); poster.style.width = w + 'px'; poster.classList.add('xp');
+      /* grille (recherche) : l'affiche prend la place de 3 cases et pousse les suivantes, comme dans une rangée (avant : elle
+         passait par-dessus ses voisines et sa case titre / note s'effaçait). Près du bord droit : elle s'étend vers la gauche,
+         les précédentes de la ligne passent à la suivante */
+      const gr = poster.closest('.vgrid');
+      if (gr) { const cols = getComputedStyle(gr).gridTemplateColumns.split(' ').filter(Boolean).length, its = [...gr.children].filter(x => x.offsetParent !== null),
+          ix = its.indexOf(poster), c = ix % cols + 1, r = Math.floor(ix / cols) + 1, sp = Math.min(3, cols);
+        poster.style.setProperty('--ph', h + 'px'); poster.classList.add('xp', 'xpg');
+        if (c + sp - 1 <= cols) poster.style.gridColumn = 'span ' + sp; else { poster.style.gridColumn = (cols - sp + 1) + ' / span ' + sp; poster.style.gridRow = String(r); }
+      } else { poster.style.setProperty('--ph', h + 'px'); poster.style.width = w + 'px'; poster.classList.add('xp'); }
       if (pin) { const t0 = performance.now(); HOV.pinned = true;
         const keep = () => { if (HOV.el !== poster) return; HOV.auto = Date.now(); const d = poster.getBoundingClientRect().right - pin; if (Math.abs(d) >= 0.5) sc0.scrollLeft += d; if (HOV.sl && HOV.sl.el === sc0) HOV.sl.x = sc0.scrollLeft; if (performance.now() - t0 < 450) requestAnimationFrame(keep); };
         requestAnimationFrame(keep); } else HOV.pinned = false;
       // grille (recherche) : l'affiche s'élargit par-dessus ses voisines ; au bord droit, elle s'élargit vers la gauche
-      if (poster.closest('.vgrid')) { const g = poster.closest('.vgrid').getBoundingClientRect(), a = poster.getBoundingClientRect(), over = a.left + w - g.right;
-        if (over > 0) poster.style.marginLeft = -Math.min(over, a.left - g.left) + 'px'; }
       // Historique (affiches à la suite) : même chose, sans pousser les suivantes (marge droite négative)
       if (poster.closest('.hgrid')) { const g = poster.closest('.hgrid').getBoundingClientRect(), over = a0.left + w - g.right, ml = over > 0 ? -Math.min(over, a0.left - g.left) : 0;
         poster.style.marginLeft = ml + 'px'; poster.style.marginRight = (a0.width - w - ml) + 'px'; }
