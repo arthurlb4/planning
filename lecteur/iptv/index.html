@@ -1095,7 +1095,7 @@ body.solo #miniBar,body.solo #soloBtn{display:none!important}
 /* Barre de lecture de l'appli (remplace celle du navigateur, sauf iPhone / iPad et télé) : tout apparaît et s'efface ensemble */
 #vbar{position:absolute;left:0;right:0;bottom:0;z-index:5;display:none;align-items:center;gap:6px;padding:28px 14px 10px;background:linear-gradient(transparent,rgba(0,0,0,.82));color:#fff;font-size:13px;font-variant-numeric:tabular-nums;transition:opacity .3s}
 body.cbar.playing #vbar,body.remux #vbar,body.nat.playing #vbar{display:flex}
-body.playing #screen.idle #vbar{opacity:.002;pointer-events:none}   /* presque 0 et pas 0 : le moteur de la page arrête de dessiner un élément à 0 et oublie son dessin ; à son retour (souris bougée), l'ancien dessin restait affiché un instant (barre de lecture en deux morceaux après le plein écran) */
+body.playing #screen.idle #vbar{opacity:0;pointer-events:none}
 #vodBack{display:none;position:absolute;top:14px;left:14px;z-index:6;align-items:center;gap:6px;height:36px;padding:0 14px 0 8px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:14px;font-weight:500;transition:opacity .3s,background .15s}
 #vodBack:hover{background:rgba(0,0,0,.8)}
 #vodBack svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
@@ -10349,6 +10349,7 @@ if (window.ResizeObserver) { const seen = new WeakMap(); const ro = new ResizeOb
   if (ch) { vbNudge(); requestAnimationFrame(vbNudge); setTimeout(vbNudge, 250); } });
   ro.observe($('#vbar')); ro.observe($('#screen')); }
 addEventListener('resize', () => { requestAnimationFrame(vbNudge); setTimeout(vbNudge, 300); });
+$('#vbar').addEventListener('transitionend', e => { if (e.target === e.currentTarget && e.propertyName === 'opacity' && !$('#screen').classList.contains('idle')) vbNudge(); });   // fin du retour des commandes : redessinée encore
 if (window.desktop && window.desktop.win && window.desktop.win.onState) window.desktop.win.onState(() => { requestAnimationFrame(vbNudge); setTimeout(vbNudge, 300); setTimeout(vbNudge, 800); });
 function vbarFill() { [$('#vbRange'), $('#vbVol')].forEach(r => { const a = +r.min || 0, b = +r.max || 1; r.style.setProperty('--p', Math.max(0, Math.min(100, ((+r.value - a) / (b - a || 1)) * 100)) + '%'); }); }
 $('#vbVol').addEventListener('input', vbarFill);
@@ -11409,7 +11410,10 @@ video.addEventListener('dblclick', () => { const B = document.body.classList; if
 // Boutons sur l'image : estompés après 3 s sans mouvement pendant la lecture
 let idleT;
 // (en plein écran, le titre et les boutons du haut aussi)
-const idleSet = on => { $('#screen').classList.toggle('idle', on); document.body.classList.toggle('vidle', on); curSync(); };
+const idleSet = on => { const was = $('#screen').classList.contains('idle'); $('#screen').classList.toggle('idle', on); document.body.classList.toggle('vidle', on); curSync();
+  // commandes qui réapparaissent : barre de lecture redessinée de neuf (masquée pendant un passage en plein écran, elle
+  // revenait avec son ancien dessin, en deux morceaux)
+  if (was && !on && typeof vbNudge === 'function') { vbNudge(); requestAnimationFrame(vbNudge); } };
 /* appli Windows : le curseur caché est demandé à la coque (la page seule ne pouvait pas le dire : « aucun curseur » et
    « flèche » se confondaient) — caché quand la souris est immobile sur la vidéo, remontré dès qu'elle bouge ou en sort */
 function curSync() { const w = window.desktop && window.desktop.natif && window.desktop.win; if (!w) return;
