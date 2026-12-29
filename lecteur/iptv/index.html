@@ -1399,7 +1399,7 @@ html.verre #rows{left:8px;right:8px}html.verre{--row:66px}html.verre .ch{border:
 .vfbar .vfclr{color:var(--text2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.25)}
 #vodInner .vfx{display:none!important}
 #vodInner .poster.vfw{opacity:.35}
-.vfmenu{min-width:200px}.vfmenu .pi.on{color:var(--text);font-weight:600}
+.vfmenu{min-width:200px}.vfmenu .pi.on{color:var(--text)}.vfmenu .pi.on b{font-weight:600}.vfmenu .pi .vfck{flex:none;width:17px;height:17px;margin-left:auto;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .dldisk{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:rgba(255,170,60,.12);color:#ffcf8a;font-size:13.5px;line-height:1.45}
 .lposb{position:absolute;left:18px;bottom:84px;z-index:8;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:999px;background:rgba(20,20,19,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;font-size:14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.4);transition:opacity .3s}
 .lposb svg{width:18px;height:18px;stroke:currentColor;stroke-width:2}.lposb small{font-weight:500;color:rgba(255,255,255,.6);font-size:12.5px}
@@ -8600,41 +8600,51 @@ $('#vodInner').addEventListener('click', e => {
    Avec un texte : les résultats trouvés sont triés (les affiches qui ne correspondent pas sont masquées). Sans texte : les
    filtres seuls explorent le catalogue TMDB (grille chargée au fil du défilement). Filtres gardés tant que la recherche
    est ouverte ; un onglet ou « Effacer » les remet à zéro ---------- */
-const VF = { k: '', g: -1, p: '', n: 0, w: '', d: '', c: '', show: false };
+/* plusieurs choix possibles dans chaque filtre (sauf la note) : un titre passe s'il correspond à l'un d'eux */
+const VF = { k: '', g: [], p: [], n: 0, w: [], d: [], c: [], show: false };
+const VF_MULTI = ['g', 'p', 'w', 'd', 'c'];
+const vfKind = () => V.tab === 'movie' ? 'm' : V.tab === 'series' ? 's' : '';   // Films / Séries : type donné par l'onglet
 const VF_C = [['FR', 'France'], ['US', 'États-Unis'], ['GB', 'Royaume-Uni'], ['BE', 'Belgique'], ['CA', 'Canada'], ['ES', 'Espagne'], ['IT', 'Italie'], ['DE', 'Allemagne'],
   ['DK', 'Danemark'], ['SE', 'Suède'], ['NO', 'Norvège'], ['KR', 'Corée du Sud'], ['JP', 'Japon'], ['IN', 'Inde'], ['AU', 'Australie'], ['MX', 'Mexique'], ['AR', 'Argentine'], ['BR', 'Brésil']];
 const VF_P = [['2020', '2020 et après', 2020, 2100], ['2010', 'Années 2010', 2010, 2019], ['2000', 'Années 2000', 2000, 2009], ['1990', 'Années 90', 1990, 1999], ['old', 'Avant 1990', 1900, 1989]];
 const VF_N = [[6, '6 et plus'], [7, '7 et plus'], [8, '8 et plus']];
 const VF_D = [['c', 'Moins de 1 h 30', 0, 89], ['m', '1 h 30 à 2 h', 90, 120], ['l', 'Plus de 2 h', 121, 999]];
-const vfActive = () => !!(VF.k || VF.g >= 0 || VF.p || VF.n || VF.w || VF.d || VF.c);
-function vfReset() { Object.assign(VF, { k: '', g: -1, p: '', n: 0, w: '', d: '', c: '', show: false }); }
+const vfActive = () => !!(VF.n || VF_MULTI.some(k => VF[k].length));
+function vfReset() { Object.assign(VF, { k: '', g: [], p: [], n: 0, w: [], d: [], c: [], show: false }); }
 const vfWhere = () => [['sub', 'Dans mon abonnement']].concat(TMDB_SVC.map(([n]) => [n, n]));
 function vfBar() {
   if (!LS.get('pref.tmdb', '')) return '';
   const on = VF.show || V.q || vfActive() || (document.activeElement && document.activeElement.id === 'vodQ');
   const lab = (base, v) => v ? `<b>${esc(v)}</b>` : base;
-  const g = VF.g >= 0 ? VGENRES[VF.g][0] : '', p = (VF_P.find(x => x[0] === VF.p) || [])[1], n = (VF_N.find(x => x[0] === VF.n) || [])[1], w = (vfWhere().find(x => x[0] === VF.w) || [])[1], d = (VF_D.find(x => x[0] === VF.d) || [])[1], c = (VF_C.find(x => x[0] === VF.c) || [])[1];
+  // un choix : son nom ; plusieurs : le premier, puis « +2 »
+  const nm = (k, l) => { const a = VF[k].map(v => (l.find(x => String(x[0]) === String(v)) || [])[1]).filter(Boolean); return a.length ? a[0] + (a.length > 1 ? ' +' + (a.length - 1) : '') : ''; };
+  const g = nm('g', VGENRES.map(([l], i) => [i, l])), p = nm('p', VF_P), n = (VF_N.find(x => x[0] === VF.n) || [])[1], w = nm('w', vfWhere()), d = nm('d', VF_D), c = nm('c', VF_C);
   const dd = (k, base, v) => `<button class="vfb${v ? ' on' : ''}" data-vfm="${k}">${lab(base, v)}<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>`;
   return `<div class="vfbar${on ? '' : ' off'}">`   /* (plus de Tout / Films / Séries : les onglets le font déjà) */
-    + dd('g', 'Genre', g) + dd('p', 'Période', p) + dd('n', 'Note', n) + dd('c', 'Pays', c) + dd('w', 'Où le voir', w) + (VF.k === 's' ? '' : dd('d', 'Durée', d))
+    + dd('g', 'Genre', g) + dd('p', 'Période', p) + dd('n', 'Note', n) + dd('c', 'Pays', c) + dd('w', 'Où le voir', w) + (vfKind() === 's' ? '' : dd('d', 'Durée', d))
     + (vfActive() ? '<button class="vfclr" data-vfclr>Effacer</button>' : '') + '</div>';
 }
 function vfMenu(btn) {
-  const k = btn.dataset.vfm, cur = { g: VF.g, p: VF.p, n: VF.n, w: VF.w, d: VF.d, c: VF.c }[k];
-  const opts = k === 'g' ? VGENRES.map(([l], i) => [i, l]).filter(([i]) => VF.k !== 's' || VGENRES[i][2]).filter(([i]) => VF.k !== 'm' || VGENRES[i][1])
+  const k = btn.dataset.vfm, multi = VF_MULTI.includes(k), isOn = v => multi ? VF[k].map(String).includes(String(v)) : String(v) === String(VF.n), K = vfKind();
+  const opts = k === 'g' ? VGENRES.map(([l], i) => [i, l]).filter(([i]) => K !== 's' || VGENRES[i][2]).filter(([i]) => K !== 'm' || VGENRES[i][1])
     : k === 'p' ? VF_P.map(x => [x[0], x[1]]) : k === 'n' ? VF_N : k === 'c' ? VF_C : k === 'w' ? vfWhere() : VF_D.map(x => [x[0], x[1]]);
   pmClose(); PM.el = document.createElement('div'); PM.el.className = 'pmenu vfmenu';
-  PM.el.innerHTML = [[k === 'g' ? -1 : k === 'n' ? 0 : '', 'Tous']].concat(opts).map(([v, l]) => `<button class="pi${String(v) === String(cur) ? ' on' : ''}" data-vfo="${k}:${esc(String(v))}">${String(v) === String(cur) ? '✓ ' : ''}${esc(l)}</button>`).join('');
+  // coche tout à droite ; « Tous » : aucun choix
+  const ck = '<svg class="vfck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  PM.el.innerHTML = [['*', 'Tous']].concat(opts).map(([v, l]) => { const on = v === '*' ? (multi ? !VF[k].length : !VF.n) : isOn(v);
+    return `<button class="pi${on ? ' on' : ''}" data-vfo="${k}:${esc(String(v))}"><b>${esc(l)}</b>${on ? ck : ''}</button>`; }).join('');
   document.body.appendChild(PM.el);
   const r = btn.getBoundingClientRect(), m = PM.el.getBoundingClientRect();
   PM.el.style.left = Math.max(8, Math.min(innerWidth - m.width - 8, r.left)) + 'px'; PM.el.style.top = Math.min(innerHeight - m.height - 8, r.bottom + 6) + 'px';
 }
 function vfSet(k, v) {
-  if (k === 'g' || k === 'n') v = +v;
-  VF[k] = v; VF.show = true;
-  if (k === 'k' && v === 's') VF.d = '';                                   // durée : films seulement
-  if (k === 'k' && VF.g >= 0 && !VGENRES[VF.g][v === 's' ? 2 : 1] && v) VF.g = -1;   // genre sans équivalent (Horreur en séries…)
-  pmClose(); $('#vod').scrollTop = 0; renderVod();
+  VF.show = true;
+  if (k === 'n') { VF.n = v === '*' ? 0 : +v; pmClose(); }
+  else if (VF_MULTI.includes(k)) {   // plusieurs choix : le menu reste ouvert, coché / décoché
+    if (v === '*') VF[k] = []; else { if (k === 'g') v = +v; const i = VF[k].map(String).indexOf(String(v)); if (i >= 0) VF[k].splice(i, 1); else VF[k].push(v); }
+    const b = document.querySelector('#vodInner [data-vfm="' + k + '"]'); if (b && PM.el) { vfMenu(b); PM.for = k; }
+  } else { VF[k] = v; pmClose(); }
+  $('#vod').scrollTop = 0; clearTimeout(vfSet.t); vfSet.t = setTimeout(renderVod, VF_MULTI.includes(k) ? 350 : 0);
 }
 document.addEventListener('click', e => {
   const t = e.target.closest && e.target.closest('[data-vft],[data-vfm],[data-vfo],[data-vfclr]'); if (!t) return;
@@ -8677,19 +8687,20 @@ async function vfNote(it, d) {
 }
 const vfSvcOk = (names, svc) => { const re = (TMDB_SVC.find(x => x[0] === svc) || [])[1]; return !!re && names.some(n => re.test(String(n).trim())); };
 async function vfOk(it) {
-  if (VF.k && (VF.k === 's') !== (it.kind === 'series')) return false;
-  if (VF.d && it.kind === 'series') return false;
-  if (VF.w === 'sub' && it.tor) return false;                                // abonnement : titres du catalogue
-  const per = VF.p && VF_P.find(x => x[0] === VF.p);
-  if (per && it.year && (it.year < per[2] || it.year > per[3])) return false;
-  const need = VF.g >= 0 || VF.n || VF.c || (VF.w && VF.w !== 'sub') || VF.d || (per && !it.year); if (!need) return true;
+  const K = vfKind(); if (K && (K === 's') !== (it.kind === 'series')) return false;
+  if (VF.d.length && it.kind === 'series') return false;
+  const svc = VF.w.filter(x => x !== 'sub');
+  if (VF.w.length && !svc.length && it.tor) return false;                   // abonnement seul : titres du catalogue
+  const pers = VF.p.map(v => VF_P.find(x => x[0] === v)).filter(Boolean), inPer = y => pers.some(r => y >= r[2] && y <= r[3]);
+  if (pers.length && it.year && !inPer(it.year)) return false;
+  const need = VF.g.length || VF.n || VF.c.length || svc.length || VF.d.length || (pers.length && !it.year); if (!need) return true;
   const d = await vfDet(it); if (!d) return false;
-  if (per && !it.year && (d.y < per[2] || d.y > per[3])) return false;
-  if (VF.g >= 0) { const [, gm, gs] = VGENRES[VF.g]; if (!d.g.includes(it.kind === 'series' ? gs : gm)) return false; }
-  if (VF.c && !d.c.includes(VF.c)) return false;
+  if (pers.length && !it.year && !inPer(d.y)) return false;
+  if (VF.g.length && !VF.g.some(gi => { const [, gm, gs] = VGENRES[gi]; return d.g.includes(it.kind === 'series' ? gs : gm); })) return false;
+  if (VF.c.length && !VF.c.some(c => d.c.includes(c))) return false;
   if (VF.n) { const v = await vfNote(it, d); if (!v || v < VF.n) return false; }
-  if (VF.w && VF.w !== 'sub' && !vfSvcOk(d.pv, VF.w)) return false;
-  if (VF.d) { const r = VF_D.find(x => x[0] === VF.d); if (!d.rt || d.rt < r[2] || d.rt > r[3]) return false; }
+  if (svc.length && !(VF.w.includes('sub') && !it.tor) && !svc.some(w => vfSvcOk(d.pv, w))) return false;
+  if (VF.d.length && !VF.d.some(v => { const r = VF_D.find(x => x[0] === v); return d.rt && d.rt >= r[2] && d.rt <= r[3]; })) return false;
   return true;
 }
 // recherche avec texte : affiches triées par les filtres (6 titres vérifiés à la fois), rangées vides retirées
@@ -8724,18 +8735,22 @@ async function vfDiscover(first) {
   if (first) { VF.pg = 0; VF.end = false; VF.seen = new Set(); VF.tok = (VF.tok || 0) + 1; }
   if (VF.busy || VF.end) return; VF.busy = true; const tok = VF.tok;
   try {
-    const kinds = VF.k ? [VF.k] : VF.d ? ['m'] : (VF.g >= 0 ? ['m', 's'].filter(k => VGENRES[VF.g][k === 'm' ? 1 : 2]) : ['m', 's']);
-    const per = VF.p && VF_P.find(x => x[0] === VF.p), dur = VF.d && VF_D.find(x => x[0] === VF.d), pid = VF.w && VF.w !== 'sub' ? await vfProv(VF.w) : null;
+    const K = vfKind(), gids = k => VF.g.map(gi => VGENRES[gi][k === 'm' ? 1 : 2]).filter(Boolean);
+    const kinds = (K ? [K] : VF.d.length ? ['m'] : ['m', 's']).filter(k => !VF.g.length || gids(k).length);
+    // plusieurs périodes / durées : de la plus petite borne à la plus grande (périodes triées ensuite par l'année)
+    const pers = VF.p.map(v => VF_P.find(x => x[0] === v)).filter(Boolean), per = pers.length ? [0, 0, Math.min(...pers.map(r => r[2])), Math.max(...pers.map(r => r[3]))] : null;
+    const durs = VF.d.map(v => VF_D.find(x => x[0] === v)).filter(Boolean), dur = durs.length ? [0, 0, Math.min(...durs.map(r => r[2])), Math.max(...durs.map(r => r[3]))] : null;
+    const svc = VF.w.filter(x => x !== 'sub'), pids = (await Promise.all(svc.map(vfProv))).filter(Boolean), subOnly = VF.w.length && !svc.length;
     const P = popIndex(V.data ? V.data.items : []); let added = 0, tries = 0;
     while (added < 18 && !VF.end && tries++ < (VF.n ? 10 : 6)) {
       const pg = ++VF.pg, meta = {}, lists = await Promise.all(kinds.map(async k => {
         const pa = { page: pg, sort_by: 'popularity.desc', 'vote_count.gte': VF.n ? 100 : 40 };
-        if (VF.c) pa.with_origin_country = VF.c;
-        if (VF.g >= 0) pa.with_genres = VGENRES[VF.g][k === 'm' ? 1 : 2];
+        if (VF.c.length) pa.with_origin_country = VF.c.join('|');
+        if (VF.g.length) pa.with_genres = gids(k).join('|');
         if (per) { const f = k === 'm' ? 'primary_release_date' : 'first_air_date'; pa[f + '.gte'] = per[2] + '-01-01'; pa[f + '.lte'] = Math.min(per[3], 2100) + '-12-31'; }
         if (VF.n) pa['vote_average.gte'] = VF.n - 0.6;   // large chez TMDB : la note SensCritique tranche ensuite
         if (dur && k === 'm') { pa['with_runtime.gte'] = dur[2]; pa['with_runtime.lte'] = dur[3]; }
-        if (pid) { pa.watch_region = 'FR'; pa.with_watch_providers = pid; pa.with_watch_monetization_types = 'flatrate'; }
+        if (pids.length && !VF.w.includes('sub')) { pa.watch_region = 'FR'; pa.with_watch_providers = pids.join('|'); pa.with_watch_monetization_types = 'flatrate'; }
         if (k === 's') pa.without_genres = '10763,10767';   // ni journaux ni talk-shows
         const r = await tmdb('/discover/' + (k === 'm' ? 'movie' : 'tv'), pa).catch(() => null); if (!r) return { k, l: [], end: true };
         return { k, l: (r.results || []).map(x => { const id = k + x.id; meta[id] = { k, t: x.title || x.name || '', o: x.original_title || x.original_name || '', y: +String(x.release_date || x.first_air_date || '').slice(0, 4) || 0, p: x.poster_path || '', l: x.original_language || '' }; return [id, x.popularity || 0]; }), end: pg >= (r.total_pages || 1) };
@@ -8743,7 +8758,8 @@ async function vfDiscover(first) {
       if (tok !== VF.tok || !$('#vfGrid')) return;
       VF.end = lists.every(x => x.end);
       const ids = lists.flatMap(x => x.l).sort((a, b) => b[1] - a[1]).map(x => x[0]).filter(id => !VF.seen.has(id)); ids.forEach(id => VF.seen.add(id));
-      let its = popList(ids, P, meta, kinds); if (VF.w === 'sub') its = its.filter(it => !it.tor);
+      let its = popList(ids, P, meta, kinds); if (subOnly) its = its.filter(it => !it.tor);
+      if (pers.length > 1) its = its.filter(it => !it.year || pers.some(r => it.year >= r[2] && it.year <= r[3]));
       if (VF.n && its.length) { const ok = await Promise.all(its.map(it => vfDet(it).then(d => d ? vfNote(it, d) : 0).then(v => v >= VF.n).catch(() => false)));
         if (tok !== VF.tok || !$('#vfGrid')) return; its = its.filter((_, i) => ok[i]); }
       if (its.length) { $('#vfGrid').insertAdjacentHTML('beforeend', its.map(it => posterHtml(it, V.shown.push(it) - 1)).join('')); added += its.length; }
@@ -8755,7 +8771,7 @@ async function vfDiscover(first) {
 }
 // onglet : allumé tout de suite et contenu effacé (ou page gardée affichée), puis la page se prépare
 function vodTab(t) {
-  if (t.classList.contains('on')) return; V.tab = t.dataset.tab; V.cat = null; VF.k = '';   // recherche et filtres gardés : ils s'appliquent au nouvel onglet
+  if (t.classList.contains('on')) return; V.tab = t.dataset.tab; V.cat = null; if (V.tab === 'series') VF.d = [];   // recherche et filtres gardés : ils s'appliquent au nouvel onglet
   S.arrive = Date.now();   // nouvel onglet : rangées en cascade, comme à l'arrivée sur la page
   document.querySelectorAll('#vodInner .vtop [data-tab]').forEach(b => b.classList.toggle('on', b === t));
   $('#vodInner').querySelectorAll(':scope > :not(.vtop)').forEach(el => { el.style.transition = 'opacity .12s'; el.style.opacity = '0'; });
