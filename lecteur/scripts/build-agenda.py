@@ -22,6 +22,9 @@ SPORTS = [('Golf', r'golf|augusta|pga|lpga|ryder cup'),   # avant le tennis : «
           ('Sports de combat', r'boxe|mma|arts martiaux|ufc|catch|judo'), ('Sports US', r'football américain|nfl|nhl|hockey|baseball|mlb'),
           ('Athlétisme', r'athlétisme|marathon'), ('Sports d\'hiver', r'ski|biathlon|patinage|luge'), ('Volley', r'volley'), ('Natation', r'natation|plongeon')]
 
+# diffuseur officiel par compétition (motif de la compétition → motif de l'identifiant de la chaîne)
+OFFICIAL = [(r'ligue 1(?!\d)', r'^Ligue1Plus')]
+
 def norm(s):
     s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower()
     return re.sub(r'[^a-z0-9]+', ' ', s).strip()
@@ -114,6 +117,15 @@ def main():
         ev['ch'] = []
         for o in occ:                                                # chaînes qui le diffusent en même temps (minute « bizarre » acceptée : direct à 20 h 38)
             if o['start'] <= first['start'] + 3600e3 and not o['rr'] and o['ch'] not in [c['id'] for c in ev['ch']]: ev['ch'].append({'id': o['ch'], 'name': names.get(o['ch'], o['ch'])})
+        # chaîne du diffuseur officiel d'abord (Ligue 1 : Ligue 1+), avec son horaire : une autre chaîne commence parfois plus tôt
+        # par l'avant-match, ou reprend le match (DAZN 1 à 20 h 30 pour un Lens / Paris-SG à 20 h 45 sur Ligue 1+)
+        own = next((rx for cx, rx in OFFICIAL if re.search(cx, ev['comp'] + ' ' + ev['title'], re.I)), None)
+        if own:
+            mine = [c for c in ev['ch'] if re.search(own, c['id'], re.I)]
+            if mine:
+                ev['ch'] = mine + [c for c in ev['ch'] if c not in mine]
+                st = [o['start'] for o in occ if re.search(own, o['ch'], re.I) and not o['rr'] and o['start'] <= first['start'] + 3600e3]
+                if st: ev['start'] = min(st)
         imgs = []
         for o in occ:
             if o['img'] and o['start'] <= first['start'] + 3600e3 and o['img'] not in imgs: imgs.append(o['img'])
