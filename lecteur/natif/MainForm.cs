@@ -50,7 +50,8 @@ public class MainForm : Form
     CoreWebView2CompositionController comp; CoreWebView2 web;
     public readonly VideoPanel Video = new() { BackColor = Color.Black, Visible = false };
     Mpv mpv; Backend backend; CoreWebView2Environment webEnv; Form ytWin;
-    bool tracking; IntPtr cursor = IntPtr.Zero; bool curKnown; bool wasMax;
+    bool tracking; IntPtr cursor = IntPtr.Zero; int sysCur; bool curKnown; bool wasMax;
+    IntPtr CurNow() => !curKnown ? LoadCursor(IntPtr.Zero, 32512) : sysCur != 0 ? LoadCursor(IntPtr.Zero, sysCur) : cursor;
     FormWindowState lastState = FormWindowState.Normal;
 
     public MainForm()
@@ -96,7 +97,7 @@ public class MainForm : Form
             case 0x0231: Sizing = true; break;
             case 0x0232: Sizing = false; BeginInvoke(() => { mpv?.Place(); mpv?.FitChild(); }); break;
             case WM_SETCURSOR:
-                if ((m.LParam.ToInt64() & 0xFFFF) == HTCLIENT && comp != null) { /* curseur caché par la page (aucun) : gardé caché (avant : la flèche revenait) */ SetCursor(curKnown ? cursor : LoadCursor(IntPtr.Zero, 32512)); m.Result = (IntPtr)1; return; }
+                if ((m.LParam.ToInt64() & 0xFFFF) == HTCLIENT && comp != null) { SetCursor(CurNow()); m.Result = (IntPtr)1; return; }
                 break;
         }
         if (comp != null && ((m.Msg >= WM_MOUSEFIRST && m.Msg <= WM_MOUSELAST) || m.Msg == WM_MOUSELEAVE)) { ForwardMouse(ref m); return; }
@@ -173,7 +174,11 @@ public class MainForm : Form
         comp.DefaultBackgroundColor = Color.Transparent;
         comp.Bounds = new Rectangle(Point.Empty, ClientSize);
         comp.IsVisible = true;
-        comp.CursorChanged += (s, a) => { try { cursor = comp.Cursor; curKnown = true; SetCursor(cursor); } catch { } };
+        /* curseur demandé par la page : curseur de Windows (flèche, main…) chargé par son numéro ; curseur propre copié (celui de
+           WebView2 peut être libéré ensuite : la copie gardée servait de curseur invalide, donc invisible) ; aucun (caché par la
+           page, inactivité en plein écran) : caché, jusqu'à ce que la page en redemande un */
+        comp.CursorChanged += (s, a) => { try { sysCur = (int)comp.SystemCursorId; var h = comp.Cursor; if (cursor != IntPtr.Zero) DestroyCursor(cursor);
+            cursor = sysCur == 0 && h != IntPtr.Zero ? CopyIcon(h) : IntPtr.Zero; curKnown = true; SetCursor(CurNow()); } catch { } };
         web = comp.CoreWebView2;
         web.Settings.IsNonClientRegionSupportEnabled = true;
         web.Settings.IsStatusBarEnabled = false;

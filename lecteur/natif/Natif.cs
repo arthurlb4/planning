@@ -48,6 +48,8 @@ static class Natif
     [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
     [DllImport("user32.dll")] public static extern IntPtr SetCursor(IntPtr c);
     [DllImport("user32.dll")] public static extern IntPtr LoadCursor(IntPtr inst, int id);
+    [DllImport("user32.dll")] public static extern IntPtr CopyIcon(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool DestroyCursor(IntPtr h);
     [DllImport("user32.dll")] public static extern int GetSystemMetricsForDpi(int index, uint dpi);
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
