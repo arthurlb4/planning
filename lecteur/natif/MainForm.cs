@@ -319,7 +319,10 @@ public class MainForm : Form
         }
         return false;
     }
-    static void OpenExternal(string url) { try { if (Regex.IsMatch(url ?? "", "^https?://", RegexOptions.IgnoreCase)) Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
+    // SensCritique : toujours dans Edge (où l'utilisateur est connecté), quel que soit le navigateur par défaut ; le reste : navigateur par défaut
+    static void OpenExternal(string url) { try { if (!Regex.IsMatch(url ?? "", "^https?://", RegexOptions.IgnoreCase)) return;
+        if (Regex.IsMatch(url, "^https?://([a-z0-9-]+\\.)*senscritique\\.com(/|$)", RegexOptions.IgnoreCase)) { try { Process.Start(new ProcessStartInfo("microsoft-edge:" + url) { UseShellExecute = true }); return; } catch { } }
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
 
     // ---------- plein écran (F11 ou double-clic sur le lecteur : demandé par la page)
     bool full; Rectangle normalBounds, prevVideo; FormWindowState fullPrev;
