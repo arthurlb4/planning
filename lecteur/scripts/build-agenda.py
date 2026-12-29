@@ -14,10 +14,11 @@ SPORT_CH = re.compile(r'^(CanalPlus(Sport|Sport360|Foot|PremierLeague|Ligue1|Liv
                       r'|TF1|France2|France3|France4|France5|M6|W9|TMC|TFX|RMCStory|RMCDecouverte|Arte|6ter|C8|NRJ12|CStar|Gulli|LCP|TV5Monde)\.fr$')
 # Catégories de retransmissions (pas les magazines ni documentaires)
 NOT_EVENT = re.compile(r'magazine|mag |review|preview|documentaire|emission|émission|talk|plateau|débrief|debrief|avant-match|après-match|résumé|best of|jeu|série|film|culture|météo|pas de diffusion|indéterminé', re.I)
-SPORTS = [('Football', r'football(?! américain)|soccer|ligue 1|ligue des champions|ligue europa|premier league|liga|serie a|bundesliga|coupe de france|première ligue'),
-          ('Rugby', r'rugby|top 14|pro d2|champions cup|six nations'), ('Tennis', r'tennis|atp|wta|roland|wimbledon|masters'),
+SPORTS = [('Golf', r'golf|augusta|pga|lpga|ryder cup'),   # avant le tennis : « Masters d'Augusta » est du golf
+          ('Football', r'football(?! américain)|soccer|ligue 1|ligue des champions|ligue europa|premier league|liga|serie a|bundesliga|coupe de france|première ligue'),
+          ('Rugby', r'rugby|top 14|pro d2|champions cup|six nations'), ('Tennis', r'tennis|atp|wta|roland|wimbledon|masters 1000|masters de tennis'),
           ('Basket', r'basket'), ('Sports mécaniques', r'formule|f1|automobilisme|moto|rallye|endurance|nascar|indycar|wec'),
-          ('Cyclisme', r'cyclisme|tour de|vuelta|giro'), ('Handball', r'handball'), ('Golf', r'golf'),
+          ('Cyclisme', r'cyclisme|tour de|vuelta|giro'), ('Handball', r'handball'),
           ('Sports de combat', r'boxe|mma|arts martiaux|ufc|catch|judo'), ('Sports US', r'football américain|nfl|nhl|hockey|baseball|mlb'),
           ('Athlétisme', r'athlétisme|marathon'), ('Sports d\'hiver', r'ski|biathlon|patinage|luge'), ('Volley', r'volley'), ('Natation', r'natation|plongeon')]
 
