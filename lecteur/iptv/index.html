@@ -673,6 +673,7 @@ html #hlJump .chip.on,html.verre #hlJump .chip.on{background:none!important;colo
 .vwrap.rbL{-webkit-mask:linear-gradient(90deg,transparent,#000 46px);mask:linear-gradient(90deg,transparent,#000 46px)}.vwrap.rbR{-webkit-mask:linear-gradient(270deg,transparent,#000 46px);mask:linear-gradient(270deg,transparent,#000 46px)}
 .varr{position:absolute;top:2px;bottom:12px;width:46px;z-index:3;display:flex;align-items:center;justify-content:center;color:#fff;opacity:0;transition:opacity .2s,background .2s;border-radius:10px}
 .varr svg{width:30px;height:30px;stroke:#fff;stroke-width:2.6;fill:none;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+.varr{-webkit-mask:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask:linear-gradient(transparent,#000 22%,#000 78%,transparent)}   /* masque des flèches fondu en haut et en bas (avant : bords nets) */
 .varr.l{left:0;background:linear-gradient(90deg,rgba(0,0,0,.75),transparent)}
 .varr.r{right:0;background:linear-gradient(270deg,rgba(0,0,0,.75),transparent)}
 .vwrap:hover .varr{opacity:.85}.vwrap .varr:hover{opacity:1}
@@ -2578,7 +2579,8 @@ function setHomeView(on, mini, page) {
   // page restait près d'une seconde à l'écran pendant la préparation du catalogue
   if (on && page === 'agenda') { if (agWas !== 'agenda') AGENDA.anim = 1; renderAgenda(); }
   // déjà ouverte pendant cette session : la page gardée arrive tout de suite (en cascade), recalculée derrière
-  else if (on && page === 'vod' && S.arrive && Date.now() - S.arrive < 50 && vodQuick(true)) {}
+  if (on && page === 'vod') $('#vodInner').querySelectorAll('.vtop .vtabs .chip[data-tab]').forEach(c => c.classList.toggle('on', c.dataset.tab === V.tab));   // onglet souligné tout de suite (la page préparée en coulisse pouvait être Séries)
+  if (on && page === 'vod' && S.arrive && Date.now() - S.arrive < 50 && vodQuick(true)) {}
   else if (on && page === 'vod') { if (S.arrive && Date.now() - S.arrive < 50) { $('#vodInner').querySelectorAll(':scope > :not(.vtop)').forEach(el => el.remove()); } if (S.arrive && Date.now() - S.arrive < 50) requestAnimationFrame(() => setTimeout(() => { if (document.body.classList.contains('vod')) renderVod(); }, 0)); else renderVod(); }
   else if (on) renderHome();
 }
@@ -8424,7 +8426,7 @@ async function renderVod() {
   // derrière, elle ne remplace l'affichage que si elle a changé
   const ck = !V.q && !V.cat && ['home', 'movie', 'series'].includes(V.tab) ? V.tab : null, bg = V.bgFor === V.tab; V.bgFor = null;
   if (V.tab !== tab0) return;   // onglet changé pendant le calcul : un autre calcul est en cours
-  if (ck) { const c = VQ[ck]; VQ[ck] = { h, shown: V.shown.slice(), pl: S.pl, fh: c && c.h === h ? c.fh : '' }; if (bg && c && c.h === h) { V.shown = c.shown; return; } }
+  if (ck) { const c = VQ[ck]; VQ[ck] = { h, shown: V.shown.slice(), pl: S.pl, fh: c && c.h === h && !c.stale ? c.fh : '' }; if (bg && c && c.h === h && !c.stale) { V.shown = c.shown; return; } }
   if (bg && V.tab !== ck) return;
   /* tri (déjà vus, au cinéma, doublons) fait sur une copie hors écran avant l'affichage (avant : sous les yeux, titre par
      titre) ; 1,2 s au plus, le reste se termine ensuite sur la page */
@@ -8457,14 +8459,15 @@ async function vodPre() {
   try {
     for (const t of ['home', 'movie', 'series']) {
       if (document.body.classList.contains('vod') || V.q || V.cat) break;
-      if (VQ[t] && VQ[t].pl === S.pl) continue;
+      if (VQ[t] && VQ[t].pl === S.pl && !VQ[t].stale) continue;
       V.tab = t; await renderVod().catch(() => {});
       await new Promise(r => setTimeout(r, 300));   // l'appli reste réactive entre deux pages
     }
   } finally { V.pre = 0; if (!document.body.classList.contains('vod')) V.tab = 'home'; }
 }
 setTimeout(() => { try { vodPre(); } catch (e) {} }, 3000);
-const vodCacheClear = seen => { Object.keys(VQ).forEach(k => delete VQ[k]); if (seen) { FMEMO.s.clear(); FMEMO.r.clear(); } };   // seen : avis « déjà vu » changé   // avis changé : pages gardées recalculées
+const vodCacheClear = seen => { Object.keys(VQ).forEach(k => { if (k === 'search') delete VQ[k]; else if (VQ[k]) VQ[k].stale = 1; });   // pages gardées marquées à refaire (affichées quand même d'un coup, puis recalculées derrière — avant : effacées, la page se recalculait sous les yeux)
+  if (seen) { FMEMO.s.clear(); FMEMO.r.clear(); } };   // seen : avis « déjà vu » changé   // avis changé : pages gardées recalculées
 /* affiches des rangées élargies juste assez pour qu'un nombre entier tienne dans la largeur (plus d'affiche coupée au bord droit,
    en plein écran comme en fenêtre) : au moins 150 px (la taille d'avant), sur ordinateur */
 function vpFit() {
