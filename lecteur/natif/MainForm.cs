@@ -50,8 +50,11 @@ public class MainForm : Form
     CoreWebView2CompositionController comp; CoreWebView2 web;
     public readonly VideoPanel Video = new() { BackColor = Color.Black, Visible = false };
     Mpv mpv; Backend backend; CoreWebView2Environment webEnv; Form ytWin;
-    bool tracking; IntPtr cursor = IntPtr.Zero; int sysCur; bool curKnown; bool wasMax;
-    IntPtr CurNow() => !curKnown ? LoadCursor(IntPtr.Zero, 32512) : sysCur != 0 ? LoadCursor(IntPtr.Zero, sysCur) : cursor;
+    bool tracking; IntPtr cursor = IntPtr.Zero; int sysCur; bool pageHide; bool wasMax;
+    /* curseur : caché seulement quand la page le dit (message cur0, souris immobile sur la vidéo) ; sinon celui de la page
+       (curseur de Windows par son numéro, curseur propre copié), et la flèche quand WebView2 n'en donne aucun (avant :
+       « aucun » lu comme caché, le curseur ne revenait qu'en sortant du lecteur) */
+    IntPtr CurNow() => pageHide ? IntPtr.Zero : sysCur != 0 ? LoadCursor(IntPtr.Zero, sysCur) : cursor != IntPtr.Zero ? cursor : LoadCursor(IntPtr.Zero, 32512);
     FormWindowState lastState = FormWindowState.Normal;
 
     public MainForm()
@@ -178,7 +181,7 @@ public class MainForm : Form
            WebView2 peut être libéré ensuite : la copie gardée servait de curseur invalide, donc invisible) ; aucun (caché par la
            page, inactivité en plein écran) : caché, jusqu'à ce que la page en redemande un */
         comp.CursorChanged += (s, a) => { try { sysCur = (int)comp.SystemCursorId; var h = comp.Cursor; if (cursor != IntPtr.Zero) DestroyCursor(cursor);
-            cursor = sysCur == 0 && h != IntPtr.Zero ? CopyIcon(h) : IntPtr.Zero; curKnown = true; SetCursor(CurNow()); } catch { } };
+            cursor = sysCur == 0 && h != IntPtr.Zero ? CopyIcon(h) : IntPtr.Zero; SetCursor(CurNow()); } catch { } };
         web = comp.CoreWebView2;
         web.Settings.IsNonClientRegionSupportEnabled = true;
         web.Settings.IsStatusBarEnabled = false;
@@ -238,7 +241,8 @@ public class MainForm : Form
                 else if (a == "hold" || a == "hold1") { mpv?.Hold(250); Veil(true); }   // hold1 : entrée en pleine fenêtre
                 else if (a == "hold0") { mpv?.Hold(250); Veil(false); }   // sortie
                 else if (a == "ratio1") { RatioLock = true; FitRatio(); }   // pleine fenêtre : fenêtre aux proportions de la vidéo
-                else if (a == "ratio0") RatioLock = false;   // la page change de mise en page (plein écran) : la coque garde la vidéo en place
+                else if (a == "ratio0") RatioLock = false;
+                else if (a == "cur0" || a == "cur1") { pageHide = a == "cur0"; SetCursor(CurNow()); }   // curseur caché par la page (souris immobile sur la vidéo) / remontré   // la page change de mise en page (plein écran) : la coque garde la vidéo en place
                 break;
             case "mpvPlay":
                 var id = (int)m["id"]!; var o = m["o"]!.AsObject();
