@@ -10340,8 +10340,16 @@ $('#vbMute').onclick = () => { if (video.muted || !video.volume) { video.muted =
 $('#vbRange').addEventListener('input', vbarFill);
 /* barre de lecture redessinée dès que sa largeur change (plein écran, fenêtre tirée) : l'appli Windows ne la repeignait qu'au
    changement de position suivant, l'ancien dessin restait affiché plus court */
-if (window.ResizeObserver) { let rw = 0; new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (!w || w === rw) return; rw = w;   // (0 : masquée un instant ici même)
-  const r = $('#vbRange'); r.style.display = 'none'; void r.offsetWidth; r.style.display = ''; vbarFill(); }).observe($('#vbRange')); }
+/* (surveillée : la barre entière et l'écran — la barre de lecture elle-même gardait parfois son ancienne largeur, sans
+   changement à observer) ; le conteneur est aussi réévalué (règles selon la largeur de l'écran du lecteur) */
+function vbNudge() { const r = $('#vbRange'), sc = $('#screen'); if (!r || !sc) return;
+  sc.style.containerType = 'normal'; r.style.display = 'none'; void sc.offsetWidth; sc.style.containerType = ''; r.style.display = ''; void r.offsetWidth; vbarFill(); }
+if (window.ResizeObserver) { const seen = new WeakMap(); const ro = new ResizeObserver(es => { let ch = false;
+  es.forEach(e => { const w = Math.round(e.contentRect.width); if (w && seen.get(e.target) !== w) { seen.set(e.target, w); ch = true; } });
+  if (ch) { vbNudge(); requestAnimationFrame(vbNudge); setTimeout(vbNudge, 250); } });
+  ro.observe($('#vbar')); ro.observe($('#screen')); }
+addEventListener('resize', () => { requestAnimationFrame(vbNudge); setTimeout(vbNudge, 300); });
+if (window.desktop && window.desktop.win && window.desktop.win.onState) window.desktop.win.onState(() => { requestAnimationFrame(vbNudge); setTimeout(vbNudge, 300); setTimeout(vbNudge, 800); });
 function vbarFill() { [$('#vbRange'), $('#vbVol')].forEach(r => { const a = +r.min || 0, b = +r.max || 1; r.style.setProperty('--p', Math.max(0, Math.min(100, ((+r.value - a) / (b - a || 1)) * 100)) + '%'); }); }
 $('#vbVol').addEventListener('input', vbarFill);
 // curseurs (volume, position) : rendus au clavier une fois lâchés, sinon les raccourcis (espace, flèches, M…) restaient bloqués
