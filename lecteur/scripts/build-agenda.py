@@ -59,6 +59,9 @@ def main():
             title, extra = [x.strip() for x in title.split(' | ', 1)]
             if not sub or ('/' in extra and '/' not in sub): sub = extra
         rerun = el.find('previously-shown') is not None
+        # Ligue 1+ (chaîne principale) : rediffusions résumées en « 1ère période du match de la Journée 10… », sans marque de
+        # rediffusion ; les directs disent « Match de la Journée 15… »
+        if re.match(r'\s*\d+\s*(re|ère|e|nde)\s+(période|mi-temps)\s+du\s+match', desc, re.I): rerun = True
         ic = el.find('icon'); img = (ic.get('src') or '') if ic is not None else ''
         img = re.sub(r'^http://static-cdn\.tv\.sfr\.net/', 'https://static-cdn.tv.sfr.net/', img)   # visuel du programme (encart Canal+, SFR)
         if not img.startswith('https://'): img = ''
@@ -67,7 +70,8 @@ def main():
         # En France un direct commence à une minute ronde (20 h 45, 21 h, 13 h 55…) ; une rediffusion tombe n'importe quand (8 h 53).
         # Ces indices ne servent qu'à juger la première diffusion connue d'un match (voir plus bas).
         odd = datetime.fromtimestamp(start / 1000, timezone.utc).minute % 5 != 0
-        if not cats or any(NOT_EVENT.search(c) for c in cats) or NOT_EVENT.search(title.split(':')[0]) or re.search(r'review|preview', title, re.I): continue
+        # (« Emission sportive » : catégorie donnée aussi aux directs de Ligue 1+ 2 à 10, qui ont un vrai match dans le titre)
+        if not cats or any(NOT_EVENT.search(c) and not (re.match(r'[ée]mission sportive$', c, re.I) and re.search(r' / ', title)) for c in cats) or NOT_EVENT.search(title.split(':')[0]) or re.search(r'review|preview', title, re.I): continue
         if re.search(r'\bdoc\.|meilleurs moments|best of|résumé|les plus beaux', title + ' ' + sub, re.I): continue
         sport = next((n for n, rx in SPORTS if re.search(rx, ' '.join(cats), re.I)), None) or next((n for n, rx in SPORTS if re.search(rx, title + ' ' + sub, re.I)), None)
         if not sport and not any(re.search(r'^sport|multisports', c, re.I) for c in cats): continue
@@ -75,6 +79,7 @@ def main():
         comp, match = '', ''
         m = re.match(r'^([^:]{2,40}?)\s*:\s*(.+)$', title)
         if m and re.search(r'/| - ', sub): comp, match = m.group(2), sub
+        elif m and not sub and re.match(r'^(.{2,40}?) - ([^/]+ / .+)$', m.group(2)): comp, match = re.match(r'^(.{2,40}?) - ([^/]+ / .+)$', m.group(2)).groups()   # « Football : Ligue 1 McDonald's - Troyes / Rennes »
         elif re.search(r' / | - ', title) and len(title) < 70: comp, match = sub, title
         else: comp, match = (m.group(2) if m else title), (sub if sub and not sub.lower().startswith(title.lower()[:12]) else '')
         match = re.sub(r'^\d+e journ[ée]e\s*:\s*', '', match).replace(' - ', ' / ').strip()
@@ -83,10 +88,20 @@ def main():
         if re.match(r'^(sport|football|rugby|tennis)\.', match, re.I): match = ''
         # Un match n'est joué qu'une fois : on garde toutes ses diffusions, puis seulement la première (voir plus bas)
         key = match_key(match) if match and '/' in match else norm(title + ' ' + match) + '|' + str(int(start // (2 * 3600e3)))
-        events.setdefault(key, []).append({'start': start, 'end': end, 'ch': ch, 'rerun': rerun or odd, 'sport': sport or 'Autres sports', 'comp': comp.strip(), 'match': match,
+        events.setdefault(key, []).append({'start': start, 'end': end, 'ch': ch, 'rerun': rerun or odd, 'rr': rerun, 'sport': sport or 'Autres sports', 'comp': comp.strip(), 'match': match,
                                            'title': title, 'desc': cut(desc, 700), 'img': img, 'live': bool(re.search(r'en direct|\bdirect\b|\blive\b', ' '.join([title, sub, desc]), re.I))})
+    # journée de championnat : un match d'au moins 2 journées avant la plus récente du guide pour la même compétition est déjà joué
+    def jn(o):
+        m = re.search(r'journ[ée]e\s+(\d+)|(?<!\d)(\d+)e\s+journ[ée]e', o['desc'] + ' ' + o['match'] + ' ' + o['title'], re.I)
+        return int(m.group(1) or m.group(2)) if m else 0
+    jmax = {}
+    for occ in events.values():
+        for o in occ:
+            n = jn(o)
+            if n: jmax[o['comp']] = max(jmax.get(o['comp'], 0), n)
     out = []
     for occ in events.values():
+        if (n := jn(occ[0])) and n <= jmax.get(occ[0]['comp'], 0) - 2: continue
         occ.sort(key=lambda o: o['start'])
         first = occ[0]
         if first['end'] < now - 3 * 3600e3: continue                 # déjà joué (les diffusions suivantes sont des rediffusions)
@@ -97,8 +112,8 @@ def main():
            and not re.search(r'mls|libertadores|copa|sudamericana|brasil|argentin|mexi|j-league|j1|a-league|nwsl|saudi|qatar|chine|china|k-league|asie|asia', first['comp'] + ' ' + first['title'], re.I): continue
         ev = {k: first[k] for k in ('start', 'end', 'sport', 'comp', 'match', 'title', 'desc', 'live')}
         ev['ch'] = []
-        for o in occ:                                                # chaînes qui le diffusent en même temps
-            if o['start'] <= first['start'] + 3600e3 and not o['rerun'] and o['ch'] not in [c['id'] for c in ev['ch']]: ev['ch'].append({'id': o['ch'], 'name': names.get(o['ch'], o['ch'])})
+        for o in occ:                                                # chaînes qui le diffusent en même temps (minute « bizarre » acceptée : direct à 20 h 38)
+            if o['start'] <= first['start'] + 3600e3 and not o['rr'] and o['ch'] not in [c['id'] for c in ev['ch']]: ev['ch'].append({'id': o['ch'], 'name': names.get(o['ch'], o['ch'])})
         imgs = []
         for o in occ:
             if o['img'] and o['start'] <= first['start'] + 3600e3 and o['img'] not in imgs: imgs.append(o['img'])
