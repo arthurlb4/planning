@@ -176,9 +176,9 @@ async function rangeAll(hash) {
 /* Fichier rangé → Jellyfin prévenu tout de suite (sinon il ne le voit qu'à sa prochaine analyse, parfois 12 h plus tard).
    Adresse et jeton de la connexion du lecteur à Ma médiathèque sur ce PC (distance.json, envoyés par la page) ; 25 s
    d'attente : l'import de Radarr / Sonarr (lien ou copie) se fait juste après la demande */
-async function jfRefresh() {
+async function jfRefresh(wait = 25000) {
   const o = readJ(path.join(HOME, 'distance.json')).jf; if (!o || !o.url || !o.token) return;
-  await new Promise(r => setTimeout(r, 25000));
+  await new Promise(r => setTimeout(r, wait));
   try {
     const r = await fetch(o.url + '/Library/Refresh', { method: 'POST', signal: AbortSignal.timeout(15000),
       headers: { Authorization: 'MediaBrowser Client="Lecteur IPTV", Device="Appli Windows", DeviceId="lecteur-rangement", Version="1.0", Token="' + o.token + '"' } });
@@ -237,7 +237,10 @@ async function unrange(hash) {
     for (const f of files) await arr(sn, '/episodefile/' + f, { method: 'DELETE' }).then(() => n++).catch(e => log('suppression Sonarr : ' + e.message));
     if (eps.length) { await arr(sn, '/episode/monitor', { method: 'PUT', body: { episodeIds: eps, monitored: false } }).catch(() => {}); done.push(eps.length + ' épisode(s)'); } }
   const D = readJ(DONE); if (D[hash.toLowerCase()] || D[H] || D[hash]) { delete D[hash.toLowerCase()]; delete D[H]; delete D[hash]; writeJ(DONE, D); }
-  if (n) { log('supprimé de Ma médiathèque (' + H.slice(0, 8) + ') : ' + done.join(', ')); jfRefresh().catch(() => {}); }
+  if (n) log('supprimé de Ma médiathèque (' + H.slice(0, 8) + ') : ' + done.join(', '));
+  /* Jellyfin prévenu dans tous les cas (avant : seulement si Radarr ou Sonarr avaient supprimé quelque chose) : un fichier
+     effacé avec le torrent restait affiché dans Ma médiathèque jusqu'à sa prochaine analyse */
+  jfRefresh(n ? 25000 : 4000).catch(() => {});
   return { n, done };
 }
 module.exports = { unrange, hintSave, rangeAll, autorunSetup, log, recentMovies, recentSeries, hints };
