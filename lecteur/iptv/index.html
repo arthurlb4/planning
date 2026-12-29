@@ -560,7 +560,9 @@ html .vtop .searchbar input{color:var(--text)}html .vtop .searchbar input::place
 html .vtop .searchbar input:not(:focus)::placeholder{color:transparent}
 html .vtop .searchbar{cursor:text}
 /* loupe suivie de « Recherche » (la loupe seule était petite) ; le mot disparaît quand le champ s'ouvre */
-.vtop .searchbar .sbl{display:none}.vtop:not(.sopen) .searchbar{width:auto!important;padding:0 12px 0 10px!important;gap:7px}.vtop:not(.sopen) .searchbar .sbl{display:inline;font-size:14px;font-weight:500;color:inherit;white-space:nowrap}.vtop .searchbar:is(:focus-within,:has(input:not(:placeholder-shown))) .sbl{display:none!important}
+.vtop .searchbar .sbl{display:none}.vtop .searchbar .sbh{display:none}:is(.vtop.sopen,.vtop:focus-within) .searchbar .sbh{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;flex:none;color:var(--text3)}.vtop.sopen .searchbar .sbh:hover,.vtop .searchbar .sbh.on{color:var(--text);background:rgba(255,255,255,.07)}.vtop .searchbar .sbh svg{width:16px;height:16px}
+html #vodInner .vtop:is(.sopen,:focus-within) .searchbar{box-shadow:inset 0 -1px 0 rgba(255,255,255,.14)!important;border-radius:0}
+.lqx{display:none!important}.vtop:not(.sopen) .searchbar{width:auto!important;padding:0 12px 0 10px!important;gap:7px}.vtop:not(.sopen) .searchbar .sbl{display:inline;font-size:14px;font-weight:500;color:inherit;white-space:nowrap}.vtop .searchbar:is(:focus-within,:has(input:not(:placeholder-shown))) .sbl{display:none!important}
 /* ordinateur : recherche pas en cours = la loupe seule (curseur main, plus claire au survol), tout près des onglets ;
    même marge à gauche ouverte ou fermée : la loupe ne bouge pas au clic */
 @media (min-width:701px){
@@ -6223,7 +6225,7 @@ function tabLine(press) {
     if (!bar.classList.contains('tlhost')) bar.classList.add('tlhost');
     let ln = bar.querySelector(':scope > .tline'); if (!ln) { ln = document.createElement('i'); ln.className = 'tline'; bar.append(ln); }
     const sb = bar.querySelector('.searchbar'), inp = sb && sb.querySelector('input');
-    const sbOn = sb && sb.offsetWidth && inp && (document.activeElement === inp || inp.value);
+    const sbOn = bar.parentElement.id !== 'vodInner' && sb && sb.offsetWidth && inp && (document.activeElement === inp || inp.value);   // Films & séries : la recherche se fait dans l'onglet, le trait y reste
     const on = press && bar.contains(press) ? press : sbOn ? sb : bar.querySelector('.chip.on');
     if (!on || !on.offsetWidth) { ln.style.opacity = '0'; return; }
     const B = bar.getBoundingClientRect(), R = on.getBoundingClientRect(), pad = sbOn ? 10 : 6;
@@ -8057,21 +8059,22 @@ async function renderVod() {
   const all = D.items.filter(it => langVisible(it) && qualVisible(it)), movies = all.filter(i => i.kind === 'movie'), series = all.filter(i => i.kind === 'series');
   const yr = new Date().getFullYear(), byAdded = (a, b) => b.added - a.added, byRate = (a, b) => b.rating - a.rating || b.added - a.added;
   let h = `<div class="vtop${SOPEN.vod || V.q ? ' sopen' : ''}"><div class="vtabs">
-    ${['home:Accueil', 'movie:Films', 'series:Séries', 'hist:Historique', 'jf:' + (innerWidth <= 700 ? 'Médiathèque' : 'Ma médiathèque')].map(t => { const [k, l] = t.split(':'); return `<button class="chip${V.tab === k && !V.q && !vfActive() ? ' on' : ''}" data-tab="${k}">${l}</button>`; }).join('')}
-    ${window.desktop && window.desktop.remux && typeof torOk === 'function' && torOk() ? `<button class="chip${V.tab === 'dl' && !V.q && !vfActive() ? ' on' : ''}" data-tab="dl" data-dlw title="Téléchargements de l'appli : avancement, arrière-plan, partage">Téléchargements<span class="dlc">${(window.DLW && DLW.n) || ''}</span></button>${(setTimeout(() => typeof dlPoll === 'function' && dlPoll(), 0), '')}` : ''}
+    ${['home:Accueil', 'movie:Films', 'series:Séries', 'hist:Historique', 'jf:' + (innerWidth <= 700 ? 'Médiathèque' : 'Ma médiathèque')].map(t => { const [k, l] = t.split(':'); return `<button class="chip${V.tab === k ? ' on' : ''}" data-tab="${k}">${l}</button>`; }).join('')}
+    ${window.desktop && window.desktop.remux && typeof torOk === 'function' && torOk() ? `<button class="chip${V.tab === 'dl' ? ' on' : ''}" data-tab="dl" data-dlw title="Téléchargements de l'appli : avancement, arrière-plan, partage">Téléchargements<span class="dlc">${(window.DLW && DLW.n) || ''}</span></button>${(setTimeout(() => typeof dlPoll === 'function' && dlPoll(), 0), '')}` : ''}
     </div>
-    <label class="searchbar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="sbl">Recherche</span><input id="vodQ" type="search" placeholder="Titre d'un film ou d'une série" value="${esc(V.q)}" autocomplete="off"><button type="button" class="sbx" aria-label="Fermer la recherche"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></label></div>`;
+    <label class="searchbar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="sbl">Recherche</span><input id="vodQ" type="search" placeholder="${esc(({ movie: 'Rechercher un film', series: 'Rechercher une série', hist: 'Rechercher dans l\'historique', jf: 'Rechercher dans Ma médiathèque', dl: 'Rechercher dans les téléchargements' })[V.tab] || 'Titre d\'un film ou d\'une série')}" value="${esc(V.q)}" autocomplete="off"><button type="button" class="sbh" title="Recherches récentes" aria-label="Recherches récentes"><svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/></svg></button><button type="button" class="sbx" aria-label="Fermer la recherche"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></label></div>`;
   if (!all.length && !noSub && V.tab !== 'dl') { box.innerHTML = h + '<div class="empty">Aucun film ni série en français trouvé sur ce serveur.</div>'; return; }
   if (noSub && !LS.get('pref.tmdb', '') && !['jf', 'hist', 'dl'].includes(V.tab)) { box.innerHTML = h + '<div class="empty">' + (S.pl ? 'Cette liste n\'a pas de films ni de séries (pas de connexion Xtream).' : 'Pas encore de liste.') + '<br>Sans abonnement, les films et séries viennent de TMDB : activez-le dans Paramètres › Services pour voir les tops, les nouveautés et les fiches (lecture par torrent ou Ma médiathèque).</div>'; return; }
   h += vfBar();
-  const q = norm(V.q).trim();
+  const q = LOCALQ.includes(V.tab) ? '' : norm(V.q).trim();   // Historique, médiathèque, téléchargements : page normale, triée ensuite (localQ)
   if (q) {
     // Titres (tolérant aux fautes de frappe), puis via TMDB : acteurs, titres originaux ou étrangers, genres
     /* classement : titre identique, puis qui commence par la recherche, puis dont un mot commence par chaque mot cherché,
        puis qui la contient ; les récents bien notés passent devant ; à égalité, les mieux notés et les plus récents ; enfin les titres proches (fautes de frappe) */
+    const pool = V.tab === 'movie' ? movies : V.tab === 'series' ? series : all;   // Films / Séries : recherche limitée à l'onglet
     const w = q.split(/\s+/).filter(Boolean), qsq = q.replace(/[^a-z0-9]+/g, ''), sqOf = i => nnOf(i).replace(/[^a-z0-9]+/g, '');
     // mots collés ou sans apostrophe (« lamour » trouve « L'Amour ouf », « spiderman » trouve « Spider-Man »)
-    const exact = all.filter(i => w.every(x => nnOf(i).includes(x)) || (qsq.length >= 4 && sqOf(i).includes(qsq)));
+    const exact = pool.filter(i => w.every(x => nnOf(i).includes(x)) || (qsq.length >= 4 && sqOf(i).includes(qsq)));
     const rk = i => { const n = nnOf(i).replace(/\s*\(\d{4}\)\s*$/, '').trim(), ws = n.split(/[^a-z0-9]+/);
       return n === q ? 0 : n.startsWith(q) ? 1 : w.every(x => ws.some(y => y.startsWith(x))) ? 2 : 3; };
     // films et séries récents (moins de 5 ans) bien notés (7/10 et plus) mis en avant, juste après le titre identique
@@ -8079,17 +8082,17 @@ async function renderVod() {
     // rang et note calculés une fois par titre (avant : à chaque comparaison du tri — recherche lente, clavier gelé sur téléphone)
     const K = new Map(exact.map(i => [i, [rk2(i), vRate(i), i.year || 0]]));
     exact.sort((a, b) => { const x = K.get(a), y = K.get(b); return x[0] - y[0] || y[1] - x[1] || y[2] - x[2]; });
-    const exS = new Set(exact), res = (exact.length >= 120 ? exact : exact.concat(!w.some(x => x.length >= 4) ? [] : all.filter(i => !exS.has(i) && fuzzyHit(i.name, w)).slice(0, 120 - exact.length))).slice(0, 120);
+    const exS = new Set(exact), res = (exact.length >= 120 ? exact : exact.concat(!w.some(x => x.length >= 4) ? [] : pool.filter(i => !exS.has(i) && fuzzyHit(i.name, w)).slice(0, 120 - exact.length))).slice(0, 120);
     // (plus de chaînes ni de matchs ici : la recherche de Films & séries ne montre que des films et des séries)
     const X = V.x = { ch: [], ev: [], vod: [] };
     const PL = platOf(q); if (PL) h += await platRows(PL, all);
     if (!vodOn() || norm(V.q).trim() !== q) return;
     if (X.ch.length || X.ev.length || X.evMore) h += `<div class="vxs">${extrasHtml(X)}</div>`;
     h += `<div class="vgrid">${res.map(it => posterHtml(it, V.shown.push(it) - 1)).join('')}</div>` + (res.length ? '' : '<div class="empty" id="vodNone">Aucun titre de ce nom dans le catalogue.</div>') + '<div id="vodTm"></div>';
-    setTimeout(() => vodSearchMore(V.q, res), 0);
+    setTimeout(() => vodSearchMore(V.q, res, V.tab === 'movie' ? ['m'] : V.tab === 'series' ? ['s'] : ['m', 's']), 0);
     h += '<div id="xjf"></div><div id="xprw"></div>';
     setTimeout(() => xSearch(V.q), 0);
-  } else if (vfActive()) {
+  } else if (vfActive() && !LOCALQ.includes(V.tab)) {
     h += '<div class="vgrid" id="vfGrid"></div><div id="vfMore"><div class="spin" style="margin:20px auto"></div></div>';
     setTimeout(() => vfDiscover(true), 0);
   } else if (V.tab === 'dl') {
@@ -8455,17 +8458,44 @@ async function platRows(svc, all) {
 const QS = { el: null, list: [], sel: -1 };
 const qHist = () => LS.get('vod.qhist', []);
 function qHistPut(q) { q = (q || '').trim(); if (q.length < 2) return; LS.set('vod.qhist', [q].concat(qHist().filter(x => norm(x) !== norm(q))).slice(0, 8)); }
-function qsClose() { if (QS.el) QS.el.remove(); QS.el = null; QS.list = []; QS.sel = -1; }
+function qsClose() { if (QS.el) QS.el.remove(); QS.el = null; QS.list = []; QS.sel = -1; QS.hist = false; const h = $('#vodInner .sbh.on'); if (h) h.classList.remove('on'); }
+// onglets où la recherche trie ce qui est affiché (au lieu de chercher dans tout le catalogue)
+const LOCALQ = ['hist', 'jf', 'dl'];
+/* recherche dans Historique, Ma médiathèque, Téléchargements : ce qui ne correspond pas est masqué (mots dans le désordre,
+   mots collés, une faute de frappe) ; rangées, dates et groupes vidés masqués aussi */
+function localQ() {
+  const box = $('#vodInner'); if (!box) return; const on = LOCALQ.includes(V.tab) && !!norm(V.q).trim();
+  const q = norm(V.q).trim(), w = q.split(/\s+/).filter(Boolean), qsq = q.replace(/[^a-z0-9]+/g, '');
+  const txt = el => { const it = el.dataset.v != null ? V.shown[+el.dataset.v] : null; return norm((it ? it.name + ' ' + (it.orig || '') + ' ' : '') + el.textContent); };
+  const hit = el => { const t = txt(el); return w.every(x => t.includes(x)) || (qsq.length >= 4 && t.replace(/[^a-z0-9]+/g, '').includes(qsq)) || fuzzyHit(t, w); };
+  const items = [...box.querySelectorAll('.poster, .dwr')].filter(el => !el.closest('.vtop'));
+  if (!on) { box.querySelectorAll('.lqx').forEach(x => x.classList.remove('lqx')); const n0 = $('#lqNone'); if (n0) n0.remove(); return; }
+  items.forEach(el => el.classList.toggle('lqx', !hit(el)));
+  // groupe de téléchargements (série) dont le nom correspond : tout le groupe montré ; sinon masqué s'il est vide
+  box.querySelectorAll('.dgh').forEach(g => { const rows = []; let n = g.nextElementSibling; while (n && !n.classList.contains('dgh')) { if (n.classList.contains('dwr')) rows.push(n); n = n.nextElementSibling; }
+    if (hit(g)) rows.forEach(r => r.classList.remove('lqx')); g.classList.toggle('lqx', !rows.some(r => !r.classList.contains('lqx')) && !hit(g)); });
+  box.querySelectorAll('.hsep').forEach(sp => { let n = sp.nextElementSibling, any = false; while (n && !n.classList.contains('hsep')) { if (!n.classList.contains('lqx')) any = true; n = n.nextElementSibling; } sp.classList.toggle('lqx', !any); });
+  box.querySelectorAll('.vrow, .vgrid, .hgrid').forEach(r => { if (r.closest('.vtop')) return; const ps = r.querySelectorAll('.poster, .dwr'); if (ps.length) r.classList.toggle('lqx', [...ps].every(p => p.classList.contains('lqx'))); });
+  const any = items.some(el => !el.classList.contains('lqx')); let ne = $('#lqNone');
+  if (!any && items.length) { if (!ne) box.insertAdjacentHTML('beforeend', '<div class="empty" id="lqNone">Rien ne correspond à « ' + esc(V.q.trim()) + ' » ici.</div>'); else ne.textContent = 'Rien ne correspond à « ' + V.q.trim() + ' » ici.'; } else if (ne) ne.remove();
+}
+new MutationObserver(ms => { if (!LOCALQ.includes(V.tab) || !V.q) return; if (ms.every(m => [...m.addedNodes].every(n => n.id === 'lqNone'))) return; clearTimeout(localQ.t); localQ.t = setTimeout(localQ, 20); }).observe(document.getElementById('vodInner'), { childList: true, subtree: true });
+// bouton des recherches récentes (au bout du champ) : ouvre / ferme leur liste, le champ garde la main
+document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('#vodInner .sbh')) e.preventDefault(); }, true);
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#vodInner .sbh'); if (!b) return; e.preventDefault(); e.stopPropagation();
+  const inp = $('#vodQ'); if (QS.hist && QS.el) { qsClose(); return; } if (inp && document.activeElement !== inp) inp.focus();
+  setTimeout(() => { QS.hist = true; qsRender(); b.classList.add('on'); }, 0); }, true);
 // nom du titre sans accents ni majuscules, gardé sur le titre (recalculé si le nom change : titre français…)
 function nnOf(i) { return i._nnS === i.name ? i._nn : (i._nnS = i.name, i._nn = norm(i.name || '')); }
 function qsBuild(v) {
   const q = norm(v).trim(), out = [];
-  if (!q) { qHist().forEach(x => out.push({ k: 'q', q: x, l: x, sub: 'recherche récente', ic: '↺' })); return out; }
+  if (!q) { if (QS.hist) qHist().forEach(x => out.push({ k: 'q', q: x, l: x, sub: 'recherche récente', ic: '↺' })); return out; }   // recherches récentes : par le bouton au bout du champ
   PLAT_ALIAS.forEach(([svc, a]) => { if (a.some(x => x.startsWith(q) || (q.length >= 3 && q.startsWith(x)))) out.push({ k: 'q', q: svc, l: svc, sub: 'tops, populaires, nouveautés', ic: '▶' }); });
   if (q.length >= 3) VGENRES.forEach(([label]) => { if (norm(label).split(/\W+/).some(x => x.startsWith(q))) out.push({ k: 'q', q: label.split(' ').find(x => x.length > 3) || label, l: label, sub: 'genre', ic: '#' }); });
-  const D = V.data; if (D && D.items) {
+  const D = V.data; if (D && D.items && !LOCALQ.includes(V.tab)) {
     const w = q.split(/\s+/).filter(Boolean), vis = it => langVisible(it) && qualVisible(it), seen = new Set();   // visibilité vérifiée seulement sur les titres trouvés
-    const starts = [], inc = []; for (const it of D.items) { const n = nnOf(it); if (n.startsWith(q)) { if (starts.length < 40 && vis(it)) starts.push(it); } else if (inc.length < 40 && w.every(x => n.includes(x)) && vis(it)) inc.push(it); }
+    const kd = V.tab === 'movie' ? 'movie' : V.tab === 'series' ? 'series' : '';
+    const starts = [], inc = []; for (const it of D.items) { if (kd && it.kind !== kd) continue; const n = nnOf(it); if (n.startsWith(q)) { if (starts.length < 40 && vis(it)) starts.push(it); } else if (inc.length < 40 && w.every(x => n.includes(x)) && vis(it)) inc.push(it); }
     starts.concat(inc).forEach(it => { const k = itemKey(it); if (seen.has(k) || seen.size >= 7) return; seen.add(k); out.push({ k: 'it', it, l: it.name, sub: [it.kind === 'series' ? 'Série' : 'Film', it.year].filter(Boolean).join(' · ') }); });
   }
   return out.slice(0, 11);
@@ -8473,8 +8503,9 @@ function qsBuild(v) {
 function qsRender() {
   const inp = $('#vodQ'); if (!inp || document.activeElement !== inp) return qsClose();
   QS.list = qsBuild(inp.value); QS.sel = -1;
-  if (!QS.list.length) return qsClose();
+  if (!QS.list.length) { if (QS.hist && !(inp.value || '').trim()) { QS.list = [{ k: 'none' }]; } else return qsClose(); }
   if (!QS.el) { QS.el = document.createElement('div'); QS.el.className = 'qsug'; document.body.appendChild(QS.el); }
+  if (QS.list[0] && QS.list[0].k === 'none') { QS.el.innerHTML = '<div class="qs" style="cursor:default;opacity:.6">Pas encore de recherche récente</div>'; QS.list = []; } else
   QS.el.innerHTML = QS.list.map((x, i) => `<button class="qs" data-qs="${i}">${x.k === 'it' ? `<span class="qp">${coverOf(x.it) ? `<img src="${esc(posterUrl(coverOf(x.it)))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>` : `<span class="qi">${esc(x.ic)}</span>`}<span class="qm"><span class="ql">${esc(x.l)}</span><span class="qd">${esc(x.sub || '')}</span></span></button>`).join('')
     + (inp.value.trim() ? '' : '<button class="qs qclr" data-qsclr>Effacer les recherches récentes</button>');
   const r = inp.closest('.searchbar').getBoundingClientRect();
@@ -8491,7 +8522,7 @@ document.addEventListener('mousedown', e => {
   if (b) { e.preventDefault(); if (b.dataset.qsclr != null) { LS.set('vod.qhist', []); qsClose(); } else qsPick(+b.dataset.qs); return; }
   if (!e.target.closest('.qsug') && e.target.id !== 'vodQ') qsClose();
 }, true);
-$('#vodInner').addEventListener('focusin', e => { if (e.target.id === 'vodQ') setTimeout(qsRender, 0); });
+$('#vodInner').addEventListener('focusin', e => { if (e.target.id === 'vodQ' && e.target.value.trim()) setTimeout(qsRender, 0); });
 $('#vodInner').addEventListener('keydown', e => {
   if (e.target.id !== 'vodQ') return;
   if (e.key === 'Escape') { qsClose(); return; }
@@ -8504,7 +8535,10 @@ window.addEventListener('resize', qsClose);
 $('#vod').addEventListener('scroll', () => { if (QS.el) qsClose(); }, { passive: true });
 let vodQT, vodQS;
 let vodQH;
-$('#vodInner').addEventListener('input', e => { if (e.target.id !== 'vodQ' || e.isComposing) return; clearTimeout(vodQS); vodQS = setTimeout(qsRender, qDelay(60)); clearTimeout(vodQT); vodQT = setTimeout(() => { V.q = e.target.value; renderVod().then(() => { if (QS.el) qsRender(); }); }, qDelay(250));
+$('#vodInner').addEventListener('input', e => { if (e.target.id !== 'vodQ' || e.isComposing) return; QS.hist = false; clearTimeout(vodQS); vodQS = setTimeout(qsRender, qDelay(60)); clearTimeout(vodQT);
+  // Historique, Ma médiathèque, Téléchargements : la page affichée est triée tout de suite, sans être refaite
+  if (LOCALQ.includes(V.tab)) { V.q = e.target.value; localQ(); } else
+  vodQT = setTimeout(() => { V.q = e.target.value; renderVod().then(() => { if (QS.el) qsRender(); }); }, qDelay(250));
   // recherche gardée dans l'historique quand la frappe s'arrête 2 s (pas seulement avec Entrée)
   clearTimeout(vodQH); const v = e.target.value; vodQH = setTimeout(() => { if (v.trim().length >= 3 && V.q === v) qHistPut(v); }, 2000); });
 $('#vodInner').addEventListener('click', e => {
@@ -8656,7 +8690,7 @@ async function vfOk(it) {
 }
 // recherche avec texte : affiches triées par les filtres (6 titres vérifiés à la fois), rangées vides retirées
 async function vfApply() {
-  if (!V.q || !vfActive()) return; const tok = vfApply.tok = (vfApply.tok || 0) + 1;
+  if (!(V.q || LOCALQ.includes(V.tab)) || !vfActive()) return; const tok = vfApply.tok = (vfApply.tok || 0) + 1;
   const ps = [...document.querySelectorAll('#vodInner .poster[data-v]:not([data-vf])')].filter(p => !p.closest('.vtop'));
   ps.forEach(p => { p.dataset.vf = '?'; p.classList.add('vfw'); });
   for (let i = 0; i < ps.length; i += 6) {
@@ -8670,9 +8704,9 @@ function vfRows() {
   document.querySelectorAll('#vodInner .vrow, #vodInner .vgrid').forEach(r => { if (r.closest('.vtop')) return; const ps = r.querySelectorAll('.poster[data-v]');
     if (ps.length) r.classList.toggle('vfx', [...ps].every(p => p.dataset.vf === '0')); });
   const box = $('#vodInner'), any = box.querySelector('.poster[data-v]:not(.vfx):not(.vfw)'), wait = box.querySelector('.poster.vfw');
-  let e = $('#vfNone'); if (!any && !wait && V.q && vfActive()) { if (!e) box.insertAdjacentHTML('beforeend', '<div class="empty" id="vfNone">Aucun titre trouvé ne correspond à ces filtres.</div>'); } else if (e) e.remove();
+  let e = $('#vfNone'); if (!any && !wait && (V.q || LOCALQ.includes(V.tab)) && vfActive()) { if (!e) box.insertAdjacentHTML('beforeend', '<div class="empty" id="vfNone">Aucun titre trouvé ne correspond à ces filtres.</div>'); } else if (e) e.remove();
 }
-new MutationObserver(() => { if (V.q && vfActive()) { clearTimeout(vfApply.t); vfApply.t = setTimeout(vfApply, 120); } }).observe($('#vodInner'), { childList: true, subtree: true });
+new MutationObserver(() => { if ((V.q || LOCALQ.includes(V.tab)) && vfActive()) { clearTimeout(vfApply.t); vfApply.t = setTimeout(vfApply, 120); } }).observe($('#vodInner'), { childList: true, subtree: true });
 // sans texte : exploration du catalogue TMDB par les filtres, page après page au fil du défilement
 let VFPROV = null;
 async function vfProv(name) {
@@ -8717,11 +8751,11 @@ async function vfDiscover(first) {
 }
 // onglet : allumé tout de suite et contenu effacé (ou page gardée affichée), puis la page se prépare
 function vodTab(t) {
-  if (t.classList.contains('on') && !V.q && !vfActive()) return; V.tab = t.dataset.tab; V.q = ''; V.cat = null; vfReset();
+  if (t.classList.contains('on')) return; V.tab = t.dataset.tab; V.cat = null; VF.k = '';   // recherche et filtres gardés : ils s'appliquent au nouvel onglet
   S.arrive = Date.now();   // nouvel onglet : rangées en cascade, comme à l'arrivée sur la page
   document.querySelectorAll('#vodInner .vtop [data-tab]').forEach(b => b.classList.toggle('on', b === t));
   $('#vodInner').querySelectorAll(':scope > :not(.vtop)').forEach(el => { el.style.transition = 'opacity .12s'; el.style.opacity = '0'; });
-  $('#vod').scrollTop = 0; if (!vodQuick()) requestAnimationFrame(() => setTimeout(renderVod, 0));
+  $('#vod').scrollTop = 0; if (V.q || vfActive() || !vodQuick()) requestAnimationFrame(() => setTimeout(renderVod, 0));
 }
 // dès l'appui sur le bouton de la souris (comme les onglets d'un navigateur), sans attendre qu'il soit relâché
 $('#vodInner').addEventListener('pointerdown', e => { if (e.button || e.pointerType === 'touch') return; const t = e.target.closest('.vtop [data-tab]'); if (t) vodTab(t); });
@@ -9507,13 +9541,14 @@ async function openVod(it) {
    un acteur invité sur un plateau n'y fait plus apparaître l'émission */
 const tvShowG = new Set([10763, 10767]), notShow = x => !(x && (x.media_type === 'tv' || x.first_air_date != null) && (x.genre_ids || []).some(g => tvShowG.has(g)));
 // Recherche enrichie (clé TMDB) : films d'un acteur ou d'un réalisateur, titres connus sous un autre nom, genres
-async function vodSearchMore(q0, already) {
+async function vodSearchMore(q0, already, KD) {
+  KD = KD || ['m', 's'];
   const box = $('#vodTm'); if (!box || !LS.get('pref.tmdb', '') || norm(q0).trim().length < 3) return;
   const P = popIndex(V.data ? V.data.items : []), seen = new Set(already), rows = [];
   const row = (title, list) => { const l = list.filter(x => !seen.has(x)); l.forEach(x => seen.add(x)); if (l.length) rows.push(vodRow(title, '', l.slice(0, 30))); };
   // genre tapé (« comédie », « horreur »…)
   const POP = TM.data, qn = norm(q0).trim();
-  if (POP && POP.genres) VGENRES.forEach(([label, gm, gs]) => { if (norm(label).split(/\W+/).some(x => x.length > 3 && (x.startsWith(qn) || qn.startsWith(x.slice(0, 5))))) row(label, popList([].concat(POP.genres['m' + gm] || [], gs && POP.genres['s' + gs] || []), P, POP.meta, ['m', 's'])); });
+  if (POP && POP.genres) VGENRES.forEach(([label, gm, gs]) => { if (norm(label).split(/\W+/).some(x => x.length > 3 && (x.startsWith(qn) || qn.startsWith(x.slice(0, 5))))) row(label, popList([].concat(POP.genres['m' + gm] || [], gs && POP.genres['s' + gs] || []), P, POP.meta, KD)); });
   /* plusieurs recherches TMDB en même temps : la recherche telle quelle, ses variantes (apostrophe remise : « lamour » →
      « l'amour » ; tirets) et les titres que SensCritique propose pour la même recherche — SensCritique tolère les fautes de
      frappe et les mots collés (« harri poter » → Harry Potter), TMDB non */
@@ -9540,8 +9575,8 @@ async function vodSearchMore(q0, already) {
     if (cc && V.q === q0) {
       const pop = (a, b) => (b.popularity || 0) - (a.popularity || 0);
       const dir = (cc.crew || []).filter(c => (c.job === 'Director' || c.job === 'Creator') && notShow(c)).sort(pop), act = (cc.cast || []).filter(c => ((c.episode_count || 2) > 1 || c.media_type === 'movie') && notShow(c)).sort(pop);
-      if (dir.length) row('Réalisés par ' + PS.name, popList(dir.map(x => put(x)), P, meta, ['m', 's']));
-      if (act.length) row('Avec ' + PS.name, popList(act.map(x => put(x)), P, meta, ['m', 's']));
+      if (dir.length) row('Réalisés par ' + PS.name, popList(dir.map(x => put(x)), P, meta, KD));
+      if (act.length) row('Avec ' + PS.name, popList(act.map(x => put(x)), P, meta, KD));
     }
   }
   // émission cherchée par son nom (« Loups garous » de Canal+) : gardée ; écartée seulement si son nom ne ressemble pas à la recherche
@@ -9552,13 +9587,13 @@ async function vodSearchMore(q0, already) {
   const like = x => { const t = norm((x.name || x.title || '') + ' ' + (x.original_name || x.original_title || '')); return byName(x) || (qw.length && qw.every(w => t.includes(w))) || (r.sc && r.sc.has(x.media_type + x.id)); };
   const cand = (r.results || []).filter(x => (x.media_type === 'movie' || x.media_type === 'tv') && (notShow(x) || like(x)));
   const good = cand.filter(like), titles = (good.length >= 3 ? good : good.concat(cand.filter(x => !like(x)))).map(x => put(x));
-  row('Titres correspondants', popList(titles, P, meta, ['m', 's']));
+  row('Titres correspondants', popList(titles, P, meta, KD));
   const person = PS ? null : (r.results || []).find(x => x.media_type === 'person');
   if (person) {
     const cc = await tmdb('/person/' + person.id + '/combined_credits').catch(() => null);
     if (cc && V.q === q0) {
       const all = (cc.cast || []).concat((cc.crew || []).filter(c => c.job === 'Director')).filter(notShow).sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-      row((person.known_for_department === 'Directing' ? 'Réalisés par ' : 'Avec ') + person.name, popList(all.map(x => put(x)), P, meta, ['m', 's']));
+      row((person.known_for_department === 'Directing' ? 'Réalisés par ' : 'Avec ') + person.name, popList(all.map(x => put(x)), P, meta, KD));
     }
   }
   const b2 = $('#vodTm'); if (!b2 || V.q !== q0) return;
