@@ -1407,6 +1407,8 @@ body.pgin #vodModal.open{animation:pgIn .35s ease both}
 @media (prefers-reduced-motion:reduce){body.pgin *{animation:none!important}}
 #vodDetail .ep.unair{opacity:.45;cursor:default}#vodDetail .btn.primary[data-epk]:disabled{opacity:.55;cursor:default}
 .cert{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#fff;color:#111;font-size:10.5px;font-weight:800;letter-spacing:-.03em;vertical-align:middle;line-height:1;margin-top:-2px}.cert.c18{background:#111;color:#fff;box-shadow:inset 0 0 0 1.5px #fff}
+.poster.nxw .im{filter:grayscale(1) brightness(.6);transition:filter .3s}.poster.nxw:hover .im{filter:none}.poster.nxw .pt,.poster.nxw .py{opacity:.55}
+.backveil{position:fixed;inset:0;z-index:9999;background:#000;pointer-events:none;opacity:1;transition:opacity .42s ease}.backveil.out{opacity:0}
 .poster .im.shm::before{content:'';position:absolute;top:0;bottom:0;left:-60%;width:60%;z-index:1;pointer-events:none;   /* affiche en chargement : un reflet passe */
   background:linear-gradient(100deg,transparent,rgba(255,255,255,.07),transparent);animation:shim 1.4s linear infinite;will-change:transform}
 @keyframes shim{to{transform:translateX(270%)}}   /* (déplacement seul : calculé par la carte graphique, sans redessiner la page) */
@@ -3164,18 +3166,18 @@ if (window.desktop && window.desktop.win) {
 $('#vodBack').onclick = async e => {
   e.stopPropagation(); const B = V.back; if (!B) return;
   V.tab = B.tab === 'tor' ? 'home' : B.tab; V.cat = B.cat; V.q = B.q || '';
-  /* retour du lecteur : la page revient telle qu'on l'a laissée, sans cascade d'arrivée (avant : la barre d'onglets, puis la
-     cascade des affiches, puis la fiche, l'une après l'autre). Fiche ouverte au départ : elle revient tout de suite, la page
-     se remet en place derrière elle ; sinon la page, cachée le temps d'être remise en état, apparaît d'un seul fondu */
-  const BC = document.body.classList;
-  if (!B.fiche) { BC.add('pgwait'); setTimeout(() => BC.remove('pgwait'), 5000); }
+  /* retour du lecteur : fondu depuis le noir, comme les applis de streaming. Un voile noir couvre l'écran (la vidéo s'arrête
+     dessous), la page se remet en place derrière lui, sans cascade (onglet, défilement, fiche), puis le voile s'efface
+     (avant : barre d'onglets, cascade des affiches, puis fiche, l'une après l'autre ; ou un changement sec) */
+  const veil = document.createElement('div'); veil.className = 'backveil'; document.body.appendChild(veil);
+  const lift = () => { if (!veil.isConnected || veil.classList.contains('out')) return; veil.classList.add('out'); setTimeout(() => veil.remove(), 450); };
+  setTimeout(lift, 1500);   // au plus 1,5 s dans le noir, même si la page tarde
   document.body.classList.remove('drawer'); setSolo(false); setHomeView(true, true, 'vod'); S.arrive = 0;
   if (B.fiche) openVod(B.fiche);
-  for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 100)); if ($('#vodInner .vrow, #vodInner .vgrid') && !$('#vodInner > .spin')) break; }
-  await new Promise(r => setTimeout(r, 150));
+  for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 50)); if ($('#vodInner .vrow, #vodInner .vgrid') && !$('#vodInner > .spin')) break; }
   $('#vod').scrollTop = B.top || 0;
   document.querySelectorAll('#vod .vscroll').forEach((x, i) => { if (B.rows[i]) { x.scrollLeft = B.rows[i]; if (typeof varrState === 'function') varrState(x); } });
-  if (!B.fiche) requestAnimationFrame(() => { BC.remove('pgin'); void document.body.offsetWidth; BC.add('pgin'); BC.remove('pgwait'); clearTimeout(setHomeView.t); setHomeView.t = setTimeout(() => BC.remove('pgin'), 700); });
+  requestAnimationFrame(() => requestAnimationFrame(lift));
 };
 /* Saisie d'un texte dans le style de l'appli : la fenêtre prompt() du navigateur n'existe pas dans l'appli Windows
    (elle n'affiche rien et ne renvoie rien) */
@@ -8121,7 +8123,7 @@ async function renderVod() {
     const hist = histAll().slice().sort((a, b) => (b.at || 0) - (a.at || 0)).map(e => ({ e, it: itemOf(e) })).filter(x => x.it && kinds.includes(x.e.k[0]))
       .filter((x, i, a) => a.findIndex(y => y.it === x.it || y.e.k === x.e.k || (x.e.g && y.e.g === x.e.g)) === i)   // une seule fois par titre (la plus récente)
       .filter(({ e, it }) => it.kind !== 'movie' || movResumable(it, e))   // film fini (générique atteint, ou vu depuis) : plus à reprendre
-      .filter(({ e, it }) => !(it.kind === 'series' && !(e.pos > 0) && e.lab && nxUnaired(it, e.lab, e.at)));   // épisode suivant pas encore sorti : revient à sa sortie
+      .filter(({ e, it }) => { const w = it.kind === 'series' && !(e.pos > 0) && e.lab && nxUnaired(it, e.lab, e.at); if (w) { try { NXW.add(gKey(it)); } catch (er) {} } return !w; });   // épisode suivant pas encore sorti : revient à sa sortie
     /* séries avec de nouveaux épisodes : en tête de Reprendre, marquées « Nouveau » (plus de rangée à part) — même si leur
        épisode suivant était jusque-là « pas encore sorti » */
     { const NE = kinds.includes('s') ? followNew().map(([k, o]) => ({ o, it: itemOf({ k, g: o.g }) || (o.tm && o.name ? virtItem('s' + o.tm, { t: o.name }) : null) })).filter(x => x.it) : [];
@@ -8902,19 +8904,34 @@ function nxNew(it, lab, at) {
   const air = NXD.get((it.tmdb || gKey(it)) + ':' + m[1] + ':' + m[2]); if (!air) return false;
   return air > new Date(at).toISOString().slice(0, 10);   // sorti un jour après la dernière lecture (ou plus tard)
 }
+function nxStore(k, v) { const P = nxStore.m || (nxStore.m = LS.get('vod.nxa', {}) || {}); if (k) { P[k] = Object.assign({ at: Date.now() }, v);
+    const ks = Object.keys(P); if (ks.length > 300) ks.sort((a, b) => P[a].at - P[b].at).slice(0, ks.length - 300).forEach(x => delete P[x]); LS.set('vod.nxa', P); } return P; }
 function nxUnaired(it, lab, at) {
   const m = /S0*(\d+)\s*E0*(\d+)/i.exec(lab); if (!m) return false;
-  const k = (it.tmdb || gKey(it)) + ':' + m[1] + ':' + m[2]; if (at) (nxUnaired.at || (nxUnaired.at = new Map())).set(k, at); if (NXA.has(k)) return NXA.get(k) === 1;
+  const k = (it.tmdb || gKey(it)) + ':' + m[1] + ':' + m[2]; if (at) (nxUnaired.at || (nxUnaired.at = new Map())).set(k, at);
+  /* réponse retenue d'une visite à l'autre (pas encore sorti : 6 h, puis revérifié ; sorti : pour toujours) — la série est rangée
+     au bon endroit dès l'arrivée sur la page (avant : dans Reprendre, puis passée dans Ma liste quelques secondes plus tard) */
+  if (!NXA.has(k)) { const P = nxStore(), o = P[k]; if (o && (o.air || Date.now() - o.at < 6 * 3600e3)) { NXA.set(k, o.air ? 2 : 1); if (o.air) NXD.set(k, o.air); } }
+  if (NXA.has(k)) return NXA.get(k) === 1;
   NXA.set(k, 0);
   (async () => { const id = it.tmdb || await tmdbIdOf(it).catch(() => null); if (!id) return;
     const eps = await tmdbSeason(id, +m[1]); if (!eps) return;
     const ep = eps.find(x => x.n === +m[2]), today = new Date().toISOString().slice(0, 10);
-    if (ep && ep.air && ep.air <= today) { NXD.set(k, ep.air); if (nxNew(it, lab, nxUnaired.at && nxUnaired.at.get(k))) { clearTimeout(nxUnaired.t);
+    if (ep && ep.air && ep.air <= today) { NXD.set(k, ep.air); NXA.set(k, 2); nxStore(k, { air: ep.air }); if (nxNew(it, lab, nxUnaired.at && nxUnaired.at.get(k))) { clearTimeout(nxUnaired.t);
       nxUnaired.t = setTimeout(() => { if (document.body.classList.contains('vod') && !V.q && !V.open && ['home', 'series'].includes(V.tab)) renderVod(); }, 400); } return; }
-    NXA.set(k, 1); clearTimeout(nxUnaired.t);
+    NXA.set(k, 1); nxStore(k, { at: Date.now() }); clearTimeout(nxUnaired.t);
     nxUnaired.t = setTimeout(() => { if (document.body.classList.contains('vod') && !V.q && !V.open && ['home', 'series'].includes(V.tab)) renderVod(); }, 400); })().catch(() => {});
   return false;
 }
+// au lancement : épisodes suivants des séries de Reprendre vérifiés en fond (réponse prête avant d'ouvrir Films & séries)
+setTimeout(function nxWarm() { try { if (!LS.get('pref.tmdb', '')) return; histAll().slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30).forEach(e => {
+  if (e.k[0] !== 's' || e.pos > 0 || !e.lab) return; const it = itemOf(e); if (it && it.kind === 'series') nxUnaired(it, e.lab, e.at); }); } catch (er) {} }, 6000);
+/* séries sans épisode à voir pour l'instant (le suivant n'est pas sorti) : grisées dans Ma liste */
+const NXW = new Set();
+function nxGrey() { if (!NXW.size) return; document.querySelectorAll('#vodInner .vrow').forEach(r => { const h = r.querySelector('h3'); if (!h || !/^Ma liste/.test(h.textContent)) return;
+  r.querySelectorAll('.poster[data-v]').forEach(p => { const it = V.shown[+p.dataset.v]; let g = ''; try { g = it && gKey(it); } catch (e) {} const on = !!g && NXW.has(g);
+    p.classList.toggle('nxw', on); if (on) p.title = 'Pas de nouvel épisode pour l\'instant'; }); }); }
+new MutationObserver(() => { clearTimeout(nxGrey.t); nxGrey.t = setTimeout(nxGrey, 60); }).observe(document.getElementById('vodInner'), { childList: true, subtree: true });
 const followNew = () => Object.entries(LS.get('vod.follow', {}) || {}).filter(([, o]) => o.new > 0).sort((a, b) => (b[1].chk || 0) - (a[1].chk || 0));
 function histDrop(k) { LS.set('vod.hist', histAll().filter(x => x.k !== k)); }
 // entrée « Reprendre » d'un titre : la plus récente parmi ce titre et ses autres versions (même fiche TMDB : autre catégorie
