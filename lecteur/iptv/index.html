@@ -8065,7 +8065,9 @@ async function renderVod() {
     // Titres (tolérant aux fautes de frappe), puis via TMDB : acteurs, titres originaux ou étrangers, genres
     /* classement : titre identique, puis qui commence par la recherche, puis dont un mot commence par chaque mot cherché,
        puis qui la contient ; les récents bien notés passent devant ; à égalité, les mieux notés et les plus récents ; enfin les titres proches (fautes de frappe) */
-    const w = q.split(/\s+/).filter(Boolean), exact = all.filter(i => w.every(x => nnOf(i).includes(x)));
+    const w = q.split(/\s+/).filter(Boolean), qsq = q.replace(/[^a-z0-9]+/g, ''), sqOf = i => nnOf(i).replace(/[^a-z0-9]+/g, '');
+    // mots collés ou sans apostrophe (« lamour » trouve « L'Amour ouf », « spiderman » trouve « Spider-Man »)
+    const exact = all.filter(i => w.every(x => nnOf(i).includes(x)) || (qsq.length >= 4 && sqOf(i).includes(qsq)));
     const rk = i => { const n = nnOf(i).replace(/\s*\(\d{4}\)\s*$/, '').trim(), ws = n.split(/[^a-z0-9]+/);
       return n === q ? 0 : n.startsWith(q) ? 1 : w.every(x => ws.some(y => y.startsWith(x))) ? 2 : 3; };
     // films et séries récents (moins de 5 ans) bien notés (7/10 et plus) mis en avant, juste après le titre identique
@@ -8073,7 +8075,7 @@ async function renderVod() {
     // rang et note calculés une fois par titre (avant : à chaque comparaison du tri — recherche lente, clavier gelé sur téléphone)
     const K = new Map(exact.map(i => [i, [rk2(i), vRate(i), i.year || 0]]));
     exact.sort((a, b) => { const x = K.get(a), y = K.get(b); return x[0] - y[0] || y[1] - x[1] || y[2] - x[2]; });
-    const exS = new Set(exact), res = (exact.length >= 120 ? exact : exact.concat(!w.some(x => x.length >= 5) ? [] : all.filter(i => !exS.has(i) && fuzzyHit(i.name, w)).slice(0, 120 - exact.length))).slice(0, 120);
+    const exS = new Set(exact), res = (exact.length >= 120 ? exact : exact.concat(!w.some(x => x.length >= 4) ? [] : all.filter(i => !exS.has(i) && fuzzyHit(i.name, w)).slice(0, 120 - exact.length))).slice(0, 120);
     // (plus de chaînes ni de matchs ici : la recherche de Films & séries ne montre que des films et des séries)
     const X = V.x = { ch: [], ev: [], vod: [] };
     const PL = platOf(q); if (PL) h += await platRows(PL, all);
@@ -9374,7 +9376,7 @@ function lev1(a, b) {
 }
 function fuzzyHit(name, words) {
   const toks = norm(name).split(/[^a-z0-9]+/).filter(Boolean), full = norm(name);
-  return words.every(w => full.includes(w) || (w.length >= 5 && toks.some(t => lev1(t, w))));
+  return words.every(w => full.includes(w) || (w.length >= 4 && toks.some(t => lev1(t, w))) || (w.length >= 8 && toks.some(t => t.length >= 6 && lev1(t.slice(0, w.length), w))));
 }
 /* Fiche : image du film floutée en fond (l'affiche tout de suite, puis l'image de fond TMDB) et couleur dominante de
    l'affiche (dégradé discret, bouton Lecture) */
@@ -9505,8 +9507,24 @@ async function vodSearchMore(q0, already) {
   // genre tapé (« comédie », « horreur »…)
   const POP = TM.data, qn = norm(q0).trim();
   if (POP && POP.genres) VGENRES.forEach(([label, gm, gs]) => { if (norm(label).split(/\W+/).some(x => x.length > 3 && (x.startsWith(qn) || qn.startsWith(x.slice(0, 5))))) row(label, popList([].concat(POP.genres['m' + gm] || [], gs && POP.genres['s' + gs] || []), P, POP.meta, ['m', 's'])); });
-  const r = await tmdb('/search/multi', { query: q0 }).catch(() => null);
-  if (!r || V.q !== q0 || !$('#vodTm')) return;
+  /* plusieurs recherches TMDB en même temps : la recherche telle quelle, ses variantes (apostrophe remise : « lamour » →
+     « l'amour » ; tirets) et les titres que SensCritique propose pour la même recherche — SensCritique tolère les fautes de
+     frappe et les mots collés (« harri poter » → Harry Potter), TMDB non */
+  const vars = new Set([q0.trim()]);
+  { const a = q0.trim().replace(/\b([ldjmnst]|qu)(?=[aeiouyhéèêàâîôû])/gi, "$1'"); if (a !== q0.trim() && /\b([ldjmnst]|qu)'/i.test(a)) vars.add(a); }
+  if (/-/.test(q0)) vars.add(q0.replace(/-/g, ' ')); else if (/^\S{6,}$/.test(q0.trim())) { /* un seul mot long : rien de plus ici, SensCritique le découpe */ }
+  const scT = (async () => { const l = await Promise.race([scApi(q0.trim()).catch(() => null), new Promise(r => setTimeout(() => r(null), 5000))]); if (!l) return [];
+    const out = []; l.filter(x => x.universe === 1 || x.universe === 4).forEach(x => { const t = x.title || ''; if (t && !out.some(o => scN(o.t) === scN(t))) out.push({ t, y: x.yearOfProduction || 0 }); });
+    return out.filter(o => scN(o.t) !== scN(q0)).slice(0, 4); })();
+  const rs = await Promise.all([...vars].map(v => tmdb('/search/multi', { query: v }).catch(() => null)));
+  const r = rs.find(Boolean); if (!r || V.q !== q0 || !$('#vodTm')) return;
+  { const ids = new Set((r.results || []).map(x => x.media_type + x.id)); rs.forEach(x => { if (x && x !== r) (x.results || []).forEach(y => { if (!ids.has(y.media_type + y.id)) { ids.add(y.media_type + y.id); r.results.push(y); } }); }); }
+  { const sc = await scT; if (V.q !== q0 || !$('#vodTm')) return;
+    const more = await Promise.all(sc.map(o => tmdb('/search/multi', { query: o.t }).then(j => ((j && j.results) || []).filter(x => (x.media_type === 'movie' || x.media_type === 'tv')
+      && scN(x.title || x.name) === scN(o.t) && (!o.y || Math.abs((+String(x.release_date || x.first_air_date || '').slice(0, 4) || o.y) - o.y) <= 1)).slice(0, 2)).catch(() => [])));
+    const ids = new Set((r.results || []).map(x => x.media_type + x.id)); r.sc = new Set();
+    more.flat().forEach(y => { if (!ids.has(y.media_type + y.id)) { ids.add(y.media_type + y.id); r.results.push(y); } r.sc.add(y.media_type + y.id); }); }
+  if (V.q !== q0 || !$('#vodTm')) return;
   const meta = {}, put = (x, kind) => { const k = (kind || (x.media_type === 'tv' ? 's' : 'm')) + x.id; meta[k] = { k: k[0], t: x.title || x.name || '', o: x.original_title || x.original_name || '', y: +String(x.release_date || x.first_air_date || '').slice(0, 4) || 0, p: x.poster_path || '', l: x.original_language || '' }; return k; };
   // personne choisie dans une distribution : ses titres en premier (par son identifiant, pas d'homonyme), réalisés puis joués
   const PS = V.person && V.person.name === q0 ? V.person : null;
@@ -9521,7 +9539,12 @@ async function vodSearchMore(q0, already) {
   }
   // émission cherchée par son nom (« Loups garous » de Canal+) : gardée ; écartée seulement si son nom ne ressemble pas à la recherche
   const qs = norm(q0).trim(), byName = x => { const t = norm((x.name || x.title || '') + ' ' + (x.original_name || x.original_title || '')); return t.includes(qs) || qs.split(/\s+/).every(w => w.length < 3 || t.includes(w)); };
-  const titles = (r.results || []).filter(x => (x.media_type === 'movie' || x.media_type === 'tv') && (notShow(x) || byName(x))).map(x => put(x));
+  /* TMDB cherche aussi dans les titres secondaires et étrangers : « l'amour » renvoyait La La Land. Titres dont le nom ne
+     ressemble pas à la recherche gardés seulement quand ceux qui lui ressemblent sont rares (moins de 3), et placés après */
+  const qw = qs.replace(/\b([ldjmnst]|qu)'/g, '').split(/[^a-z0-9]+/).filter(x => x.length >= 3);
+  const like = x => { const t = norm((x.name || x.title || '') + ' ' + (x.original_name || x.original_title || '')); return byName(x) || (qw.length && qw.every(w => t.includes(w))) || (r.sc && r.sc.has(x.media_type + x.id)); };
+  const cand = (r.results || []).filter(x => (x.media_type === 'movie' || x.media_type === 'tv') && (notShow(x) || like(x)));
+  const good = cand.filter(like), titles = (good.length >= 3 ? good : good.concat(cand.filter(x => !like(x)))).map(x => put(x));
   row('Titres correspondants', popList(titles, P, meta, ['m', 's']));
   const person = PS ? null : (r.results || []).find(x => x.media_type === 'person');
   if (person) {
