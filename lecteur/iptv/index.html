@@ -4817,7 +4817,7 @@ const JF = { shown: [], cur: null, t: 0, alt: Date.now() - (+localStorage.getIte
 // position de lecture retenue sous l'adresse sans la clé d'accès (les positions sont synchronisées entre appareils)
 // clé d'une position de lecture : empreinte de l'adresse (synchronisée, l'adresse contient les identifiants de l'abonnement)
 // replay : position gardée sur l'appareil seulement (adresse propre à chaque lancement), effacée au démarrage suivant
-const posK = u => (/\/timeshift\//.test(u || '') ? 'dev.rpos.' : 'pos.') + urlH(String(u || '').replace(/[?&]api_?key=[^&]*/i, '').replace(/&(PlaySessionId|DeviceId)=[^&]*/g, ''));   // session Jellyfin : même position
+const posK = u => (/\/timeshift[/.]/.test(u || '') ? 'dev.rpos.' : 'pos.') + urlH(String(u || '').replace(/[?&]api_?key=[^&]*/i, '').replace(/&(PlaySessionId|DeviceId)=[^&]*/g, ''));   // session Jellyfin : même position
 try { Object.keys(localStorage).forEach(f => { if (/^iptv\.dev\.rpos\./.test(f)) localStorage.removeItem(f); }); } catch (e) {}
 /* Deux adresses : celle de la maison (url) et, facultative, celle « à distance » (rurl : Tailscale, tunnel…). La maison est
    essayée d'abord ; sans réponse, l'adresse à distance prend le relais jusqu'à la fin de la session (JF.alt) */
@@ -5938,6 +5938,7 @@ function streamVariants(url) {
   const v = url.match(/^(.*\/(?:movie|series)\/[^/]+\/[^/]+\/\d+)\.(\w+)$/i);
   if (m) { fmt.push(m[1] + '.m3u8' + (m[3] || '')); fmt.push(url); }
   else if (v) { fmt.push(url); if (v[2].toLowerCase() !== 'm3u8') fmt.push(v[1] + '.m3u8'); }
+  else if (/\/timeshift\/.*\.ts$/i.test(url)) fmt.push(url, url.replace(/\.ts$/i, '.m3u8'));   // replay : version HLS, la seule lue par Safari
   else fmt.push(url);
   const secure = location.protocol === 'https:';
   for (const u of fmt) {
@@ -6231,7 +6232,7 @@ setInterval(() => { if (S.current) { nowEpg(S.current); renderGuideSide(false); 
    Liste demandée une fois par jour en coulisse (seules les chaînes avec replay sont gardées). Programme passé lu par
    l'adresse « timeshift » du serveur (heure de début à l'heure du serveur, durée en minutes), comme un film : barre de
    lecture, avance, recul. Rien ne s'affiche sur les chaînes sans replay. ---------- */
-var RP = { ids: null, tz: "" };
+var RP = { ids: null, tz: "", good: new Map() };   // good : par chaîne, version et forme d'adresse dont le replay passe
 async function replayLoad(force) {
   const x = epgCtx(); if (!x || !S.pl) { RP.ids = new Map(); return RP; }
   /* gardé par serveur (pas par liste), 30 jours : utilisé tout de suite au lancement ; plus vieux d'un jour → vérifié à
@@ -6276,12 +6277,49 @@ function rpTime(t) {
   catch (e) { o = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map(p => [p.type, p.value])); }
   return o.year + '-' + o.month + '-' + o.day + ':' + o.hour + '-' + o.minute;
 }
-function replayUrl(c, start, end) {
+function replayUrl(c, start, end, php) {
   const m = /^(https?:\/\/[^/]+)\/live\/([^/]+)\/([^/]+)\/(\d+)/.exec(c.url || ''); if (!m) return '';
   // durée : jamais au-delà de ce qui est déjà enregistré (émission en cours : le serveur refuse, ou s'arrête aussitôt)
   const st = Math.floor(start / 60000) * 60000, rec = Math.floor((Date.now() - st) / 60000) - 2;
   const dur = Math.max(1, Math.min(Math.ceil((end - st) / 60000) + 1, rec));
+  // autre adresse du même replay, la seule acceptée par certains serveurs
+  if (php) return `${m[1]}/streaming/timeshift.php?username=${m[2]}&password=${m[3]}&stream=${m[4]}&start=${rpTime(st)}&duration=${dur}`;
   return `${m[1]}/timeshift/${m[2]}/${m[3]}/${dur}/${rpTime(st)}/${m[4]}.ts`;
+}
+/* Replay sans image (serveur qui refuse, ferme aussitôt ou n'envoie rien) : avant, écran noir sans un mot. Essais à la suite :
+   même adresse 2 s plus tard (la lecture d'avant compte encore dans les connexions de l'abonnement), autres versions de la chaîne
+   qui ont le replay, l'autre forme d'adresse, puis une demande plus courte. L'adresse qui passe est retenue pour la chaîne (RP.good) ; si rien ne passe,
+   message à l'écran avec la réponse du serveur, notée dans le journal des pannes. */
+// versions de la chaîne avec replay ; celles qui gardent assez de jours pour ce moment d'abord (chaque version a sa durée)
+function archAll(c, start) {
+  const a = archCh(c), l = a ? [a].concat(variantsOf(c).filter(x => x !== a && RP.ids.get(streamId(x) || ''))) : [], ok = x => RP.ids.get(streamId(x) || '') * 864e5 > Date.now() - start;
+  return l.filter(ok).concat(l.filter(x => !ok(x)));
+}
+// version qui garde le plus de jours
+const archLong = c => archAll(c, 0).reduce((a, x) => !a || RP.ids.get(streamId(x)) > RP.ids.get(streamId(a)) ? x : a, null);
+function rpTries(c) {
+  const end = Math.min(c.rp.end, Date.now() - 30e3), vs = archAll(c.replayOf, c.rpSeg).slice(0, 3), a = vs[0] || c.rpCh;
+  const out = [{ url: c.url, ch: c.rpCh, php: c.rpPhp, wait: 2000 }], put = (ch, e, php) => { const url = replayUrl(ch, c.rpSeg, e, php); if (url && !out.some(x => x.url === url)) out.push({ url, ch, php, wait: 600 }); };
+  vs.forEach(x => put(x, end)); put(a, end, true);
+  put(a, Math.min(end, c.rpSeg + 3600e3));   // une heure seulement (la suite est demandée en arrivant au bout)
+  return out;
+}
+async function rpNext(c, why) {
+  if (S.current !== c) return;
+  const T = c.rpTry || { l: rpTries(c), n: 0 }, x = T.l[T.n++], t = token;
+  try { window.desktop.mpv.stop(); } catch (e) {} S.engine = ''; document.body.classList.remove('mpv', 'nat');
+  incident(c, 'replay : ' + why + (x ? ' → essai ' + T.n + '/' + T.l.length : ' → abandon'), 'mpv');
+  if (x) { setStatus('load'); if (T.n === 2) toast('Ce replay tarde : essai par une autre version…'); await new Promise(z => setTimeout(z, x.wait)); if (t !== token || S.current !== c) return;
+    LS.set(posK(x.url), c.rpLo || 0); play(Object.assign({}, c, { url: x.url, rpCh: x.ch, rpPhp: x.php, rpTry: T })); return; }
+  // tout a échoué : réponse exacte du serveur (en-têtes seulement)
+  let ans = '';
+  try { const ac = new AbortController(), k = setTimeout(() => ac.abort(), 8000), q = await fetch(pxUrl(T.l[0].url), { cache: 'no-store', signal: ac.signal }); clearTimeout(k); ans = 'le serveur répond ' + q.status + (q.headers.get('content-type') ? ' (' + q.headers.get('content-type') + ')' : ''); ac.abort(); }
+  catch (e) { ans = e.name === 'AbortError' ? 'le serveur ne répond pas' : 'serveur injoignable'; }
+  if (t !== token || S.current !== c) return;
+  incident(c, 'replay : ' + ans, 'mpv');
+  S.errText = noCreds('Replay ' + c.name + ' du ' + new Date(c.rp.start).toLocaleString('fr-FR') + ' : ' + why + ' ; ' + ans + '\n' + T.l.map(y => y.url).join('\n'));
+  setStatus('msg', '<b style="color:var(--text)">Ce replay ne se lance pas</b><div class="hint" style="margin-top:8px;max-width:520px;line-height:1.5">' + esc(/répond 200/.test(ans) ? 'Le serveur répond, mais sans envoyer de vidéo' : ans[0].toUpperCase() + ans.slice(1)) + '. Le fournisseur n\'a peut-être pas gardé cette émission.</div>',
+    '<button class="btn" onclick="playReplay(S.current.replayOf, S.current.rp)">Réessayer</button><button class="btn" onclick="setHomeView(true, true)">Autres émissions</button><button class="btn" onclick="play(S.current.replayOf)">Voir le direct</button><button class="btn" onclick="copyErr()">Copier le code d\'erreur</button>');
 }
 // programme passé (ou en cours, depuis son début) lu comme un film ; « Retour au direct » ramène sur la chaîne
 /* Barre de lecture d'une chaîne avec replay : les 2 dernières heures. Dans ce que mpv garde en mémoire → retour en arrière
@@ -6306,15 +6344,15 @@ function rpLearn(to) {
 }
 function playReplay(c, p, T) {
   // émission en cours : seulement jusqu'à maintenant (le serveur refuse ce qui n'est pas encore enregistré) ; à la fin, le direct
-  const live = p.end > Date.now(), end = live ? Date.now() - 30e3 : p.end, ch = archCh(c) || c;
+  const live = p.end > Date.now(), end = live ? Date.now() - 30e3 : p.end, gd = RP.good.get(liveKey(c)), php = !!(gd && gd.php), ch = (gd && gd.ch) || archAll(c, p.start)[0] || c;
   // moment visé (secondes depuis le début de l'émission) : différé à la seconde, sinon pub sautée (apprise), ou T donné (saut)
   if (T == null) T = p.at ? 0 : rpOfs(c);
   /* le serveur démarre le replay à la minute demandée : on part de la minute qui contient le moment visé (quelques secondes
      à sauter au plus) plutôt que du début de l'émission avec un saut dans le flux, bien plus long à servir */
-  const at = p.start + T * 1000, seg = Math.floor(at / 60000) * 60000, url = replayUrl(ch, seg, end); if (!url) { toast('Replay impossible pour cette chaîne'); return; }
+  const at = p.start + T * 1000, seg = Math.floor(at / 60000) * 60000, url = replayUrl(ch, seg, end, php); if (!url) { toast('Replay impossible pour cette chaîne'); return; }
   const loc = Math.round((at - seg) / 1000); LS.set(posK(url), loc > 5 ? loc : 0);
   play({ name: niceName(c), url,   // seulement le nom de la chaîne, comme en direct ; l'émission en dessous (nowEpg)
-    group: 'Replay · ' + new Date(p.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' ' + hm(p.start), logo: c.logo, n: 0, chno: '', vod: true, key: '', replayOf: c, rp: p,
+    group: 'Replay · ' + new Date(p.start).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' ' + hm(p.start), logo: c.logo, n: 0, chno: '', vod: true, key: '', replayOf: c, rp: p, rpCh: ch, rpPhp: php,
     rpSeg: seg, rpBase: p.at ? seg : p.start, rpLo: loc > 5 ? loc : 0, rpLearned: T > 0, rpLive: end > Date.now() - 10 * 60e3 });
 }
 // replay : décalage de la partie lue (minute de départ) dans l'émission, et durée de l'émission
@@ -6889,6 +6927,20 @@ const RSHOWS = {
   'BFMTV': "Ligne rouge|BFMTV Ligne rouge",
   'CNews': "L'Heure des pros|Face à l'info",
   'LCI': "24h Pujadas|24 heures Pujadas" };
+// catégories (une rangée chacune) ; une émission hors de ces listes est rangée d'après le thème du guide, sinon dans « Autres émissions »
+const RCATS = {
+  'Divertissement': "Star Academy|The Voice|Danse avec les stars|Mask Singer|Les Enfoirés|Miss France|Ninja Warrior|Stars à nu|Qui sera le plus nul|Duos mystères|Canap 92|Canap|LOL|NRJ Music Awards|C'est Canteloup|Taratata|Les Enfants de la télé|La Ch'tite soirée|Prodiges|Téléthon|Le Téléthon|Le Piano|Le plus grand cabaret|Les Victoires|Eurovision|Samedi d'en rire|La France a un incroyable talent|Je déteste Cyril|Nouvelle Star|Groland|Les Guignols|La Boîte à questions|Les César|Cérémonie des César|On connaît la chanson|Les Grosses Têtes",
+  'Aventure et téléréalité': "Koh-Lanta|Pékin Express|Les Traîtres|Wanted|La Maison de tous les défis|L'amour est dans le pré|Mariés au premier regard|Les Apprentis aventuriers|Les Cinquante|La Bataille des couples|La Villa des coeurs brisés|Fort Boyard|La Carte aux trésors",
+  'Talk-shows': "Quelle époque|Quotidien|C à vous|C ce soir|C l'hebdo|Tout beau, tout n9uf|Tout beau, tout neuf|Clique|En aparté|28 minutes|La Revue de presse|Un dimanche à la campagne",
+  'Magazines et reportages': "Sept à huit|Grands reportages|Reportages découverte|Envoyé spécial|Complément d'enquête|Cash investigation|13h15|20h30 le|Affaires sensibles|Au bout de l'enquête|Enquêtes de région|Zone interdite|Capital|Enquête exclusive|66 minutes|Martin Weill|90' enquêtes|Enquête d'action|Ligne rouge|BFMTV Ligne rouge|Le Monde en face|Qui veut être mon associé",
+  'Info et politique': "L'Heure de vérité|L'Événement|C dans l'air|C politique|C médiatique|L'Heure des pros|Face à l'info|24h Pujadas|24 heures Pujadas|Le Dessous des cartes",
+  'Cuisine et maison': "Top Chef|Le Meilleur Pâtissier|Cauchemar en cuisine|La Meilleure Boulangerie de France|Recherche appartement ou maison|Maison à vendre|Cleaners|Silence, ça pousse",
+  'Découverte et culture': "Des racines et des ailes|Secrets d'histoire|Faut pas rêver|Le Village préféré des Français|Le Monument préféré des Français|E=M6|La Grande Librairie|Échappées belles|Thalassa|Karambolage|Le Cercle|L'Hebdo cinéma",
+  'Jeux': "Qui veut gagner des millions|Les 12 coups de Noël|Le Grand Défi|N'oubliez pas les paroles|Le Floor|100% logique|Questions pour un champion|Burger Quiz",
+  'Sport': "Téléfoot|Canal Football Club|Canal Champions Club|Canal Rugby Club|Late Football Club|L'Équipe du soir|L'Équipe de Greg",
+  'Autres émissions': '' };
+const replayCat = p => { const M = replayCat.m || (replayCat.m = (l => { const f = rmatch(l.map(x => x[0])), o = new Map(l); return t => o.get(f(t)) || ''; })(Object.entries(RCATS).flatMap(([k, v]) => v.split('|').filter(Boolean).map(n => [n, k]))));
+  return M(p.sh) || { E: 'Divertissement', M: 'Magazines et reportages', D: 'Découverte et culture', I: 'Info et politique', P: 'Sport' }[p.th] || 'Autres émissions'; };
 const RAUTO = ['TF1', 'France 2', 'France 3', 'M6'];   // chaînes dont le divertissement ou magazine du soir est pris même s'il n'est pas dans la liste (nouveautés)
 const RPG = { pl: null, at: 0, l: null, ld: null, full: false };
 const rflat = t => norm(String(t || '').replace(/[œŒ]/g, 'oe')).replace(/[^a-z0-9]+/g, ' ').trim();
@@ -6905,8 +6957,8 @@ function replayPick(label, l, now, days) {
     if (!sh && RAUTO.includes(label) && /[EM]/.test(p.th || '') && h >= 20.75 && h <= 21.75 && p.end - p.start >= 75 * 60e3) sh = p.title;
     if (!sh || h >= 1 && h < 6.5) return;   // rediffusions de la nuit
     // parties d'une même émission (« Quotidien, première partie », « Quotidien »…) : un seul bloc
-    if (cur && rflat(cur.sh) === rflat(sh) && p.start - cur.end <= 20 * 60e3) { cur.end = Math.max(cur.end, p.end); cur.title = cur.sh; cur.img = cur.img || p.img || ''; cur.desc = cur.desc || p.desc || ''; return; }
-    flush(); cur = { sh, title: p.title, sub: p.sub || '', desc: p.desc || '', img: p.img || '', start: p.start, end: p.end };
+    if (cur && rflat(cur.sh) === rflat(sh) && p.start - cur.end <= 20 * 60e3) { cur.end = Math.max(cur.end, p.end); cur.title = cur.sh; cur.img = cur.img || p.img || ''; cur.desc = cur.desc || p.desc || ''; cur.th = cur.th || p.th || ''; return; }
+    flush(); cur = { sh, title: p.title, sub: p.sub || '', desc: p.desc || '', img: p.img || '', th: p.th || '', start: p.start, end: p.end };
   });
   flush();
   // rediffusion du même numéro (même sous-titre) : seule la première diffusion est gardée
@@ -6927,14 +6979,14 @@ async function replayShows(onPart) {
   const job = (async () => {
     if (!RP.ids) await replayLoad();
     const G = await loadGuide().catch(() => null), subs = [];
-    homeIndex().forEach(f => f.subs.forEach(x => { if (f.sec === 'Généralistes' || RSHOWS[x.label]) { const d = archDays(x.list[0]); if (d) subs.push({ x, d }); } }));
+    homeIndex().forEach(f => f.subs.forEach(x => { if (f.sec === 'Généralistes' || RSHOWS[x.label]) { const v = archLong(x.list[0]), d = v ? RP.ids.get(streamId(v)) : 0; if (d) subs.push({ x, d, v }); } }));
     const ord = Object.keys(RSHOWS), at = l => { const i = ord.indexOf(l); return i < 0 ? 99 : i; }; subs.sort((a, b) => at(a.x.label) - at(b.x.label));
     const guide = c => { const id = G && !epgOff(c) && guideId(c, G); if (!id) return [];
       const m = new Map(); ((G.past && G.past[id]) || []).concat(G.ch[id] || []).forEach(p => m.set(p[0], { title: p[2], sub: p[3] || '', desc: p[4] || p[3] || '', start: p[0] * 1000, end: p[1] * 1000, img: epgImg(p[5]), th: p[6] || '' })); return [...m.values()]; };
     subs.forEach(s => { s.g = guide(s.x.list[0]); });
     const done = full => { if (S.pl !== pl) return; RPG.pl = pl; RPG.at = Date.now(); RPG.subs = subs; RPG.full = full; RPG.n = subs.length; replayBuild(); };
     done(false); if (RPG.l.length && onPart) onPart();
-    await Promise.all(subs.map(s => epgSlot(async () => { const l = await pastEpg(s.x.list[0]).catch(() => []); s.srv = l; })));
+    await Promise.all(subs.map(s => epgSlot(async () => { const l = await pastEpg(s.v).catch(() => []); s.srv = l; })));
     done(true); return RPG.l;
   })();
   RPG.ld = job; try { return await job; } finally { if (RPG.ld === job) RPG.ld = null; }
@@ -6954,12 +7006,10 @@ async function renderReplay() {
   const draw = () => {
     if (!there()) return;
     const l = replayBuild(), foc = document.activeElement && document.activeElement.id === 'tvSearch', left = [...box.querySelectorAll('.rprow .vscroll')].map(x => x.scrollLeft);
-    RPG.shown = l; const card = p => replayCard(p, l.indexOf(p)), all = l.slice().sort((a, b) => b.start - a.start);
-    const y = +liveDay(Date.now()) - 864e5 * 1.5, recent = all.filter(p => +liveDay(p.start) > y);   // hier et aujourd'hui
+    RPG.shown = l; const all = l.slice().sort((a, b) => b.start - a.start);
     let h = tvTabs('replay') + '<div class="rpbar"><span class="hint">Les grosses émissions déjà passées, à revoir depuis le début.</span><button class="btn" data-mustedit>Mes émissions</button></div>';
     if (!l.length) h += `<div class="empty">${!RPG.n ? 'Aucune de vos grandes chaînes n\'a le replay sur cet abonnement.' : 'Aucune grosse émission trouvée dans les programmes passés de vos chaînes.'}</div>`;
-    else { h += tvRow('Dernières diffusées', (recent.length >= 4 ? recent : all).slice(0, 24).map(card), '', 1, true);
-      h += '<div class="tvflow">' + [...new Set(l.map(p => p.label))].map(n => tvRow(n, l.filter(p => p.label === n).map(card), '', 1, true)).join('') + '</div>'; }
+    else h += '<div class="tvflow">' + Object.keys(RCATS).map(n => tvRow(n, all.filter(p => replayCat(p) === n).map(p => replayCard(p, l.indexOf(p))), '', 1, true)).join('') + '</div>';
     box.innerHTML = h.replace(/class="hsec tvrow/g, 'class="hsec rprow tvrow'); box.querySelectorAll('.rprow .vscroll').forEach((x, i) => { if (left[i]) x.scrollLeft = left[i]; });
     setTimeout(() => { tvNolFill(); tvSeps(); }, 0); tvSearchKeep(foc);
   };
@@ -10509,6 +10559,7 @@ async function playMpv(c, t) {
   await dnsCheck(c.url); if (t !== token) return;
   const r = await M.play({ wait: c.vod ? 4 : liveWait(c), url: pxUrl(c.url), title: c.vod ? c.name : niceName(c), live: !c.vod, replay: !!c.replayOf, iptv: !c.vod || !!c.replayOf || /\/(movie|series)\//.test(c.url), start, vol: video.muted ? 0 : video.volume, alang: LS.get('pref.audio', 'fr'), slang: LS.get('pref.sub', 'off'), rect: mpvRect(), under: NAT, subArgs: NAT ? mpvSubArgs() : [] }).catch(e => ({ error: e.message }));
   if (t !== token) return;
+  if (c.replayOf && r && r.error && r.error !== 'remplacé') { rpNext(c, 'mpv : ' + r.error); return; }
   if (!r || r.error) { incident(c, 'mpv ne démarre pas : ' + ((r && r.error) || '?') + ' → lecteur de la page', 'mpv'); document.body.classList.remove('mpv', 'nat'); S.engine = ''; S.noMpv = c.url; S.noMpvAt = Date.now(); toast('Lecteur intégré indisponible (' + ((r && r.error) || '?') + ') : ancien lecteur'); S.retry = true; return play(c); }
   if (hwMode() !== 'auto-safe') mpvC(['set_property', 'hwdec', hwMode()]);
   /* torrent pas fini de télécharger : mpv lit loin devant (le téléchargement suit l'endroit lu) et, quand il rattrape le
@@ -10517,7 +10568,9 @@ async function playMpv(c, t) {
   /* film HDR sur un écran ordinaire : la mesure de luminosité image par image (hdr-compute-peak) déborde les cartes graphiques
      intégrées (mini PC) — image figée ou saccadée pendant que le son continue. Coupée : conversion fixe, bien plus légère */
   mpvC(['set_property', 'hdr-compute-peak', 'no']);
-  if (c.vod) setStatus(null); if (start > 0 && c.replayOf && start === rpOfs(c.replayOf)) toast('Début du programme (pub sautée : ' + fmtDur(start) + ')'); else if (start > 60) toast('Reprise à ' + fmtDur(start));
+  if (c.vod && !c.replayOf) setStatus(null);   // replay : attente affichée jusqu'à la première image, puis essais suivants (rpNext)
+  if (c.replayOf) setTimeout(() => { if (t === token && S.current === c && S.engine === 'mpv' && !(S.mpvSt.pos > 0)) rpNext(c, 'aucune image en 15 s'); }, 15000);
+  if (start > 0 && c.replayOf && start === rpOfs(c.replayOf)) toast('Début du programme (pub sautée : ' + fmtDur(start) + ')'); else if (start > 60) toast('Reprise à ' + fmtDur(start));
   mpvSync(); if (NAT) vbarUpdate();
   /* chaîne : attente affichée jusqu'à la première image ; rien au bout de 15 s APRÈS la réserve demandée à mpv → lecteur de la
      page (et ses autres qualités). Avant : 15 s en tout, alors qu'une chaîne qui coupe souvent fait attendre mpv jusqu'à 25 s
@@ -10565,11 +10618,14 @@ if (window.desktop && window.desktop.mpv) {
       else if (Date.now() - A.since > 3000 && Date.now() - (A.fix || 0) > 20000) { A.fix = Date.now(); A.since = 0;
         incident(c, 'son décalé de ' + (+st.avs).toFixed(1).replace('.', ',') + ' s → recalé', 'mpv'); mpvC(['seek', 0, 'relative+exact']); } }
     if (NAT && st.pos > 0 && !document.body.classList.contains('natready')) setTimeout(() => { if (S.engine === 'mpv') document.body.classList.add('natready'); }, 60);   // court : la vidéo était déjà là, cachée sous le noir
-    if (!c.vod && st.pos > 0 && $('#status .ldt')) setStatus(null);   // chaîne : première image
+    if ((!c.vod || c.replayOf) && st.pos > 0 && $('#status .ldt')) setStatus(null);
+    if (c.replayOf && st.pos > (c.rpLo || 0) + 3 && c.rpCh && !c.rpOk) { c.rpOk = true; RP.good.set(liveKey(c.replayOf), { ch: c.rpCh, php: c.rpPhp }); }   // chaîne : première image
     if (st.gamma && /pq|hlg/i.test(st.gamma)) { hdrColor(st.gamma); hdrSeen(c); }
     // informations du panneau ⓘ seulement : rien à redessiner
     if (Object.keys(st).every(k => MPV_INFO.has(k))) return;
     if (NAT) { if (st.tracks) { mpvSubFull(); renderTrackMenu(); } vodTick(); if (!st.tracks && !st.chapters) vbarUpdate(); }
+    // replay fini avant d'avoir commencé : essai suivant (sauf tout au bout de l'émission)
+    if (c.replayOf && c.rp && (st.eof || st.exit) && !c.rpOk && c.rp.end - c.rpSeg > 180e3) { rpNext(c, st.exit ? 'refusé par le serveur' : 'flux vide'); return; }
     if (st.eof || st.exit) {
       const realEnd = !!st.eof && !(c.vod && +S.mpvSt.dur > 300 && +S.mpvSt.pos < +S.mpvSt.dur - 120);
       if (S.mpvSt.pos > 30) { LS.set(posK(c.url), realEnd ? 0 : Math.floor(S.mpvSt.pos)); try { histTrack(c, realEnd); } catch (e) {} }
