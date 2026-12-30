@@ -37,15 +37,22 @@ jobs:
           path: wiki-cache
           key: wiki-${{ github.run_id }}
           restore-keys: wiki-
+      - name: Programmes passés des grandes chaînes (onglet Replay)
+        uses: actions/cache@v4
+        with:
+          path: past-cache
+          key: past-${{ github.run_id }}
+          restore-keys: past-
       - name: Agenda et guide des programmes
         run: |
+          mkdir -p past-cache
           curl -fsSL --retry 3 -A 'lecteur-iptv-agenda (franceinfoplanning.com)' -o guide.xml.gz https://xmltvfr.fr/xmltv/xmltv_fr.xml.gz
           python3 lecteur/scripts/build-agenda.py guide.xml.gz > agenda.json
           # deuxième source : grille de Canal+ pour les grandes chaînes (en cas d'échec, guide fait avec XML TV Fr seul)
           python3 lecteur/scripts/grab-canal.py > canal.json || echo '{}' > canal.json
           # troisième source : grille de SFR pour les autres chaînes (même repli)
           python3 lecteur/scripts/grab-sfr.py guide.xml.gz > sfr.json || echo '{}' > sfr.json
-          python3 lecteur/scripts/build-epg.py guide.xml.gz canal.json sfr.json > epg.json
+          python3 lecteur/scripts/build-epg.py guide.xml.gz canal.json sfr.json --past=past-cache/past.json > epg.json
           python3 -c "import json; d=json.load(open('epg.json')); n=len(d['ch']); print(n, 'chaînes dans le guide'); assert n > 100"
           python3 -c "import json; d=json.load(open('agenda.json')); n=len(d['events']); print(n, 'événements'); assert n > 20"
           # Top 10 Netflix en France (classements publiés par Netflix) ; en cas d'échec, l'appli garde les listes TMDB
@@ -57,7 +64,7 @@ jobs:
           elif timeout 900 python3 lecteur/scripts/build-wiki.py > wiki.new && python3 -c "import json; d=json.load(open('wiki.new')); print('Wikipédia', len(d['top']), 'titres', len(d['prix']), 'prix'); assert d['top'] or d['prix']"; then mv wiki.new wiki.json; mkdir -p wiki-cache; cp wiki.json wiki-cache/;
           elif [ -f wiki-cache/wiki.json ]; then cp wiki-cache/wiki.json wiki.json; echo 'Wikipédia indisponible : ancienne liste'; else echo '{}' > wiki.json; fi
           # Guide joint au fichier de l'agenda (même adresse, déjà servie par le serveur)
-          python3 -c "import json; a=json.load(open('agenda.json')); g=json.load(open('epg.json')); a['guide']={'at': g['at'], 'ch': g['ch'], 'k': g['k']}; n=json.load(open('netflix.json')); a['nfx']=n if n.get('week') else None; w=json.load(open('wiki.json')); a['wiki']=w if w.get('top') or w.get('prix') else None; json.dump(a, open('agenda.json','w'), ensure_ascii=False, separators=(',',':'))"
+          python3 -c "import json; a=json.load(open('agenda.json')); g=json.load(open('epg.json')); a['guide']={'at': g['at'], 'ch': g['ch'], 'k': g['k'], 'past': g['past']}; n=json.load(open('netflix.json')); a['nfx']=n if n.get('week') else None; w=json.load(open('wiki.json')); a['wiki']=w if w.get('top') or w.get('prix') else None; json.dump(a, open('agenda.json','w'), ensure_ascii=False, separators=(',',':'))"
       - name: Rangement sur le serveur Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

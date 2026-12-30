@@ -1,13 +1,15 @@
 # Guide des programmes du lecteur IPTV : à partir du guide TV libre XML TV Fr (https://xmltvfr.fr, ~400 chaînes accessibles
 # en France), garde pour chaque chaîne les programmes de 2 h avant à 30 h après maintenant, en JSON compact.
 # Plus complet que le guide du serveur de l'abonnement (souvent vide ou limité au titre).
-# Usage : python3 lecteur/scripts/build-epg.py fichier.xml.gz [canal.json] [sfr.json] > epg.json
+# Usage : python3 lecteur/scripts/build-epg.py fichier.xml.gz [canal.json] [sfr.json] [--past=historique.json] > epg.json
 #   sfr.json (facultatif, scripts/grab-sfr.py) : grille publiée par SFR, même rôle pour les chaînes que Canal+ ne couvre pas.
 #   canal.json (facultatif, scripts/grab-canal.py) : grille publiée par Canal+ pour une centaine de grandes chaînes. Quand elle
 #   est là, elle fait foi pour les titres et les horaires de ces chaînes ; XML TV Fr y ajoute résumés, images et thèmes.
 #   {"at": ms, "src": "...", "ch": {"TF1.fr": [[début s, fin s, titre, sous-titre, résumé, image, thème], ...]}, "k": {"tf1": "TF1.fr", ...}}
 # image : numéro d'image SFR (le plus courant, adresse recomposée par la page) ou adresse complète, '' sinon ;
 # thème : F film, S série, J jeunesse, P sport, I info, D documentaire, E divertissement, M magazine, X adultes, '' autre
+# "past" (si un 4e fichier est donné, historique gardé d'un passage à l'autre) : programmes des 8 derniers jours des grandes
+#   chaînes, même forme que "ch", hors films, séries, jeunesse et nuit (onglet Replay de l'appli).
 # "k" : noms simplifiés (identifiant du guide et nom affiché) → identifiant, pour retrouver la chaîne d'une liste IPTV.
 import gzip, io, json, re, sys, time, unicodedata
 import xml.etree.ElementTree as ET
@@ -89,14 +91,38 @@ def filler(l):
     k = max(span, key=span.get)
     return span[k] * 2 >= sum(span.values()) and span[k] / n[k] >= 3 * 3600 and next(p[2] for p in l if tkey(p[2]) == k)
 
+# Programmes passés des grandes chaînes (onglet Replay) : le guide n'en garde que 2 h ; chaque passage enregistre toute sa fenêtre
+# dans un fichier d'historique, complété par ce que XML TV Fr a encore des jours passés, et en ressort ce qui est terminé.
+PAST_CH = ['tf1', 'france2', 'france3', 'm6', 'canalplus', 'france5', 'tmc', 'w9', 'tfx', 'arte', 'parispremiere', 'lequipe', 'bfmtv', 'cnews', 'lci']
+PAST_DAYS = 8
+def past_programmes(path, ch, k, old, bad, now):
+    try: hist = json.load(open(path))
+    except Exception: hist = {}
+    lo, out, keep = now - PAST_DAYS * 86400, {}, {}
+    for name in PAST_CH:
+        cid = k.get(name)
+        if not cid: continue
+        cur = ch.get(cid, []); first = cur[0][0] if cur else now
+        have = [p for p in hist.get(cid, []) if lo <= p[0] and p[1] <= first + 60]
+        # jours d'avant l'historique (premier passage, passages manqués) : XML TV Fr, sans chevaucher ce qui est déjà gardé
+        have += [p for p in old.get(cid, []) if lo <= p[0] and p[1] <= first + 60 and (cid, day(p[0])) not in bad and not any(p[0] < q[1] and p[1] > q[0] for q in have)]
+        l = sorted(have + cur, key=lambda p: p[0]); keep[cid] = l
+        sel = [p for p in l if p[1] <= now and p[1] - p[0] >= 900 and p[6] not in ('F', 'S', 'J', 'X') and not 1 <= datetime.fromtimestamp(p[0], PARIS).hour < 6]
+        out[cid] = [p[:4] + [p[4][:160], p[5], p[6]] for p in sel]
+    json.dump(keep, open(path, 'w'), ensure_ascii=False, separators=(',', ':'))
+    print('replay :', ', '.join(f"{c} {len(l)}" + (' (depuis ' + day(l[0][0]) + ')' if l else '') for c, l in out.items()), file=sys.stderr)
+    return out
+
 def ts(v):
     return int(datetime.strptime(v, '%Y%m%d%H%M%S %z').timestamp())
 
 def main():
+    files = [a for a in sys.argv[2:] if not a.startswith('--')]
+    past_file = next((a[7:] for a in sys.argv[2:] if a.startswith('--past=')), '')
     raw = open(sys.argv[1], 'rb').read()
     now = int(time.time())
     lo, hi = now - 2 * 3600, now + 30 * 3600
-    names, ch, wide, sigs = {}, {}, {}, {}
+    names, ch, wide, sigs, old_days = {}, {}, {}, {}, {}
     for _, el in ET.iterparse(io.BytesIO(gzip.decompress(raw)), events=('end',)):
         if el.tag == 'channel':
             names[el.get('id')] = (el.findtext('display-name') or '').strip(); el.clear(); continue
@@ -113,6 +139,8 @@ def main():
             if r is not None and title:
                 for k2 in ((cid, tkey(title)), ('*', tkey(title))):
                     if k2 not in wide or r < wide[k2][0]: wide[k2] = (r, src)
+            if past_file and title and now - PAST_DAYS * 86400 <= start and end < lo:
+                old_days.setdefault(cid, []).append([start, end, title, (el.findtext('sub-title') or '').strip(), re.sub(r'\s+', ' ', (el.findtext('desc') or '').strip())[:300], src, theme(cats)])
             el.clear(); continue
         sub = (el.findtext('sub-title') or '').strip()
         desc = re.sub(r'\s+', ' ', (el.findtext('desc') or '').strip())
@@ -134,7 +162,7 @@ def main():
     # image et thème repris de XML TV Fr pour la même émission (même titre à 20 min près) ; au-delà de la fin de sa grille, la
     # suite de XML TV Fr
     taken = set()
-    for f in sys.argv[2:]:
+    for f in files:
         try: j = json.load(open(f)); cp, src, check = j.get('ch', {}), j.get('src', 'Canal+'), j.get('check')
         except Exception as e: print('grille', f, 'illisible :', e, file=sys.stderr); continue
         used, diff, skip = 0, [], []
@@ -180,7 +208,11 @@ def main():
         if n and n not in k and cid.endswith('.fr'): k[n] = cid
     for a, cid in ALIAS.items():
         if cid in ch: k[a] = cid
-    json.dump({'at': now * 1000, 'src': 'XML TV Fr (xmltvfr.fr)', 'ch': ch, 'k': k}, sys.stdout, ensure_ascii=False, separators=(',', ':'))
+    past = {}
+    if past_file:
+        try: past = past_programmes(past_file, ch, k, old_days, bad, now)
+        except Exception as e: print('replay : historique impossible :', e, file=sys.stderr)   # le guide passe avant
+    json.dump({'at': now * 1000, 'src': 'XML TV Fr (xmltvfr.fr)', 'ch': ch, 'k': k, 'past': past}, sys.stdout, ensure_ascii=False, separators=(',', ':'))
 
 if __name__ == '__main__':
     main()

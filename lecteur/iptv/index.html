@@ -815,6 +815,8 @@ body.hasmatch #nowScore{display:inline}
 #vodTrailer .trtag{position:absolute;left:10px;top:10px;font-size:11px;font-weight:500;padding:3px 8px;border-radius:6px;background:rgba(0,0,0,.7);color:#fff;pointer-events:none}
 body.homeview #channels,body.homeview #player{display:none}
 .tvrow .vscroll{gap:14px}
+.rpbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 2px 0}.rpbar .btn{flex:none}
+@media (max-width:430px){html .vtop.tvtabs:not(.sopen) .searchbar .sbl{display:none}}   /* quatre onglets : la loupe seule tient à côté */
 .tvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px 14px}.tvgrid .tvc{width:auto}
 .tvc{flex:none;width:272px;display:flex;flex-direction:column;gap:3px;text-align:left;color:var(--text);cursor:pointer;border-radius:12px;padding:0}
 .tvc .tvi{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:linear-gradient(135deg,var(--bg3),var(--bg2));border:.5px solid var(--border);transition:transform .18s,box-shadow .18s}
@@ -2380,10 +2382,10 @@ const BRAND_COLOR = { 'TF1': '#2563ff', 'France Télévisions': '#22a6ff', 'M6':
 function tvSeps() { document.querySelectorAll('.tvflow').forEach(fl => { let prev = null;
   fl.querySelectorAll(':scope>.tvrow').forEach(r => { r.classList.toggle('sepl', !!prev && r.classList.contains('few') && prev.classList.contains('few') && Math.abs(r.offsetTop - prev.offsetTop) < 4); prev = r; }); }); }
 addEventListener('resize', () => { clearTimeout(tvSeps.t); tvSeps.t = setTimeout(tvSeps, 150); });
-function tvRow(title, cards, sub, min) {
+function tvRow(title, cards, sub, min, plain) {
   if (cards.length < (min || 2)) return '';
   // marque connue : tuile ronde avec son logo en tête de rangée, à la place du titre (nom écrit si le logo ne charge pas)
-  const bl = brandLogo(title);
+  const bl = plain ? '' : brandLogo(title);
   const tile = bl ? `<div class="tbt" title="${esc(title)}"${BRAND_COLOR[title] ? ` style="--bc:${BRAND_COLOR[title]}"` : ''}><span><img src="${esc(bl)}" alt="${esc(title)}" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:this.alt}))"></span></div>` : '';
   return `<div class="hsec tvrow${bl ? ' hbt' : ''}${cards.length <= 3 ? ' few' : ''}">${bl ? `<h2 class="hbh"><img src="${esc(bl)}" alt="${esc(title)}" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode(this.alt))"></h2>` : `<h2>${esc(title)}${sub ? ` <small>${esc(sub)}</small>` : ''}</h2>`}<div class="vwrap"><button class="varr l" data-arr="-1" aria-label="Précédents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="vscroll">${tile}${cards.join('')}</div><button class="varr r" data-arr="1" aria-label="Suivants"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>`;
 }
@@ -2551,8 +2553,8 @@ async function tvCrests() {
   }
 }
 // Onglets de la TV ; l'Agenda en est un comme les autres : même page, même barre d'onglets, même recherche
-const TV_TABS = [['sport', 'Sport'], ['gen', 'Généralistes'], ['agenda', 'Agenda']];
-const tvTab = () => { const t = LS.get('dev.tvtab', 'sport'); return (window.TV_SIMPLE ? ['gen', 'sport'] : ['gen', 'sport', 'agenda']).includes(t) ? t : 'sport'; };
+const TV_TABS = [['sport', 'Sport'], ['gen', 'Généralistes'], ['agenda', 'Agenda'], ['replay', 'Replay']];
+const tvTab = () => { const t = LS.get('dev.tvtab', 'sport'); return (window.TV_SIMPLE ? ['gen', 'sport'] : ['gen', 'sport', 'agenda', 'replay']).includes(t) ? t : 'sport'; };
 /* Recherche (Films & séries, TV) : simple loupe à droite des onglets ; ouverte, elle prend toute la ligne (onglets masqués) */
 const SOPEN = { vod: false, tv: false }, PHONE_SB = () => matchMedia('(max-width:700px)').matches;   // loupe : téléphone seulement
 document.addEventListener('click', e => {
@@ -2605,6 +2607,7 @@ function renderHome() {
   let h = window.TV_SIMPLE ? '' : tvTabs(tab), sec = '';   // appli télé : pas d'onglets, Sport puis Généralistes à la suite
   if (tab !== S.tvShown) { if (S.tvShown) $('#home').scrollTop = 0; S.tvShown = tab; }   // autre onglet : depuis le haut
   if (tab === 'agenda') { renderAgenda(); return; }
+  if (tab === 'replay') { renderReplay(); return; }
   h += tvHero(fams, tab);   // en premier : même place dans Généralistes et Sport
   // (plus de rangée « Vos équipes » : leurs matchs sont dans la grande affiche et « À ne pas manquer »)
   h += window.TV_SIMPLE ? tvRows(fams, 'Sport') + tvRows(fams, 'Généralistes') : tvRows(fams, tab === 'sport' ? 'Sport' : 'Généralistes');
@@ -2881,7 +2884,7 @@ function mustIndex() {
 function mustEdit() {
   const m = document.createElement('div'); m.className = 'modal open'; m.style.zIndex = 90;
   m.innerHTML = `<div class="sheet mused" style="max-width:520px"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px"><h2 style="font-size:17px;margin:0">Émissions suivies</h2><button class="btn icon" data-x aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <p class="hint" style="margin:0 0 10px">Annoncées dans « À ne pas manquer aujourd'hui » dès qu'elles passent sur une de vos chaînes.</p>
+    <p class="hint" style="margin:0 0 10px">Ajoutées à l'onglet Replay dès qu'elles sont passées sur une de vos chaînes avec replay.</p>
     <div class="muc"></div><input class="field" type="text" placeholder="Chercher une émission (Quotidien, C à vous, Koh-Lanta…)" autocomplete="off" spellcheck="false" style="margin:8px 0 6px"><div class="mus"></div></div>`;
   document.body.appendChild(m);
   const i = m.querySelector('input'), box = m.querySelector('.mus'), chips = m.querySelector('.muc'), idx = mustIndex();
@@ -6687,6 +6690,111 @@ $('#homeInner').addEventListener('click', e => {
   else if (ev) { const [k, j] = ev.dataset.ev.split(':').map(Number), x = AGENDA.shown[k].tv[j]; play(x.list[0], x.list.slice(1)); }
 });
 setInterval(() => { if (document.body.classList.contains('homeview')) renderAgenda(); }, 60000);   // (seulement si l'onglet Agenda est ouvert)
+
+/* ---------- Onglet Replay : les grosses émissions des chaînes déjà diffusées, à relancer depuis leur début (replay du serveur de
+   l'abonnement). Programmes passés : guide (8 derniers jours des grandes chaînes, « past ») et serveur (pastEpg). Retenues :
+   les émissions de RSHOWS, vos émissions suivies (pref.musts), et le divertissement ou magazine du soir des grandes chaînes. */
+const RSHOWS = {
+  'TF1': "Star Academy|Koh-Lanta|The Voice|Danse avec les stars|Mask Singer|Sept à huit|Téléfoot|Les Enfoirés|Miss France|Ninja Warrior|Qui veut gagner des millions|Les 12 coups de Noël|Stars à nu|Qui sera le plus nul|Duos mystères|Canap 92|Le Grand Défi|LOL|NRJ Music Awards|Grands reportages|Reportages découverte|C'est Canteloup",
+  'France 2': "Envoyé spécial|Complément d'enquête|Cash investigation|Quelle époque|L'Heure de vérité|L'Événement|Taratata|N'oubliez pas les paroles|Le Floor|Les Enfants de la télé|13h15|20h30 le|Un dimanche à la campagne|La Ch'tite soirée|Prodiges|Téléthon|Le Téléthon|100% logique|Fort Boyard|Le Piano|Le plus grand cabaret|Les Victoires|Eurovision|Affaires sensibles|Au bout de l'enquête",
+  'France 3': "Des racines et des ailes|Secrets d'histoire|La Carte aux trésors|Faut pas rêver|Questions pour un champion|Samedi d'en rire|Enquêtes de région|Le Village préféré des Français|Le Monument préféré des Français",
+  'M6': "L'amour est dans le pré|Top Chef|La France a un incroyable talent|Le Meilleur Pâtissier|Pékin Express|Zone interdite|Capital|Enquête exclusive|Cauchemar en cuisine|66 minutes|E=M6|Mariés au premier regard|Qui veut être mon associé|Les Traîtres|Recherche appartement ou maison|Wanted|La Maison de tous les défis|Je déteste Cyril|Maison à vendre|La Meilleure Boulangerie de France|Nouvelle Star",
+  'Canal+': "Clique|Groland|En aparté|Le Cercle|L'Hebdo cinéma|Canal Football Club|Canal Champions Club|Canal Rugby Club|Late Football Club|Les Guignols|La Boîte à questions|Les César|Cérémonie des César",
+  'France 5': "C à vous|C dans l'air|C ce soir|C politique|C l'hebdo|C médiatique|La Grande Librairie|Le Monde en face|Échappées belles|Thalassa|Silence, ça pousse",
+  'TMC': "Quotidien|Canap|Burger Quiz|Martin Weill|90' enquêtes",
+  'W9': "Tout beau, tout n9uf|Tout beau, tout neuf|Enquête d'action|On connaît la chanson|Les Apprentis aventuriers|Les Cinquante|La Bataille des couples",
+  'TFX': "La Villa des coeurs brisés|Cleaners",
+  'Arte': "28 minutes|Karambolage|Le Dessous des cartes",
+  'Paris Première': "Les Grosses Têtes|La Revue de presse",
+  "L'Équipe": "L'Équipe du soir|L'Équipe de Greg",
+  'BFMTV': "Ligne rouge|BFMTV Ligne rouge",
+  'CNews': "L'Heure des pros|Face à l'info",
+  'LCI': "24h Pujadas|24 heures Pujadas" };
+const RAUTO = ['TF1', 'France 2', 'France 3', 'M6'];   // chaînes dont le divertissement ou magazine du soir est pris même s'il n'est pas dans la liste (nouveautés)
+const RPG = { pl: null, at: 0, l: null, ld: null, full: false };
+const rflat = t => norm(String(t || '').replace(/[œŒ]/g, 'oe')).replace(/[^a-z0-9]+/g, ' ').trim();
+const rmatch = names => { const M = names.map(n => [rflat(n), n]).filter(x => x[0]).sort((a, b) => b[0].length - a[0].length);
+  return t => { const k = rflat(t), m = M.find(x => k === x[0] || k.startsWith(x[0] + ' ')); return m ? m[1] : ''; }; };
+/* grosses émissions d'une chaîne parmi ses programmes passés (l : { title, sub, desc, img, th, start, end }) */
+function replayPick(label, l, now, days) {
+  const curated = rmatch((RSHOWS[label] || '').split('|')), mine = rmatch(mustShows()), out = []; let cur = null;
+  const flush = () => { if (cur && cur.end - cur.start >= 20 * 60e3) out.push(cur); cur = null; };
+  l.slice().sort((a, b) => a.start - b.start).forEach(p => {
+    if (p.end > now - RP_LAG * 1000 || p.start < now - days * 864e5) return;
+    const d = new Date(p.start), h = d.getHours() + d.getMinutes() / 60;
+    let sh = mine(p.title) || curated(p.title);
+    if (!sh && RAUTO.includes(label) && /[EM]/.test(p.th || '') && h >= 20.75 && h <= 21.75 && p.end - p.start >= 75 * 60e3) sh = p.title;
+    if (!sh || h >= 1 && h < 6.5) return;   // rediffusions de la nuit
+    // parties d'une même émission (« Quotidien, première partie », « Quotidien »…) : un seul bloc
+    if (cur && rflat(cur.sh) === rflat(sh) && p.start - cur.end <= 20 * 60e3) { cur.end = Math.max(cur.end, p.end); cur.title = cur.sh; cur.img = cur.img || p.img || ''; cur.desc = cur.desc || p.desc || ''; return; }
+    flush(); cur = { sh, title: p.title, sub: p.sub || '', desc: p.desc || '', img: p.img || '', start: p.start, end: p.end };
+  });
+  flush();
+  // rediffusion du même numéro (même sous-titre) : seule la première diffusion est gardée
+  const seen = new Set(); return out.filter(p => { if (!p.sub) return true; const k = rflat(p.sh + ' ' + p.sub); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+// liste affichée, refaite à chaque dessin (émissions suivies changées, émission qui vient de finir)
+function replayBuild() {
+  const now = Date.now();
+  return (RPG.l = (RPG.subs || []).flatMap(s => { const a = replayPick(s.x.label, s.g, now, s.d);
+    // le serveur complète le guide (jours plus anciens) ; la même émission à la même heure n'est gardée qu'une fois
+    const b = s.srv && s.srv.length ? replayPick(s.x.label, s.srv, now, s.d).filter(p => !a.some(q => rflat(q.sh) === rflat(p.sh) && p.start < q.end && p.end > q.start)) : [];
+    return a.concat(b).map(p => Object.assign(p, { label: s.x.label, c: s.x.list[0] })).sort((p, q) => q.start - p.start); }));
+}
+async function replayShows(onPart) {
+  if (RPG.l && RPG.full && RPG.pl === S.pl && Date.now() - RPG.at < 15 * 60e3) return RPG.l;
+  if (RPG.ld && RPG.ldPl === S.pl) return RPG.ld;
+  const pl = S.pl; RPG.ldPl = pl;
+  const job = (async () => {
+    if (!RP.ids) await replayLoad();
+    const G = await loadGuide().catch(() => null), subs = [];
+    homeIndex().forEach(f => f.subs.forEach(x => { if (f.sec === 'Généralistes' || RSHOWS[x.label]) { const d = archDays(x.list[0]); if (d) subs.push({ x, d }); } }));
+    const ord = Object.keys(RSHOWS), at = l => { const i = ord.indexOf(l); return i < 0 ? 99 : i; }; subs.sort((a, b) => at(a.x.label) - at(b.x.label));
+    const guide = c => { const id = G && !epgOff(c) && guideId(c, G); if (!id) return [];
+      const m = new Map(); ((G.past && G.past[id]) || []).concat(G.ch[id] || []).forEach(p => m.set(p[0], { title: p[2], sub: p[3] || '', desc: p[4] || p[3] || '', start: p[0] * 1000, end: p[1] * 1000, img: epgImg(p[5]), th: p[6] || '' })); return [...m.values()]; };
+    subs.forEach(s => { s.g = guide(s.x.list[0]); });
+    const done = full => { if (S.pl !== pl) return; RPG.pl = pl; RPG.at = Date.now(); RPG.subs = subs; RPG.full = full; RPG.n = subs.length; replayBuild(); };
+    done(false); if (RPG.l.length && onPart) onPart();
+    await Promise.all(subs.map(s => epgSlot(async () => { const l = await pastEpg(s.x.list[0]).catch(() => []); s.srv = l; })));
+    done(true); return RPG.l;
+  })();
+  RPG.ld = job; try { return await job; } finally { if (RPG.ld === job) RPG.ld = null; }
+}
+const rpDay = t => { const n = Math.round((liveDay(Date.now()) - liveDay(t)) / 864e5); return n === 0 ? "Aujourd'hui" : n === 1 ? 'Hier' : liveDay(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }).replace(/^./, x => x.toUpperCase()); };
+function replayCard(p, k) {
+  const logo = logoUrl(p.label) || p.c.logo || '', la = altAttr(logo, p.c.logo), im = p.img;
+  return `<button class="tvc" data-rshow="${k}" data-pk="${p.start}" title="${esc(p.title + (p.desc ? ' — ' + p.desc : ''))}">
+    <span class="tvi${im ? '' : ' nol'}">${im ? `<img class="ti" src="${esc(im)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="tviFit(this)" onerror="this.parentNode.classList.add('nol');this.remove()">` : ''}
+      <span class="tlg">${logo ? `<img src="${esc(logo)}"${la} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="logoFail(this,'rm!')">` : `<b>${esc(initials(p.label))}</b>`}</span>
+      <span class="tch">${logo ? `<img src="${esc(logo)}"${la} alt="" loading="lazy" referrerpolicy="no-referrer" data-n="${esc(p.label)}" onerror="logoFail(this,'nm!')">` : esc(p.label)}</span></span>
+    <span class="tvn">${esc(p.title)}</span><span class="tvs">${esc(rpDay(p.start) + ' · ' + hm(p.start) + ' · ' + fmtDur((p.end - p.start) / 1000))}</span></button>`;
+}
+async function renderReplay() {
+  const box = $('#homeInner'), pl = S.pl, there = () => S.pl === pl && tvTab() === 'replay' && document.body.classList.contains('homeview') && !document.body.classList.contains('vod');
+  if (!there()) return;
+  const draw = () => {
+    if (!there()) return;
+    const l = replayBuild(), foc = document.activeElement && document.activeElement.id === 'tvSearch', left = [...box.querySelectorAll('.rprow .vscroll')].map(x => x.scrollLeft);
+    RPG.shown = l; const card = p => replayCard(p, l.indexOf(p)), all = l.slice().sort((a, b) => b.start - a.start);
+    const y = +liveDay(Date.now()) - 864e5 * 1.5, recent = all.filter(p => +liveDay(p.start) > y);   // hier et aujourd'hui
+    let h = tvTabs('replay') + '<div class="rpbar"><span class="hint">Les grosses émissions déjà passées, à revoir depuis le début.</span><button class="btn" data-mustedit>Mes émissions</button></div>';
+    if (!l.length) h += `<div class="empty">${!RPG.n ? 'Aucune de vos grandes chaînes n\'a le replay sur cet abonnement.' : 'Aucune grosse émission trouvée dans les programmes passés de vos chaînes.'}</div>`;
+    else { h += tvRow('Dernières diffusées', (recent.length >= 4 ? recent : all).slice(0, 24).map(card), '', 1, true);
+      h += '<div class="tvflow">' + [...new Set(l.map(p => p.label))].map(n => tvRow(n, l.filter(p => p.label === n).map(card), '', 1, true)).join('') + '</div>'; }
+    box.innerHTML = h.replace(/class="hsec tvrow/g, 'class="hsec rprow tvrow'); box.querySelectorAll('.rprow .vscroll').forEach((x, i) => { if (left[i]) x.scrollLeft = left[i]; });
+    setTimeout(() => { tvNolFill(); tvSeps(); }, 0); tvSearchKeep(foc);
+  };
+  if (RPG.pl === pl && RPG.l) draw();
+  else { box.innerHTML = tvTabs('replay') + '<div class="spin" style="margin:40px auto"></div><p class="hint" style="text-align:center">Recherche des émissions en replay…</p>'; tvSearchKeep(false); }
+  if (RPG.pl === pl && RPG.full && Date.now() - RPG.at < 15 * 60e3) return;
+  try { await replayShows(draw); draw(); }
+  catch (e) { if (there() && !(RPG.pl === pl && RPG.l)) { box.innerHTML = tvTabs('replay') + '<div class="empty">Le serveur de l\'abonnement ne donne pas la liste des replays pour le moment.<br><br><button class="btn" data-rretry>Réessayer</button></div>'; tvSearchKeep(false); } }
+}
+$('#homeInner').addEventListener('click', e => {
+  if (tvTab() !== 'replay') return;
+  if (e.target.closest('[data-rretry]')) { renderReplay(); return; }
+  const b = e.target.closest('[data-rshow]'), p = b && (RPG.shown || [])[+b.dataset.rshow]; if (p) playReplay(p.c, { title: p.title, start: p.start, end: p.end });
+});
 
 /* ---------- Films & séries (VOD du serveur Xtream) façon Netflix : nouveautés, populaires, mieux notés, le meilleur de
    chaque service (Netflix, Apple TV, Disney+…), catégories. Seulement les catalogues en français (VF, VOSTFR). ---------- */
