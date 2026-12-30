@@ -6745,6 +6745,18 @@ const vodVars = it => (it.vars && it.vars.length ? it.vars : [{ id: it.id, ext: 
 const hdrMode = () => { const m = LS.get('dev.hdr', 'full'); return ['full', 'light', 'avoid'].includes(m) ? m : 'full'; };
 const HDR_RE = /\bhdr|dolby\s*vision|\bdv\b|\bhdr10/i;
 const isHdrVar = x => !!(x && (x.hdr || HDR_RE.test(x.cat || '') || (bySrv('vod.hdrv')[srvKey()] || {})[x.id]));
+/* Couleurs du HDR, dès que mpv connaît le type de l'image (mpv est relancé à chaque lecture : rien à remettre en SDR).
+   - HLG (chaînes UHD, comme France 2) : le blanc normal y vaut 203 nits. Il est affiché au même niveau que sur la version HD,
+     tout ce qui est en dessous reste tel quel, et seuls les reflets au-dessus sont adoucis (« mobius », coude à 85 %). Sortie
+     en image normale même si le HDR de Windows est allumé, comme la version HD. (Les courbes bt.2446a et spline gardent de la
+     place pour des reflets à 1000 nits : tout le reste devenait sombre et terne.)
+   - PQ (films) : réglages d'origine de mpv
+   Mesuré avec mpv 0.42 sur une image HD convertie en HLG : écart moyen avec l'original de 2 sur 255 (44 avec bt.2446a) */
+function hdrColor(g) {
+  const P = /hlg/i.test(g) ? [['target-colorspace-hint', 'no'], ['tone-mapping', 'mobius'], ['tone-mapping-linear-knee', 0.85], ['gamut-mapping-mode', 'relative']]
+    : [['tone-mapping', 'auto'], ['gamut-mapping-mode', 'auto']];
+  for (const [k, v] of [['hdr-reference-white', '203'], ...P]) mpvC(['set_property', k, v]);
+}
 function hdrSeen(c) {
   const m = /\/movie\/[^/]+\/[^/]+\/(\d+)\./.exec(c.url || ''); if (m) { const all = bySrv('vod.hdrv'), k = srvKey(), o = all[k] || (all[k] = {}); if (!o[m[1]]) { o[m[1]] = 1; LS.set('vod.hdrv', all); } }
   const mode = hdrMode(); if (mode === 'full' || S.hdrDone === c.url) return; S.hdrDone = c.url;
@@ -10267,7 +10279,7 @@ if (window.desktop && window.desktop.mpv) {
         incident(c, 'son décalé de ' + (+st.avs).toFixed(1).replace('.', ',') + ' s → recalé', 'mpv'); mpvC(['seek', 0, 'relative+exact']); } }
     if (NAT && st.pos > 0 && !document.body.classList.contains('natready')) setTimeout(() => { if (S.engine === 'mpv') document.body.classList.add('natready'); }, 60);   // court : la vidéo était déjà là, cachée sous le noir
     if (!c.vod && st.pos > 0 && $('#status .ldt')) setStatus(null);   // chaîne : première image
-    if (st.gamma && /pq|hlg/i.test(st.gamma)) hdrSeen(c);
+    if (st.gamma && /pq|hlg/i.test(st.gamma)) { hdrColor(st.gamma); hdrSeen(c); }
     // informations du panneau ⓘ seulement : rien à redessiner
     if (Object.keys(st).every(k => MPV_INFO.has(k))) return;
     if (NAT) { if (st.tracks) { mpvSubFull(); renderTrackMenu(); } vodTick(); if (!st.tracks && !st.chapters) vbarUpdate(); }
