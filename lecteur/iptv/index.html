@@ -9152,7 +9152,7 @@ document.addEventListener('mousedown', e => {
 $('#vodInner').addEventListener('focusin', e => { if (e.target.id === 'vodQ' && e.target.value.trim()) setTimeout(qsRender, 0); });
 $('#vodInner').addEventListener('keydown', e => {
   if (e.target.id !== 'vodQ') return;
-  if (e.key === 'Escape') { qsClose(); return; }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); vfExit(); return; }
   if (!QS.el) { if (e.key === 'Enter') qHistPut(e.target.value); return; }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = QS.list.length; QS.sel = (QS.sel + (e.key === 'ArrowDown' ? 1 : -1) + n + 1) % (n + 1) - (0); if (QS.sel === n) QS.sel = -1;
     QS.el.querySelectorAll('[data-qs]').forEach((b, i) => b.classList.toggle('on', i === QS.sel)); return; }
@@ -9226,7 +9226,7 @@ $('#vodInner').addEventListener('click', e => {
 /* ---------- Recherche avancée : filtres sous la recherche (type, genre, période, note, où le voir, durée).
    Avec un texte : les résultats trouvés sont triés (les affiches qui ne correspondent pas sont masquées). Sans texte : les
    filtres seuls explorent le catalogue TMDB (grille chargée au fil du défilement). Filtres gardés tant que la recherche
-   est ouverte ; un onglet ou « Effacer » les remet à zéro ---------- */
+   est ouverte et d'un onglet à l'autre ; « Effacer » ou la sortie de la recherche (vfExit) les remet à zéro ---------- */
 /* plusieurs choix possibles dans chaque filtre (sauf la note) : un titre passe s'il correspond à l'un d'eux */
 const VF = { k: '', g: [], p: [], n: 0, w: [], d: [], c: [], show: false };
 const VF_MULTI = ['g', 'p', 'w', 'd', 'c'];
@@ -9237,11 +9237,13 @@ const VF_P = [['2020', '2020 et après', 2020, 2100], ['2010', 'Années 2010', 2
 const VF_N = [[6, '6 et plus'], [7, '7 et plus'], [8, '8 et plus']];
 const VF_D = [['c', 'Moins de 1 h 30', 0, 89], ['m', '1 h 30 à 2 h', 90, 120], ['l', 'Plus de 2 h', 121, 999]];
 const vfActive = () => !!(VF.n || VF_MULTI.some(k => VF[k].length));
+const vfOn = () => !!(VF.show || V.q || vfActive() || (document.activeElement && document.activeElement.id === 'vodQ'));
+function vfSync() { const b = $('#vodInner .vfbar'), off = !vfOn(); if (b && b.classList.contains('off') !== off) b.classList.toggle('off', off); }
 function vfReset() { Object.assign(VF, { k: '', g: [], p: [], n: 0, w: [], d: [], c: [], show: false }); }
 const vfWhere = () => [['sub', 'Dans mon abonnement']].concat(TMDB_SVC.map(([n]) => [n, n]));
 function vfBar() {
   if (!LS.get('pref.tmdb', '')) return '';
-  const on = VF.show || V.q || vfActive() || (document.activeElement && document.activeElement.id === 'vodQ');
+  const on = vfOn();
   const lab = (base, v) => v ? `<b>${esc(v)}</b>` : base;
   // un choix : son nom ; plusieurs : le premier, puis « +2 »
   const nm = (k, l) => { const a = VF[k].map(v => (l.find(x => String(x[0]) === String(v)) || [])[1]).filter(Boolean); return a.length ? a[0] + (a.length > 1 ? ' +' + (a.length - 1) : '') : ''; };
@@ -9283,18 +9285,28 @@ document.addEventListener('click', e => {
   if (t.dataset.vft !== undefined) return vfSet('k', t.dataset.vft);
   if (t.dataset.vfm) { if (PM.el && PM.el.classList.contains('vfmenu') && PM.for === t.dataset.vfm) { pmClose(); return; } vfMenu(t); PM.for = t.dataset.vfm; return; }
   if (t.dataset.vfo) { const i = t.dataset.vfo.indexOf(':'); return vfSet(t.dataset.vfo.slice(0, i), t.dataset.vfo.slice(i + 1)); }
-  if (t.dataset.vfclr !== undefined) { vfReset(); VF.show = true; pmClose(); renderVod(); }
+  if (t.dataset.vfclr !== undefined) { vfReset(); VF.show = !!V.q; pmClose(); renderVod(); }
 }, true);
 // recherche ouverte : filtres montrés ; refermée vide (✕) sans filtre : rangés
 /* page redessinée pendant l'ouverture de la recherche (préparée avant le clic, sa barre de filtres était encore rangée) :
    barre remise dans l'état actuel avant d'être dessinée (avant : filtres montrés, cachés par la page qui arrivait, puis remontrés) */
-new MutationObserver(() => { const b = $('#vodInner .vfbar'); if (b && b.classList.contains('off') && (VF.show || V.q || vfActive() || (document.activeElement && document.activeElement.id === 'vodQ'))) b.classList.remove('off'); })
+new MutationObserver(vfSync)
   .observe(document.getElementById('vodInner'), { childList: true, subtree: true });
 document.addEventListener('focusin', e => { if (e.target.id === 'vodQ' && !VF.show) { VF.show = true; const b = $('#vodInner .vfbar'); if (b) b.classList.remove('off'); } });
 // clic sur Recherche, même sans rien taper : filtres montrés tout de suite (le champ ne prenait pas toujours la main au clic)
 document.addEventListener('pointerdown', e => { const sb = e.target.closest && e.target.closest('#vodInner .vtop .searchbar'); if (!sb || e.target.closest('.sbx')) return;
   VF.show = true; const b = $('#vodInner .vfbar'); if (b) b.classList.remove('off'); }, true);
-document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#vodInner .vtop .sbx') && !vfActive()) { VF.show = false; const b = $('#vodInner .vfbar'); if (b) b.classList.add('off'); } }, true);
+/* sortie de la recherche : ✕, Échap ou l'onglet déjà ouvert effacent texte et filtres ; un clic ailleurs, sans texte ni filtre choisi, range
+   les filtres (avant : sur ordinateur, rien ne les rangeait). Au clic et non à l'appui : la page ne bouge pas sous la souris */
+function vfExit() {
+  const had = V.q || vfActive(), i = $('#vodQ'); clearTimeout(vodQT); clearTimeout(vodQS); clearTimeout(vfSet.t);
+  V.q = ''; vfReset(); SOPEN.vod = false; pmClose(); qsClose(); if (i) { i.value = ''; i.blur(); const t = i.closest('.vtop'); if (t) t.classList.remove('sopen'); }
+  vfSync(); if (had) { $('#vod').scrollTop = 0; if (LOCALQ.includes(V.tab)) localQ(); renderVod(); }
+}
+document.addEventListener('click', e => { const t = e.target; if (!t.closest) return;
+  if (t.closest('#vodInner .vtop .sbx')) { vfExit(); return; }
+  if (!VF.show || t.closest('#vodInner .vtop .searchbar,.vfbar,.vfmenu,.qsug')) return;
+  setTimeout(() => { const i = $('#vodQ'); if (V.q || vfActive() || (i && i.value.trim())) return; VF.show = false; if (i && document.activeElement === i) i.blur(); vfSync(); }, 0); }, true);
 // détails TMDB d'un titre (genres, note, durée, plateformes en France), une requête par titre, gardés pour la session
 const VFD = new Map();
 function vfDet(it) {
@@ -9402,7 +9414,11 @@ async function vfDiscover(first) {
 }
 // onglet : allumé tout de suite et contenu effacé (ou page gardée affichée), puis la page se prépare
 function vodTab(t) {
-  if (t.classList.contains('on')) return; V.tab = t.dataset.tab; V.cat = null; if (V.tab === 'series') VF.d = [];   // recherche et filtres gardés : ils s'appliquent au nouvel onglet
+  // onglet déjà ouvert : sortie de la recherche (pas le clic qui suit l'appui venant de changer d'onglet)
+  if (t.classList.contains('on')) { if (Date.now() - (vodTab.at || 0) > 1000 && (V.q || vfActive() || VF.show)) vfExit(); return; }
+  vodTab.at = Date.now();
+  if (!V.q && !vfActive()) VF.show = false;
+  V.tab = t.dataset.tab; V.cat = null; if (V.tab === 'series') VF.d = [];   // recherche et filtres gardés : ils s'appliquent au nouvel onglet
   S.arrive = Date.now();   // nouvel onglet : rangées en cascade, comme à l'arrivée sur la page
   document.querySelectorAll('#vodInner .vtop [data-tab]').forEach(b => b.classList.toggle('on', b === t));
   $('#vodInner').querySelectorAll(':scope > :not(.vtop)').forEach(el => { el.style.transition = 'opacity .12s'; el.style.opacity = '0'; });
