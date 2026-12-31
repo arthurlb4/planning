@@ -4,6 +4,7 @@
 //   /probe?url=…                       durée, pistes audio, codec vidéo
 //   /remux?url=…&ss=…&a=…&v=copy|enc   film à partir de ss secondes, piste audio a
 //   /live?url=…                        chaîne en direct, son converti en AAC (Dolby non lu par Chromium)
+//   /adcut?f=…                        replay : pages de pub trouvées dans le fichier écrit par mpv
 //   …&via=vlc                          le flux arrive par VLC (serveurs qui refusent ffmpeg)
 const http = require('http');
 const fs = require('fs');
@@ -323,6 +324,49 @@ function torrentProxy(req, res) {
   }, e => { if (req.url.startsWith('/torrent/add')) tlog('ajout : moteur torrent indisponible (' + e.message + ')'); res.writeHead(502, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); });
 }
 
+/* Vrai début d'une émission en replay : les pubs françaises sont séparées par une courte image noire sans son. mpv écrit dans un
+   fichier ce qu'il a déjà reçu (« dump-cache » : pas de seconde connexion au serveur), ffmpeg y cherche ces coupures, puis le
+   fichier est effacé. Réponse : { ok, dur, breaks: [{ from, to, n, open }] } en secondes depuis le début du fichier ;
+   to = dernière coupure de la page de pub, open = la pub continue peut-être après la fin du fichier. */
+const CUT = { dir: path.join(os.tmpdir(), 'lecteur-mpv-cache'), busy: false };
+function cutNew() {
+  fs.mkdirSync(CUT.dir, { recursive: true });
+  for (const f of fs.readdirSync(CUT.dir)) if (/^adcut-\w+\.mkv$/.test(f)) { try { fs.unlinkSync(path.join(CUT.dir, f)); } catch (e) {} }   // restes d'une analyse interrompue
+  return path.join(CUT.dir, 'adcut-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.mkv');
+}
+function cutRun(ffmpeg, args) {
+  return new Promise(resolve => {
+    const ff = spawn(ffmpeg, ['-hide_banner', '-nostats', ...args, '-f', 'null', '-'], { windowsHide: true }); let t = '';
+    const tm = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 90000), end = () => { clearTimeout(tm); resolve(t); };
+    ff.stderr.on('data', d => { t += d; }); ff.on('close', end); ff.on('error', end);
+  });
+}
+// coupures (secondes) → pages de pub : au moins 4 coupures, séparées de 3 à 48 s (2 suffisent si la lecture a
+// commencé au milieu de la pub)
+function cutGroups(cuts, dur) {
+  const g = []; let c = null;
+  for (const t of cuts) { if (c && t - c.to <= 48) { if (t - c.to >= 3) c.n++; c.to = t; } else g.push(c = { from: t, to: t, n: 1 }); }
+  return g.filter(x => x.n >= (x.from < 48 ? 2 : 4)).map(x => ({ from: x.from, to: x.to, n: x.n, open: dur - x.to < 50 }));
+}
+async function adCut(ffmpeg, name) {
+  const f = path.join(CUT.dir, name);
+  try {
+    // mpv a fini d'écrire quand la taille ne bouge plus
+    let was = -1, same = 0; for (let k = 0; k < 60 && same < 3; k++) { await new Promise(r => setTimeout(r, 400)); let z = 0; try { z = fs.statSync(f).size; } catch (e) {} if (z && z === was) same++; else same = 0; was = z; }
+    if (same < 3) return { ok: false, err: 'fichier absent' };
+    // 1. le son, rapide : les silences
+    const a = await cutRun(ffmpeg, ['-i', f, '-map', '0:a:0', '-vn', '-af', 'silencedetect=n=-50dB:d=0.06']);
+    const d = a.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/), tm = [...a.matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)].pop(), h = m => m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0, dur = h(tm) || h(d);
+    const sil = [...a.matchAll(/silence_end:\s*([\d.]+)\s*\|\s*silence_duration:\s*([\d.]+)/g)].map(m => [+m[1] - +m[2], +m[1]]).filter(x => x[1] - x[0] < 4);
+    const near = cutGroups(sil.map(x => x[1]), dur); if (!near.length) return { ok: true, dur, breaks: [] };
+    // 2. l'image, seulement là où les silences se suivent comme dans une page de pub
+    const from = Math.max(0, near[0].from - 3), to = near[near.length - 1].to + 3;
+    const v = await cutRun(ffmpeg, ['-threads', '2', '-skip_frame', 'noref', '-ss', from.toFixed(2), '-t', (to - from).toFixed(2), '-i', f, '-map', '0:v:0', '-an', '-vf', 'scale=160:90:flags=neighbor,blackdetect=d=0.03:pix_th=0.12:pic_th=0.95']);
+    const blk = [...v.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)].map(m => [from + +m[1], from + +m[2]]);
+    return { ok: true, dur, breaks: cutGroups(sil.filter(s => blk.some(b => b[0] < s[1] + 0.3 && b[1] > s[0] - 0.3)).map(s => s[1]), dur) };
+  } finally { try { fs.unlinkSync(f); } catch (e) {} }
+}
+
 module.exports = function startRemux(ffmpeg, findVlc) {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
@@ -418,6 +462,13 @@ module.exports = function startRemux(ffmpeg, findVlc) {
       if (u.pathname === '/jwsim') { jwSimilar(u.searchParams.get('t') || '', u.searchParams.get('o') || '', +u.searchParams.get('tm') || 0, u.searchParams.get('k') === 's' ? 's' : 'm').then(j => j, e => ({ error: e.message })).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
       if (u.pathname === '/scnote') { scNote(u.searchParams.get('t') || '', u.searchParams.get('o') || '', +u.searchParams.get('y') || 0, u.searchParams.get('k') === 's' ? 's' : 'm').then(j => j, e => ({ error: e.message })).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
       if (u.pathname === '/sctop') { scTop(u.searchParams.get('k'), +u.searchParams.get('y'), u.searchParams.get('id'), u.searchParams.get('s')).then(j => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Access-Control-Allow-Origin', '*'); res.end(JSON.stringify(j)); }); return; }
+      if (u.pathname === '/adcut') {   // sans « f » : nom du fichier à donner à mpv ; avec : analyse
+        const f = u.searchParams.get('f') || '', out = o => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); };
+        if (CUT.busy || (f && !/^adcut-\w+\.mkv$/.test(f))) return out({ ok: false, err: 'occupé' });
+        if (!f) { try { const p = cutNew(); out({ ok: true, path: p, f: path.basename(p) }); } catch (e) { out({ ok: false, err: String(e.message) }); } return; }
+        CUT.busy = true; adCut(ffmpeg, f).catch(e => ({ ok: false, err: String(e.message) })).then(o => { CUT.busy = false; out(o); });
+        return;
+      }
       if (u.pathname === '/vlcinfo') { Promise.resolve(findVlc ? findVlc() : '').then(p => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ ok: !!p })); }); return; }
       const src = u.searchParams.get('url') || '';
       if (!/^https?:\/\//i.test(src)) { res.statusCode = 400; return res.end(); }
