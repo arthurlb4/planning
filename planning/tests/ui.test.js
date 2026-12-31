@@ -68,6 +68,12 @@ function mockApi(route) {
     // inscription éventuelle retirée : on teste l'app elle-même
     await p.evaluate(() => { const s = document.getElementById('setup'); if (s) s.remove(); if (!_aid) { _aid = 'p1'; _profs = { p1: S }; } render(); });
     ok('Calendrier affiché', await p.evaluate(() => document.querySelectorAll('#cal .dci[data-key]').length >= 28));
+    // Carte Paie : montant calculé par l'app même quand un bulletin est importé ; bulletin en repli si calcul impossible
+    { const r = await p.evaluate(() => { const ym = TODAY_YM, sb = S.bulletins, d = Object.assign({}, window._svD, { mym: ym });
+        S.bulletins = Object.assign({}, sb, { [ym]: { ym, brut: 1234.56, rap: [], nao: {} } });
+        const txt = o => { _renderSideV2(Object.assign({}, d, { paye_tc: o })); return document.querySelector('#side-v2 .sv2-pay').textContent.replace(/\s/g, ''); };
+        const a = txt({ configured: true, salQ: 1, heures: 1, total: 4321.98 }), b = txt({ configured: false }); S.bulletins = sb; render(); return [a, b]; });
+      ok('Paie : montant calculé, pas celui du bulletin', /Brutestimé/.test(r[0]) && /4321,98/.test(r[0]) && !/1234,56/.test(r[0]) && /Brutdubulletin.*1234,56/.test(r[1]), JSON.stringify(r)); }
     await p.evaluate(() => { try { Object.keys(localStorage).filter(k => k.startsWith('pl_lsig')).forEach(k => localStorage.removeItem(k)); } catch (e) {} return _lineSync(); });
     ok('Tableau Gestion : fichier original envoyé à part', await p.evaluate(async () => { await _rhUpload(new File([new Uint8Array([80, 75, 3, 4, 1, 2])], 'tableau.xlsx')); return !!(S.profile.rhFile && S.profile.rhFile.name === 'tableau.xlsx'); }) && SENT['/file/rh/save'] && SENT['/file/rh/save'].b64 === 'UEsDBAEC', JSON.stringify(SENT['/file/rh/save']));
     // Prime fixe : mois de début au choix, arrêt à partir d'un mois choisi

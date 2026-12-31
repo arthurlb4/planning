@@ -831,7 +831,8 @@ function _renderSideV2(d){window._svD=d; // repris par la page Suivi (téléphon
     +'<div onclick="event.stopPropagation();openMergedMoisModal('+d.mym+',2)" style="cursor:pointer">'
     +chips+'</div>'
     +'</div>';
-  // Paie versée ce mois-ci (inclut les variables du mois précédent)
+  // Paie du mois calculée par l'app (inclut les variables du mois précédent), même si un bulletin est importé ;
+  // le brut du bulletin ne sert que de repli quand le calcul est impossible (paie non configurée)
   var pt=d.paye_tc,brutOk=pt&&pt.configured&&pt.salQ&&pt.heures;
   var prevMn=(curM+11)%12;
   // Bulletin importé pour ce mois : son brut et l'état de la comparaison
@@ -840,8 +841,8 @@ function _renderSideV2(d){window._svD=d; // repris par la page Suivi (téléphon
   var _ico=_bst?(_bc.status==='ecart'?(_bulIgn(d.mym,_bc)?'':'<span title="Écart avec le calcul" style="color:'+_bst[1]+';font-size:15px">⚠</span>'):'<span title="Bulletin conforme" style="color:var(--green);font-size:16px;font-weight:700">✓</span>'):'';
   var paie='<div class="bloc clk" onclick="_openPayMonth('+d.mym+')">'
     +'<div class="sv2-t"><span>Paie <span style="text-transform:none;letter-spacing:0;font-size:.85em">• variables '+deMois(prevMn)+'</span></span></div>'
-    +'<div class="sv2-pay" style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><span class="sv2-lbl" style="font-size:11px">'+(_bu?'Brut du bulletin':'Brut estimé')+'</span>'
-    +'<span style="display:flex;align-items:baseline;gap:7px">'+_ico+'<span class="sv2-val" style="font-size:20px;color:'+(brutOk||_bu?'var(--gold-pay)':'var(--text3)')+'">'+(_bu?fmtEuro(_bu.brut):brutOk?fmtEuro(pt.total):'—')+'</span></span></div>'
+    +'<div class="sv2-pay" style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><span class="sv2-lbl" style="font-size:11px">'+(_bu&&!brutOk?'Brut du bulletin':'Brut estimé')+'</span>'
+    +'<span style="display:flex;align-items:baseline;gap:7px">'+_ico+'<span class="sv2-val" style="font-size:20px;color:'+(brutOk||_bu?'var(--gold-pay)':'var(--text3)')+'">'+(brutOk?fmtEuro(pt.total):_bu?fmtEuro(_bu.brut):'—')+'</span></span></div>'
     +'</div>';
   v2.innerHTML=soldes+heures+paie;
   // Primes sur une seule ligne : si elles débordent, on réduit leur taille juste ce qu'il faut
