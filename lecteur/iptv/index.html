@@ -815,7 +815,7 @@ body.hasmatch #nowScore{display:inline}
 #vodTrailer .trtag{position:absolute;left:10px;top:10px;font-size:11px;font-weight:500;padding:3px 8px;border-radius:6px;background:rgba(0,0,0,.7);color:#fff;pointer-events:none}
 body.homeview #channels,body.homeview #player{display:none}
 .tvrow .vscroll{gap:14px}
-.rpoff .tvi .ti,.rpoff .tvi .tlg{opacity:.38;filter:grayscale(.7)}.rpoff .tvn{color:var(--text2)}.rptop{margin-top:-40px}.rptop .hsec h2{padding-right:150px}
+.rptop{margin-top:-40px}.rptop .hsec h2{padding-right:150px}
 .rpcl{flex:none;width:112px;height:112px;border-radius:16px;background:rgba(255,255,255,.07);border:2px solid transparent;color:var(--text);font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:18px;cursor:pointer;transition:background .15s,border-color .15s}.rpcl img{max-width:100%;max-height:100%;object-fit:contain}.rpcl:hover{background:rgba(255,255,255,.13)}.rpcl.on{border-color:var(--text);background:rgba(255,255,255,.16)}
 @media (max-width:700px){.rpcl{width:84px;height:84px;padding:13px;border-radius:13px}}
 #rpAsk [hidden]{display:none}#rpAsk{position:absolute;width:max-content;left:50%;bottom:96px;transform:translateX(-50%);z-index:30;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:10px 12px 10px 18px;border-radius:22px;background:rgba(20,20,19,.92);color:#fff;font-size:14px}
@@ -7104,14 +7104,49 @@ function replayTile(p, k, v) {
       <span class="rpgo">${RP_PLAY}</span>${rpTor(k)}${v && v.length > 1 ? `<span class="rptb nb" role="button" tabindex="0" data-rshow="${esc(rpKey(p))}" title="Tous les numéros">${v.length} numéros<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span>` : ''}</span>
     <span class="tvn">${esc(v ? p.sh : d)}</span><span class="tvs">${esc(v ? d + ' · ' + sub : [sub, rpTxt(p)].filter(Boolean).join(' · '))}</span></button>`;
 }
-// grosse émission sans replay en ce moment : vignette atténuée, prochain passage si le guide le connaît (30 h)
+/* Grosse émission sans replay en ce moment : son dernier numéro en ligne est demandé aux indexeurs en coulisse (rpoScan), un clic le
+   lance. Sans torrent possible sur cet appareil : prochain passage si le guide le connaît (30 h) */
+const rpoP = b => ({ sh: b[0], title: b[0], label: b[1], sub: '', start: Date.now(), end: Date.now(), last: true });
+const rpoAll = () => { const o = LS.get('dev.rpo', {}); return o && typeof o === 'object' ? o : {}; };
+const rpoFresh = o => !!o && Date.now() - o.at < (o.ok ? 6 : 12) * 3600e3;
+const rpoLab = r => r.day ? new Date(r.day + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : r.n != null ? 'Saison ' + r.s + ' · épisode ' + r.n : 'Dernier numéro';
+function rpoTxt(b) {
+  const m = rmatch([b[0]]), nx = ((RPG.next || {})[b[1]] || []).find(p => m(p.title)), next = nx ? (nx.start <= Date.now() ? 'En ce moment' : 'Prochain : ' + dayLabel(nx.start).toLowerCase() + ' · ' + hm(nx.start)) : '';
+  if (!torOk() || !prwConf()) return next || 'Pas de replay en ce moment';
+  const o = rpoAll()[rflat(b[0])]; if (o && o.ok) return rpoLab(o) + (o.pub ? ' · ' + torAge(o.pub) : '');
+  if (RPO.cur === b[0]) return 'Recherche en torrent…';
+  return next || (o ? 'Introuvable en torrent' : 'En torrent');
+}
 function replayOff(b) {
-  const [sh, label, name] = b, m = rmatch([sh]), nx = ((RPG.next || {})[label] || []).find(p => m(p.title)), logo = logoUrl(label), now = Date.now();
-  const t = nx ? (nx.start <= now ? 'En ce moment' : 'Prochain : ' + dayLabel(nx.start).toLowerCase() + ' · ' + hm(nx.start)) : 'Pas de replay en ce moment';
-  return `<button class="tvc rpoff" data-roff="${esc(sh)}" data-pk="${esc(sh)}" title="${esc((name || sh) + ' : ' + t.toLowerCase())}"><span class="tvi${nx && nx.img ? '' : ' nol'}">${nx && nx.img ? `<img class="ti" src="${esc(nx.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="tviFit(this)" onerror="this.parentNode.classList.add('nol');this.remove()">` : ''}
+  const [sh, label, name] = b, m = rmatch([sh]), nx = ((RPG.next || {})[label] || []).find(p => m(p.title)), logo = logoUrl(label), t = rpoTxt(b), tor = torOk() && prwConf();
+  return `<button class="tvc rpoff" data-roff="${esc(sh)}" data-pk="${esc(sh)}" title="${esc((name || sh) + (tor ? ' : lire le dernier numéro en torrent' : ' : ' + t.toLowerCase()))}"><span class="tvi${nx && nx.img ? '' : ' nol'}">${nx && nx.img ? `<img class="ti" src="${esc(nx.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="tviFit(this)" onerror="this.parentNode.classList.add('nol');this.remove()">` : ''}
       <span class="tlg">${logo ? `<img src="${esc(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="logoFail(this,'rm!')">` : `<b>${esc(initials(label))}</b>`}</span>
-      <span class="tch">${logo ? `<img src="${esc(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-n="${esc(label)}" onerror="logoFail(this,'nm!')">` : esc(label)}</span></span>
+      <span class="tch">${logo ? `<img src="${esc(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-n="${esc(label)}" onerror="logoFail(this,'nm!')">` : esc(label)}</span>${tor ? `<span class="rpgo">${RP_PLAY}</span><span class="rptb">${RP_DL}Torrent</span>` : ''}</span>
     <span class="tvn">${esc(name || sh)}</span><span class="tvs">${esc(t)}</span></button>`;
+}
+/* Une émission à la fois, tant que l'onglet est ouvert ; réponse gardée 6 h (12 h si introuvable). Mêmes garde-fous que les
+   recommandations : VPN, plafond par jour, arrêt si Prowlarr refuse, et priorité à ce que l'utilisateur lance lui-même. */
+const RPO = { run: false, cur: '', skip: new Set() };
+async function rpoScan(off) {
+  RPO.off = off; if (RPO.run) return; RPO.run = true;
+  const here = () => tvTab() === 'replay' && document.body.classList.contains('homeview') && !document.body.classList.contains('vod');
+  const busy = () => TOR.busyPlay || (S.current && S.current.pending) || document.querySelector('.rptm');
+  const show = b => { const e = [...document.querySelectorAll('#homeInner .rpoff')].find(x => x.dataset.roff === b[0]); if (e) e.querySelector('.tvs').textContent = rpoTxt(b); };
+  try {
+    while (here() && ixOn()) {
+      const b = RPO.off.find(x => !RPO.skip.has(x[0]) && !rpoFresh(rpoAll()[rflat(x[0])])); if (!b) break;
+      if (busy()) { await new Promise(z => setTimeout(z, 3000)); continue; }
+      const day = new Date().toDateString(), dc = LS.get('dev.ixday', {}) || {}; if (dc.d !== day) { dc.d = day; dc.n = 0; } if (dc.n >= IX_DAY) break; dc.n++; LS.set('dev.ixday', dc);
+      RPO.cur = b[0]; show(b);
+      try {
+        const R = await rptFind(Object.assign(rpoP(b), { bg: true })), x = R.l.find(z => z._r.lv > 0), o = rpoAll();
+        // indexeur muet et rien trouvé : pas de conclusion, seulement plus tard
+        if (x || !R.raw.mute.length) { o[rflat(b[0])] = x ? { at: Date.now(), ok: 1, day: x._r.day, s: x._r.s, n: x._r.n, pub: x.publishDate || '' } : { at: Date.now(), ok: 0 }; LS.set('dev.rpo', o); if (!x) RPO.skip.add(b[0]); }
+        else RPO.skip.add(b[0]);
+      } catch (e) { RPO.skip.add(b[0]); }
+      RPO.cur = ''; show(b); await new Promise(z => setTimeout(z, 1500));
+    }
+  } finally { RPO.run = false; RPO.cur = ''; }
 }
 // page d'une émission : bandeau avec le dernier numéro, les autres en vignettes dessous
 function replayShow(v, l) {
@@ -7137,6 +7172,7 @@ async function renderReplay() {
     // 1. grosses émissions, avec ou sans replay  2. chaînes (filtre)  3. une rangée par catégorie
     const by = new Map(); shows.forEach(v => by.set(v[0].label + '|' + rflat(v[0].sh), v));
     const on = [], off = []; RBIG.forEach(b => { const v = by.get(b[1] + '|' + rflat(b[0])); if (v) on.push(v); else off.push(b); });
+    { const o = rpoAll(), n = b => { const x = o[rflat(b[0])]; return !x ? 1 : x.ok ? 0 : 2; }; off.sort((a, b) => n(a) - n(b)); }   // trouvées en torrent d'abord, introuvables à la fin
     on.sort((a, b) => b[0].start - a[0].start); const tile = v => replayTile(v[0], l.indexOf(v[0]), v);
     const lg = c => { const u = logoUrl(c), x = l.find(p => p.label === c), a = (x && x.c.logo) || ''; return u || a ? `<img src="${esc(u || a)}"${altAttr(u || a, a)} alt="" loading="lazy" referrerpolicy="no-referrer" data-n="${esc(c)}" onerror="logoFail(this,'nm!')">` : esc(c); };
     const left = [...box.querySelectorAll('.vscroll')].slice(0, 2).map(x => x.scrollLeft);
@@ -7148,6 +7184,7 @@ async function renderReplay() {
       h += '<div class="tvflow">' + Object.keys(RCATS).map(n => tvRow(n, vis.filter(v => replayCat(v[0]) === n).map(tile), '', 1, true)).join('') + '</div>';
     }
     box.innerHTML = h; [...box.querySelectorAll('.vscroll')].slice(0, 2).forEach((x, i) => { if (left[i] && !box.querySelector('.rphero')) x.scrollLeft = left[i]; }); setTimeout(tvSeps, 0); setTimeout(tvNolFill, 0); tvSearchKeep(foc);
+    if (RPG.full && off.length && torOk() && prwConf()) rpoScan(off).catch(() => {});
   };
   if (RPG.pl === pl && RPG.l) draw();
   else { box.innerHTML = tvTabs('replay') + '<div class="spin" style="margin:40px auto"></div><p class="hint" style="text-align:center">Recherche des émissions en replay…</p>'; tvSearchKeep(false); }
@@ -7160,7 +7197,8 @@ $('#homeInner').addEventListener('click', e => {
   if (e.target.closest('[data-rretry]')) { renderReplay(); return; }
   const home = $('#home'), go = top => { renderReplay(); home.scrollTop = top; };
   const ch = e.target.closest('[data-rch]'); if (ch) { RPG.ch = RPG.ch === ch.dataset.rch ? '' : ch.dataset.rch; go(home.scrollTop); return; }   // même logo : toutes les chaînes
-  const of = e.target.closest('[data-roff]'); if (of) { toast('« ' + of.querySelector('.tvn').textContent + ' » : pas de replay en ce moment, elle n\'est pas passée ces derniers jours'); return; }
+  const of = e.target.closest('[data-roff]'); if (of) { const b = RBIG.find(x => x[0] === of.dataset.roff); if (b && torOk() && prwConf()) { rptOpen(rpoP(b), true); return; }
+    toast('« ' + of.querySelector('.tvn').textContent + ' » : pas de replay en ce moment, elle n\'est pas passée ces derniers jours'); return; }
   if (RPG.show && e.target.closest('[data-rback],.chip.on[data-tvt="replay"]')) { RPG.show = ''; go(RPG.top || 0); return; }   // retour à la même hauteur
   const t = e.target.closest('[data-rshow]'); if (t) { RPG.top = home.scrollTop; RPG.show = t.dataset.rshow; go(0); return; }
   const b = e.target.closest('[data-rtor],[data-rtls],[data-rplay]'), p = b && (RPG.shown || [])[+(b.dataset.rtor || b.dataset.rtls || b.dataset.rplay)]; if (!p) return;
@@ -7200,13 +7238,15 @@ function rptMatch(x, p, ep) {
   const t = R0.t; if (/(^| )(us|uk|au|nz|usa)( |$)/.test(t)) return null;
   const tg = x._t || (x._t = torTags(x.title)), fr = !!tg.l, day = rptDate(t) || rptDate(rflat(x.title)), se = /(?:^| )s(\d{1,4}) ?e(\d{1,4})|(?:^| )(\d{1,2})x(\d{2,3})(?= |$)/.exec(t), sp = se ? null : /(?:^| )(?:s|saison )(\d{1,2})(?= |$)/.exec(t);
   const s = se ? +(se[1] || se[3]) : sp ? +sp[1] : null, n = se ? +(se[2] || se[4]) : null, o = { day, s, n, lv: 0, fr };
+  // mots entre le nom et le numéro : « The Voice Kids S10E05 »
+  if (se || sp) o.mid = t.slice(0, (se || sp).index).replace(/\b((19|20)\d\d|fr|france)\b/g, '').trim();
   // mots avant le nom, autres que la chaîne, et pas de date : autre émission (« Le Journal Quotidien »)
   if (R0.d && !day && !rflat(x.title).startsWith(rflat(p.label || '-') + ' ')) return null;
   if (!fr && !day) return o;   // langue non indiquée : peut-être la version étrangère (The Voice, Top Chef…), jamais proposée comme « cette émission »
   if (day) { o.lv = day === rptDay(p.start) ? 2 : 0; return o; }
   if (ep && s === ep.s && (n === ep.n || n == null)) {
-    // mots entre le nom et le numéro (« The Voice Kids S10E05 ») : pas forcément la même émission
-    const mid = t.slice(0, (se || sp).index).replace(/\b((19|20)\d\d|fr|france)\b/g, '').trim(); o.lv = mid ? 1 : 2; return o; }
+    o.lv = o.mid ? 1 : 2;   // « The Voice Kids » : pas forcément la même émission
+    return o; }
   const W = rflat(p.sub).split(' ').filter(z => z.length > 3), T = new Set(t.split(' '));
   if (W.length > 1 && W.filter(z => T.has(z)).length >= W.length * .7) { o.lv = 2; return o; }
   const pub = Date.parse(x.publishDate || '') || 0; if (!sp && pub >= p.start && pub <= p.end + 30 * 3600e3) { o.lv = 1; o.pub = true; }
@@ -7236,6 +7276,7 @@ const rptLimit = (pr, ms, v) => Promise.race([pr, new Promise(z => setTimeout(()
 /* Publications numérotées sans date (« Quotidien.S11E70 ») : le plus grand numéro va à la dernière diffusion, le précédent à celle
    d'avant, et ainsi de suite, à condition d'avoir été mis en ligne après elle (48 h au plus). Bon numéro connu (TMDB) : lui seul. */
 function rptNum(l, p) {
+  if (p.last) return rptLast(l);
   const by = new Map(), known = l.some(x => x._r.lv === 2 && x._r.n != null), key = r => r.s * 1e4 + r.n;
   l.forEach(x => { const r = x._r, t = Date.parse(x.publishDate || '') || 0; if (r.n == null || r.day || !r.fr || !t) return; const k = key(r); if (!by.has(k) || t < by.get(k)) by.set(k, t); });
   const A = new Map([[p.start, p.end]]); (RPG.l || []).forEach(q => { if (rflat(q.sh) === rflat(p.sh || p.title)) A.set(q.start, q.end); });
@@ -7243,8 +7284,15 @@ function rptNum(l, p) {
   [...A].sort((a, b) => b[0] - a[0]).forEach(([st, en]) => { if (st < p.start) return; const j = N.findIndex((z, k) => k >= i && z[1] >= st && z[1] <= en + 48 * 3600e3); if (j < 0) return; i = j + 1; if (st === p.start) mine = N[j][0]; });
   l.forEach(x => { const r = x._r; if (r.n == null || r.day || !r.fr || r.lv === 2 || !(r.pub || r.num || r.lv === 0)) return; const ok = !known && key(r) === mine; r.num = r.num || ok; r.lv = ok ? 1 : 0; });
 }
+/* « Dernier numéro » (p.last) : parmi les publications françaises, le jour le plus récent ou le plus grand numéro (celui des deux
+   mis en ligne en dernier). Saisons complètes laissées dans la liste, jamais lancées d'elles-mêmes. */
+function rptLast(l) {
+  const pub = x => Date.parse(x.publishDate || '') || 0, c = l.filter(x => !x._r.mid && x.seeders >= 1), top = (a, k) => a.reduce((m, x) => !m || k(x) > k(m) ? x : m, null);
+  const D = top(c.filter(x => x._r.day && x._r.day <= rptDay(Date.now())), x => x._r.day), N = top(c.filter(x => !x._r.day && x._r.fr && x._r.n != null), x => x._r.s * 1e4 + x._r.n), b = D && N ? (pub(D) >= pub(N) ? D : N) : D || N;
+  l.forEach(x => { const r = x._r; r.lv = b && !r.mid && (b._r.day ? r.day === b._r.day : !r.day && r.fr && r.s === b._r.s && r.n === b._r.n) ? 1 : 0; if (r.lv && r.n != null && !r.day) r.num = true; });
+}
 async function rptFind(p, q, onPart, stop) {
-  const key = q ? 'q|' + rflat(q) : rflat(p.sh || p.title) + '|' + p.start, c0 = RPT.get(key); if (c0 && Date.now() - c0.at < (c0.l.some(x => x._r.lv) ? 3600e3 : 300e3)) return c0;
+  const key = q ? 'q|' + rflat(q) : rflat(p.sh || p.title) + '|' + (p.last ? 'der' : p.start), c0 = RPT.get(key); if (c0 && Date.now() - c0.at < (c0.l.some(x => x._r.lv) ? 3600e3 : 300e3)) return c0;
   if (!vpnOk()) throw new Error(vpnMsg());
   const c = prwConf(); if (!c) throw new Error('Prowlarr n\'est pas relié');
   IX.hold = Date.now() + RPT_MS;   // Prowlarr libre pendant cette recherche
@@ -7257,7 +7305,8 @@ async function rptFind(p, q, onPart, stop) {
   const I = Array.isArray(ixs) ? ixs.filter(x => x.enable && (x.protocol || 'torrent') === 'torrent') : [{ id: 0, name: 'Prowlarr' }];
   if (!I.length) throw new Error('aucun indexeur torrent actif dans Prowlarr');
   const learn = (LS.get('dev.rptq', {}) || {})[rflat(name)];   // nom seul (publications numérotées) : demandé en premier s'il a marché la dernière fois
-  const Q = q ? [q] : (learn ? [name] : []).concat(ep ? [name + ' S' + pad2(ep.s) + 'E' + pad2(ep.n)] : []).concat(name + ' ' + rptDay(p.start).replace(/-/g, ' '), name + ' ' + rptDay(p.start).split('-').reverse().join(' '), sea ? name + ' S' + pad2(sea) : [], name,
+  const ms = p.bg ? 15000 : RPT_MS;
+  const Q = q ? [q] : p.last ? [name].concat(sea ? name + ' S' + pad2(sea) : []) : (learn ? [name] : []).concat(ep ? [name + ' S' + pad2(ep.s) + 'E' + pad2(ep.n)] : []).concat(name + ' ' + rptDay(p.start).replace(/-/g, ' '), name + ' ' + rptDay(p.start).split('-').reverse().join(' '), sea ? name + ' S' + pad2(sea) : [], name,
     // rien trouvé et émission récente : dernières sorties de l'indexeur (sa recherche par nom peut ne pas la donner)
     Date.now() - p.end < 4 * 864e5 ? '' : []).filter((w, i, a) => a.indexOf(w) === i);
   const res = () => { rptNum(l, p); l.sort((a, b) => b._r.lv - a._r.lv || (a._r.lv ? torScore(b, g) - torScore(a, g) : !!b._r.fr - !!a._r.fr || (Date.parse(b.publishDate) || 0) - (Date.parse(a.publishDate) || 0)));
@@ -7265,7 +7314,7 @@ async function rptFind(p, q, onPart, stop) {
       out: out.sort((a, b) => (Date.parse(b.publishDate) || 0) - (Date.parse(a.publishDate) || 0)).slice(0, 40) }; };
   let left = I.length;
   await Promise.all(I.map(async ix => {
-    const signal = sig(RPT_MS); let done = false;
+    const signal = sig(ms); let done = false;
     let hit = false;
     for (const w of Q) {
       if (hit) break;   // trouvée dans cet indexeur : pas d'autre demande
@@ -7283,7 +7332,7 @@ async function rptFind(p, q, onPart, stop) {
     left--; if (left && onPart && !(stop && stop.aborted)) onPart(res(), left);
   }));
   if (!raw.ok && raw.err) throw raw.err;
-  if (!raw.ok) throw new Error('aucun indexeur n\'a répondu en ' + RPT_MS / 1000 + ' s (Prowlarr › Indexers : bouton de test)');
+  if (!raw.ok) throw new Error('aucun indexeur n\'a répondu en ' + ms / 1000 + ' s (Prowlarr › Indexers : bouton de test)');
   const o = res(); if ((!raw.mute.length || o.l.some(x => x._r.lv > 0)) && !(stop && stop.aborted)) RPT.set(key, o); return o;
 }
 /* Torrent d'une émission en un clic : la meilleure version part toute seule dès qu'elle est trouvée (auto) ; « Choisir la version »,
@@ -7303,13 +7352,13 @@ function rptOpen(p, auto) {
   const spin = t => `<div class="rpw"><div class="spin"></div><span>${t}</span></div>`;
   const html = left => {
     const by = v => R.l.filter(x => x._r.lv === v), w = R.raw, n = w.n, best = by(2).concat(by(1));
-    const none = left || best.length || (R.q && R.l.length) ? '' : `<p class="hint">${R.q ? 'Aucun résultat pour « ' + esc(R.q) + ' »' : 'Cette émission n\'est pas dans vos indexeurs' + (Date.now() - p.end < 864e5 ? ' pour le moment (souvent mise en ligne quelques heures après la diffusion)' : '')}. ${n ? n + ' résultat' + (n > 1 ? 's' : '') + ' reçu' + (n > 1 ? 's' : '') + (R.l.length ? '' : ', aucun à ce nom') : 'Vos indexeurs n\'ont rien renvoyé'}.</p>`;
+    const none = left || best.length || (R.q && R.l.length) ? '' : `<p class="hint">${R.q ? 'Aucun résultat pour « ' + esc(R.q) + ' »' : 'Cette émission n\'est pas dans vos indexeurs' + (!p.last && Date.now() - p.end < 864e5 ? ' pour le moment (souvent mise en ligne quelques heures après la diffusion)' : '')}. ${n ? n + ' résultat' + (n > 1 ? 's' : '') + ' reçu' + (n > 1 ? 's' : '') + (R.l.length ? '' : ', aucun à ce nom') : 'Vos indexeurs n\'ont rien renvoyé'}.</p>`;
     return none + (R.q ? R.l.map(row).join('') : best.map(row).join('') + (left ? '' : more('Autres numéros', by(0), !best.length) + more('Autres résultats', R.out || [], !R.l.length)))
       + (left ? spin('Recherche…') : '') + (!left && w.mute.length ? `<p class="hint" style="margin-top:12px">Sans réponse : ${esc(w.mute.join(', '))}. <button class="btn sm" data-rtre>Réessayer</button></p>` : '')
       + (left ? '' : `<form class="rptq"><input class="field" type="text" value="${esc(R.q || p.sh || p.title)}" aria-label="Recherche libre dans vos indexeurs" autocomplete="off" spellcheck="false"><button class="btn">Chercher</button></form>`);
   };
   const launch = (x, bad) => {
-    const name = R.q || x._r.lv < 0 ? cleanTitle(x.title) : x._r.lv ? (p.sh || p.title) + ' · ' + rpDay(p.start) : R.g.tm.name + ' · ' + lab(x), day = x._r.day || rptDay(p.start), ep = x._r.n != null ? { s: x._r.s, n: x._r.n } : x._r.lv > 0 ? R.ep : null, keep = R;
+    const name = R.q || x._r.lv < 0 ? cleanTitle(x.title) : x._r.lv ? (p.sh || p.title) + ' · ' + (p.last ? lab(x) : rpDay(p.start)) : R.g.tm.name + ' · ' + lab(x), day = x._r.day || (p.last ? '-' : rptDay(p.start)), ep = x._r.n != null ? { s: x._r.s, n: x._r.n } : x._r.lv > 0 ? R.ep : null, keep = R;
     if (x._r.lv > 0) { const o = LS.get('dev.rptq', {}) || {}, k = rflat(p.sh || p.title); if (!!o[k] !== !!x._r.num) { if (x._r.num) o[k] = 1; else delete o[k]; LS.set('dev.rptq', o); } }
     if (vpnOk()) close();
     const abc = v => v.slice().sort((c, d) => c.name.localeCompare(d.name, 'fr', { numeric: true }));
@@ -7331,7 +7380,7 @@ function rptOpen(p, auto) {
     try { const o = await rptFind(p, load.q, part => { if (!mine()) return; R = part; if (!tryGo() && !auto) paint(html(1)); }, ac.signal); if (!mine()) return; R = o; if (tryGo(true)) return; auto = false; paint(html(0)); }
     catch (e) { if (mine()) { auto = false; paint(`<p class="err">${esc(e.message || e)}</p><button class="btn" data-rtre>Réessayer</button>`); } }
   };
-  m.innerHTML = `<div class="sheet"><div class="rphd"><div><h2>${esc(p.sh || p.title)}</h2><p class="hint">${esc(rpDay(p.start) + ' · ' + hm(p.start))}</p></div><button class="btn icon" data-x aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="rptl"></div></div>`;
+  m.innerHTML = `<div class="sheet"><div class="rphd"><div><h2>${esc(p.sh || p.title)}</h2><p class="hint">${esc(p.last ? 'Dernier numéro en ligne' : rpDay(p.start) + ' · ' + hm(p.start))}</p></div><button class="btn icon" data-x aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="rptl"></div></div>`;
   document.body.appendChild(m); m.querySelector('[data-x]').focus({ preventScroll: true });
   m.addEventListener('submit', e => { e.preventDefault(); const q = m.querySelector('.rptq input').value.trim(); if (q) load(q); });
   m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
