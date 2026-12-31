@@ -1066,6 +1066,10 @@ h2.hbh{display:none}   /* titre en petit logo : style verre seulement (l'origina
 .fnt{flex:none;width:76px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}.fnt small{display:block;font-size:11.5px;font-weight:500;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fnr.live .fnt small{color:#ff6a63}
 .fnm .lg{flex:none;width:44px;height:28px;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text3)}.fnm .lg img{max-width:100%;max-height:100%;object-fit:contain}
 .fnm .m{min-width:0;flex:1}.fnm .m>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fnm .m b{font-size:14.5px;font-weight:500}.fnm .m small{font-size:12px;color:var(--text3)}
+.fnl{align-items:start}.fng{min-width:0;border-radius:12px;transition:background .2s}.fng.on{background:rgba(255,255,255,.04)}
+.fnc{flex:none;width:18px;height:18px;margin-right:8px;fill:none;stroke:var(--text3);stroke-width:2;transition:transform .2s var(--ease)}.fnr:hover .fnc{stroke:var(--text)}.fng.on .fnc{transform:rotate(180deg)}
+.fngl{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .22s var(--ease),visibility .22s}.fng.on>.fngl{grid-template-rows:1fr;visibility:visible}.fngl>div{min-height:0;overflow:hidden}
+@media (prefers-reduced-motion:reduce){.fngl,.fnc{transition:none}}
 .fnm>.pli{width:17px;height:17px;margin-right:8px;color:var(--text3)}.fnr:hover>.fnm>.pli{color:var(--text)}
 .fnm>.sco{flex:none;text-align:right;font-size:14px}.fnm>.sco i{display:block;font-size:11px;color:var(--text3)}
 #remBox{position:fixed;right:20px;top:20px;z-index:95;display:flex;flex-direction:column;gap:10px;width:min(380px,calc(100vw - 40px))}
@@ -2725,22 +2729,40 @@ function remTick() {
 }
 setInterval(remTick, 10e3);
 // une ligne : match ou émission (recherche TV, « Vos rappels »)
-function fnRow(e, sub) {
+function fnRow(e, sub, inG) {
   const live = e.start <= Date.now(), r = remOf(e), k = remKey(r), lg = logoUrl(r.ch);
-  return `<div class="fnr${live ? ' live' : ''}"><button class="fnm" data-fnd="${esc(k)}" title="${esc(live ? 'Regarder' : e.title + ' : ' + remWhen(r))}"><span class="fnt">${hm(e.start)}<small>${live ? 'En direct' : esc(dayLabel(e.start))}</small></span><span class="lg">${lg ? `<img src="${esc(lg)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><span class="m"><b>${esc(e.title)}</b><small>${esc([r.ch, sub].filter(Boolean).join(' · '))}</small></span>${scoHtml(e)}</button>${remBtn(e)}</div>`;
+  return `<div class="fnr${live ? ' live' : ''}"><button class="fnm" data-fnd="${esc(k)}" title="${esc(live ? 'Regarder' : e.title + ' : ' + remWhen(r))}"><span class="fnt">${hm(e.start)}<small>${live ? 'En direct' : esc(dayLabel(e.start))}</small></span><span class="lg">${lg ? `<img src="${esc(lg)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><span class="m"><b>${esc(inG && sub || e.title)}</b><small>${esc([r.ch, inG ? '' : sub].filter(Boolean).join(' · '))}</small></span>${scoHtml(e)}</button>${remBtn(e)}</div>`;
 }
 $('#homeInner').addEventListener('click', e => {
-  const b = e.target.closest('[data-rem],[data-fnd],[data-rpq]'); if (!b) return; e.stopImmediatePropagation();
+  const b = e.target.closest('[data-rem],[data-fnd],[data-rpq],[data-fng]'); if (!b) return; e.stopImmediatePropagation();
+  if (b.dataset.fng) { const k = b.dataset.fng, on = !FNOPEN.has(k); if (on) FNOPEN.add(k); else FNOPEN.delete(k); b.closest('.fng').classList.toggle('on', on); b.setAttribute('aria-expanded', on); return; }
   if (b.dataset.rpq) { const p = (tvReplays.shown || [])[+b.dataset.rpq]; if (p) playReplay(p.c, { title: p.title, start: p.start, end: p.end, sh: p.sh, sub: p.sub, label: p.label }); return; }
   const x = REM.ev.get(b.dataset.rem || b.dataset.fnd); if (!x) return;
   if (b.dataset.fnd && x.start <= Date.now()) remWatch(x); else remToggle(x);
 }, true);
 
 // une ligne de replay (recherche TV) : un clic lance l'émission depuis son début
-function rpRow(p, k) {
+function rpRow(p, k, inG) {
   const lg = logoUrl(p.label) || p.c.logo || '', d = rpDay(p.start).replace(/^(\p{L}{3})\p{L}*(?= \d)/u, '$1.'), t = rpTxt(p);   // « Sam. 26 déc. » : la place est comptée
-  return `<div class="fnr rp"><button class="fnm" data-rpq="${k}" title="${esc('Regarder le replay : ' + p.sh + ', ' + d.toLowerCase())}"><span class="fnt">${hm(p.start)}<small>${esc(d)}</small></span><span class="lg">${lg ? `<img src="${esc(lg)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><span class="m"><b>${esc(p.title)}</b><small>${esc([p.label, fmtDur((p.end - p.start) / 1000), t].filter(Boolean).join(' · '))}</small></span>${RP_PLAY}</button></div>`;
+  return `<div class="fnr rp"><button class="fnm" data-rpq="${k}" title="${esc('Regarder le replay : ' + p.sh + ', ' + d.toLowerCase())}"><span class="fnt">${hm(p.start)}<small>${esc(d)}</small></span><span class="lg">${lg ? `<img src="${esc(lg)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><span class="m"><b>${esc(inG && t || p.title)}</b><small>${esc([p.label, fmtDur((p.end - p.start) / 1000), inG ? '' : t].filter(Boolean).join(' · '))}</small></span>${RP_PLAY}</button></div>`;
 }
+/* Une seule ligne par émission, toutes chaînes confondues : un clic déplie ses diffusions. « Envoyé spécial : le sujet » et
+   « Quotidien, première partie » comptent pour la même émission ; « Star Academy, la quotidienne » reste à part de « Star Academy » */
+const fnBase = t => String(t || '').split(/\s+[:–-]\s+|\s*:\s+/)[0].replace(/[\s,(]+(?:(?:première|deuxième|seconde|troisième|1re|2e|3e)\s+partie|partie\s+\d|suite)\)?\s*$/i, '').trim() || String(t || '');
+// titre exact d'abord, puis titre qui commence par ce mot entier, puis qui le contient, puis le reste ; ordre reçu gardé à égalité
+function fnGroups(l, q) {
+  const m = new Map(), k = rflat(q); l.forEach(p => { const n = fnBase(p.title), g = rflat(n) || n; if (!m.has(g)) m.set(g, { k: g, n, l: [] }); m.get(g).l.push(p); });
+  const rank = g => g.k === k ? 0 : g.k.startsWith(k + ' ') ? 1 : (' ' + g.k + ' ').includes(' ' + k + ' ') ? 2 : 3;
+  return [...m.values()].map((g, i) => ({ g, i, r: rank(g) })).sort((a, b) => a.r - b.r || a.i - b.i).map(x => x.g);
+}
+// kind : « rp » (replays) ou « tv » (à venir) ; row(p, dansUnGroupe)
+function fnGroup(g, kind, row) {
+  if (g.l.length < 2) return row(g.l[0], false);
+  const p = g.l[0], live = p.start <= Date.now() && p.end > Date.now(), chs = [...new Set(g.l.map(x => x.label || x.ch))], lg = logoUrl(chs[0]) || (p.c && p.c.logo) || '', key = kind + '|' + g.k, on = FNOPEN.has(key);
+  const day = live ? 'En direct' : kind === 'rp' ? rpDay(p.start).replace(/^(\p{L}{3})\p{L}*(?= \d)/u, '$1.') : dayLabel(p.start);
+  return `<div class="fng${on ? ' on' : ''}"><div class="fnr${live ? ' live' : ''}"><button class="fnm" data-fng="${esc(key)}" aria-expanded="${on}"><span class="fnt">${hm(p.start)}<small>${esc(day)}</small></span><span class="lg">${lg ? `<img src="${esc(lg)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><span class="m"><b>${esc(g.n)}</b><small>${esc(chs.join(', ') + ' · ' + g.l.length + ' diffusions')}</small></span><svg class="fnc" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div><div class="fngl"><div>${g.l.map(x => row(x, true)).join('')}</div></div></div>`;
+}
+const FNOPEN = new Set();   // émissions dépliées, pour la recherche en cours
 /* Replays cherchables : les émissions de l'onglet Replay, plus les autres programmes passés de ces chaînes (journaux, jeux…), sans
    films ni séries. Liste gardée une minute : refaite à chaque lettre, elle ralentirait la frappe */
 function tvReplays() {
@@ -2779,9 +2801,10 @@ function tvFind(q) {
    texte est le début d'un nom de chaîne) ; Entrée lance le premier résultat en cours, Échap efface */
 function tvSearchFill() {
   const box = $('#tvRes'), q = norm(S.tvq || '').trim(); if (!box) return;
-  $('#homeInner').classList.toggle('tvq', !!q); if (!q) { box.innerHTML = ''; return; }
+  $('#homeInner').classList.toggle('tvq', !!q); if (tvSearchFill.q !== q) { tvSearchFill.q = q; FNOPEN.clear(); } if (!q) { box.innerHTML = ''; return; }
   const seen = new Set(), l = [];
-  S.channels.forEach(c => { const n = niceName(c), k = norm(n); if (seen.has(k) || !(k.includes(q) || norm(c.name || '').includes(q))) return; seen.add(k); l.push({ c, n, k }); });
+  S.channels.forEach(c => { if (c.vod || /\bS\d{1,2}\s*E\d{1,4}\b/i.test(c.name || '')) return;   // épisode rangé parmi les chaînes par l'abonnement
+    const n = niceName(c), k = norm(n); if (seen.has(k) || !(k.includes(q) || norm(c.name || '').includes(q))) return; seen.add(k); l.push({ c, n, k }); });
   l.sort((a, b) => (b.k.startsWith(q) - a.k.startsWith(q)) || a.n.localeCompare(b.n, 'fr'));
   const F = { t: 'Recherche', sec: 'q', subs: l.slice(0, 60).map(x => ({ label: x.n, list: [x.c] })) };
   let i = S.tiles.findIndex(f => f.sec === 'q'); if (i < 0) { i = S.tiles.length; S.tiles = S.tiles.concat([F]); } else S.tiles[i] = F;
@@ -2793,8 +2816,9 @@ function tvSearchFill() {
   const rpOk = RPG.pl === S.pl && RPG.full && now - RPG.at < 15 * 60e3, again = () => { if (S.tvq && $('#tvRes')) tvSearchFill(); };
   if (S.pl && !rpOk && !tvSearchFill.rp) { tvSearchFill.rp = 1; replayShows(again).catch(() => { tvSearchFill.rp = 2; }).then(() => { again(); if (tvSearchFill.rp === 2) setTimeout(() => { tvSearchFill.rp = 0; }, 60e3); else tvSearchFill.rp = 0; }); }
   const R = tvFind(q), sec = (t, L, sub) => L.length ? `<div class="hsec"><h2>${t} <small>${L.length > 20 ? '20 sur ' + L.length : L.length}</small></h2><div class="fnl">${L.slice(0, 20).map(e => fnRow(e, sub(e))).join('')}</div></div>` : '';
-  const hp = sec('Matchs et sport', R.ev, e => e.comp || e.sport) + (tvReplays.shown = R.rp.slice(0, 20), R.rp.length ? `<div class="hsec"><h2>Replay <small>${R.rp.length > 20 ? '20 sur ' + R.rp.length : R.rp.length}</small></h2><div class="fnl">${tvReplays.shown.map(rpRow).join('')}</div></div>` : '')
-    + sec('En ce moment et à venir', R.tv, e => e.sub) + (R.off.length ? `<p class="hint">Pas de replay en ce moment pour ${esc(R.off.slice(0, 3).map(x => '« ' + x + ' »').join(', '))}.</p>` : '')
+  const grp = (t, L, kind, row) => { const g = fnGroups(L, q); return g.length ? `<div class="hsec"><h2>${t} <small>${g.length > 20 ? '20 sur ' + g.length : g.length}</small></h2><div class="fnl">${g.slice(0, 20).map(x => fnGroup(x, kind, row)).join('')}</div></div>` : ''; };
+  const hp = sec('Matchs et sport', R.ev, e => e.comp || e.sport) + (tvReplays.shown = R.rp, grp('Replay', R.rp, 'rp', (p, g) => rpRow(p, R.rp.indexOf(p), g)))
+    + grp('En ce moment et à venir', R.tv, 'tv', (e, g) => fnRow(e, e.sub, g)) + (R.off.length ? `<p class="hint">Pas de replay en ce moment pour ${esc(R.off.slice(0, 3).map(x => '« ' + x + ' »').join(', '))}.</p>` : '')
     + (!rpOk && tvSearchFill.rp === 1 ? '<p class="hint">Recherche dans les replays…</p>' : !rpOk && tvSearchFill.rp === 2 ? '<p class="hint">Le serveur de l\'abonnement ne donne pas la liste des replays pour le moment.</p>' : '');
   box.innerHTML = (l.length && l[0].k.startsWith(q) ? hc + hp : hp + hc) || '<div class="empty">Rien trouvé : ni chaîne, ni match, ni émission au programme ou en replay.</div>';
   fillTileEpg(); setTimeout(tvCrests, 0); scoSoon();
@@ -2805,7 +2829,7 @@ const qDelay = d => (navigator.maxTouchPoints > 0 && matchMedia('(pointer:coarse
 document.addEventListener('input', e => { if (e.target.id !== 'tvSearch' || e.isComposing) return; clearTimeout(S.tvqT); S.tvqT = setTimeout(() => { S.tvq = e.target.value; tvSearchFill(); }, qDelay(120)); });
 document.addEventListener('keydown', e => { if (e.target.id !== 'tvSearch') return;
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.target.value = ''; S.tvq = ''; tvSearchFill(); }
-  else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); clearTimeout(S.tvqT); S.tvq = e.target.value; tvSearchFill(); const b = $('#tvRes [data-play], #tvRes .fnr.live [data-fnd]') || $('#tvRes [data-rpq]'); if (b) b.click(); } }, true);
+  else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); clearTimeout(S.tvqT); S.tvq = e.target.value; tvSearchFill(); const b = $('#tvRes [data-play], #tvRes .fnr.live [data-fnd]') || $('#tvRes :is([data-rpq],[data-fng])'); if (b) b.click(); } }, true);
 // après un nouvel affichage de l'accueil : recherche en cours gardée (résultats, curseur dans le champ)
 function tvSearchKeep(foc) { if (S.tvq) tvSearchFill(); if (foc) { const i = $('#tvSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }
 document.addEventListener('click', e => { const b = e.target.closest('[data-tvt]'); if (!b || b.classList.contains('on')) return;
@@ -6159,6 +6183,7 @@ function epgSlot(fn) { return new Promise(res => { const go = async () => { epgB
    par le serveur de l'appli. Le guide du serveur de l'abonnement ne sert plus qu'aux chaînes que ce guide ne connaît pas. */
 const GUIDE_URL = 'https://planning-gcal.arthur-lebreton94.workers.dev/iptv/agenda';   // guide joint au fichier de l'agenda
 const GUIDE = { data: null, at: 0, loading: null };
+const unbs = t => t.replace(/\\+(?=["'])/g, '');   // « \"La Quotidienne\" » : barres laissées par la source du guide
 function loadGuide() {
   // guide gardé 15 min : un guide reconstruit (toutes les 3 h, ou après un changement) arrive vite sans relancer l'appli
   if (GUIDE.data && Date.now() - GUIDE.at < 15 * 60000) return Promise.resolve(GUIDE.data);
@@ -6170,6 +6195,7 @@ function loadGuide() {
       const j = await r.json(), d = j && (j.guide || j); if (!d || !d.ch || !Object.keys(d.ch).length) throw new Error('guide vide');
       d.nfx = (j && j.nfx) || null;          // top 10 Netflix en France, joint au même fichier
       d.wiki = (j && j.wiki) || null;        // films et séries les plus consultés sur Wikipédia, films primés (Wikidata)
+      [d.ch, d.past].forEach(o => Object.values(o || {}).forEach(l => l.forEach(p => { for (const i of [2, 3, 4]) if (typeof p[i] === 'string' && p[i].includes('\\')) p[i] = unbs(p[i]); })));
       const fresh = GUIDE.data && GUIDE.data.at !== d.at;
       GUIDE.data = d; GUIDE.at = Date.now(); DB.cachePut({ id: 'guide1', at: GUIDE.at, data: d });
       // nouveau guide : accueil TV redessiné (nouvelles images, programmes)
@@ -6497,7 +6523,7 @@ async function pastEpg(c) {
   let l = [];
   if (days && x && id) try {
     const j = JSON.parse(await fetchText(x.base + '/player_api.php?username=' + encodeURIComponent(x.user) + '&password=' + encodeURIComponent(x.pass) + '&action=get_simple_data_table&stream_id=' + id));
-    l = (j.epg_listings || []).map(e => ({ title: b64txt(e.title).trim(), desc: b64txt(e.description).trim(), start: +e.start_timestamp * 1000, end: +e.stop_timestamp * 1000 })).filter(p => p.title && p.end <= now && p.start >= since);
+    l = (j.epg_listings || []).map(e => ({ title: unbs(b64txt(e.title)).trim(), desc: unbs(b64txt(e.description)).trim(), start: +e.start_timestamp * 1000, end: +e.stop_timestamp * 1000 })).filter(p => p.title && p.end <= now && p.start >= since);
   } catch (e) {}
   if (!l.length) { const G = await loadGuide().catch(() => null), gid = G && guideId(c, G); if (gid) l = G.ch[gid].filter(p => p[1] * 1000 <= now && p[0] * 1000 >= since).map(p => ({ title: p[2], desc: [p[3], p[4]].filter(Boolean).join(' — '), start: p[0] * 1000, end: p[1] * 1000 })); }
   return l.sort((a, b) => a.start - b.start);
