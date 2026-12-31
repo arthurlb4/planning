@@ -815,12 +815,12 @@ body.hasmatch #nowScore{display:inline}
 #vodTrailer .trtag{position:absolute;left:10px;top:10px;font-size:11px;font-weight:500;padding:3px 8px;border-radius:6px;background:rgba(0,0,0,.7);color:#fff;pointer-events:none}
 body.homeview #channels,body.homeview #player{display:none}
 .tvrow .vscroll{gap:14px}
-.tvc .rptb{position:absolute;right:8px;top:8px;z-index:3;height:24px;padding:0 9px;border-radius:999px;background:rgba(20,20,19,.9);color:#fff;font-size:11.5px;font-weight:500;display:flex;align-items:center;gap:5px;cursor:pointer}.tvc .rptb:hover,.tvc .rptb:focus-visible{background:#fff;color:#111}.rptb svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.rpch{display:flex;flex-wrap:wrap;gap:8px;margin:12px 2px 0}#homeInner .rph{position:relative;z-index:4;width:max-content;max-width:100%}.rph button{display:inline-flex;align-items:center;gap:9px;color:inherit;font:inherit;cursor:pointer;padding:0}.rph img{height:22px;max-width:70px;object-fit:contain}.rph svg{width:15px;height:15px;fill:none;stroke:var(--text3);stroke-width:2.2;transition:transform .15s}.rph button:hover svg{transform:translateX(3px);stroke:var(--text)}
+.rpch{display:flex;flex-wrap:wrap;gap:8px}.tvgrid.rpg{margin-top:18px}
+.rpsh{display:flex;align-items:center;gap:16px;margin:16px 2px 18px}.rpsh h2{font-size:24px;margin:0;line-height:1.2}.rpsh img{width:150px;aspect-ratio:16/9;object-fit:cover;object-position:50% 30%;border-radius:12px}.rpl .tmn b{font-weight:500}.rpd{font-size:13px;color:var(--text3);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}@media (max-width:700px){.rpsh img{display:none}}
 .rpto{margin-top:16px}.rpto summary{cursor:pointer;color:var(--text2);font-size:13px;margin-bottom:8px}
 .rptq{display:flex;gap:8px;margin:0 0 6px}.rptq .field{flex:1;min-width:0}.rptm .trow b{word-break:break-word}
 .rptm .sheet{max-width:640px}.rptm h2{font-size:17px;margin:0}.rptm .trow b{font-size:14px;font-weight:500;color:var(--text)}
-.rpbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 2px 0}.rpbar .btn{flex:none}
+.rpbar{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:14px 2px 0}.rpbar .btn{flex:none}
 @media (max-width:430px){html .vtop.tvtabs:not(.sopen) .searchbar .sbl{display:none}}   /* quatre onglets : la loupe seule tient à côté */
 .tvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px 14px}.tvgrid .tvc{width:auto}
 .tvc{flex:none;width:272px;display:flex;flex-direction:column;gap:3px;text-align:left;color:var(--text);cursor:pointer;border-radius:12px;padding:0}
@@ -6934,7 +6934,7 @@ const RSHOWS = {
   'CNews': "L'Heure des pros|Face à l'info",
   'LCI': "24h Pujadas|24 heures Pujadas" };
 const RAUTO = ['TF1', 'France 2', 'France 3', 'M6'];   // chaînes dont le divertissement ou magazine du soir est pris même s'il n'est pas dans la liste (nouveautés)
-const RPG = { pl: null, at: 0, l: null, ld: null, full: false, ch: '' };   // ch : chaîne ouverte (sous-page), vide = toutes
+const RPG = { pl: null, at: 0, l: null, ld: null, full: false, ch: '', show: '', top: 0 };   // ch : chaîne choisie (vide = toutes) ; show : émission ouverte ; top : hauteur de la page avant de l'ouvrir
 const rflat = t => norm(String(t || '').replace(/[œŒ]/g, 'oe')).replace(/[^a-z0-9]+/g, ' ').trim();
 const rmatch = names => { const M = names.map(n => [rflat(n), n]).filter(x => x[0]).sort((a, b) => b[0].length - a[0].length);
   return t => { const k = rflat(t), m = M.find(x => k === x[0] || k.startsWith(x[0] + ' ')); return m ? m[1] : ''; }; };
@@ -6984,36 +6984,41 @@ async function replayShows(onPart) {
   RPG.ld = job; try { return await job; } finally { if (RPG.ld === job) RPG.ld = null; }
 }
 const rpDay = t => { const n = Math.round((liveDay(Date.now()) - liveDay(t)) / 864e5); return n === 0 ? "Aujourd'hui" : n === 1 ? 'Hier' : liveDay(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }).replace(/^./, x => x.toUpperCase()); };
-// more : autres numéros de la même émission (page de toutes les chaînes)
-function replayCard(p, k, more) {
-  const logo = logoUrl(p.label) || p.c.logo || '', la = altAttr(logo, p.c.logo), im = p.img;
-  return `<button class="tvc" data-rshow="${k}" data-pk="${p.start}" title="${esc(p.title + (p.desc ? ' — ' + p.desc : ''))}">
+// vignette d'une émission (v : ses numéros, le plus récent d'abord) ; un clic ouvre sa page
+const rpKey = p => p.label + '|' + rflat(p.sh);
+function replayTile(v) {
+  const p = v[0], logo = logoUrl(p.label) || p.c.logo || '', la = altAttr(logo, p.c.logo), im = (v.find(x => x.img) || p).img;
+  return `<button class="tvc" data-rshow="${esc(rpKey(p))}" data-pk="${p.start}" title="${esc(p.sh)}">
     <span class="tvi${im ? '' : ' nol'}">${im ? `<img class="ti" src="${esc(im)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="tviFit(this)" onerror="this.parentNode.classList.add('nol');this.remove()">` : ''}
       <span class="tlg">${logo ? `<img src="${esc(logo)}"${la} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="logoFail(this,'rm!')">` : `<b>${esc(initials(p.label))}</b>`}</span>
-      <span class="tch">${logo ? `<img src="${esc(logo)}"${la} alt="" loading="lazy" referrerpolicy="no-referrer" data-n="${esc(p.label)}" onerror="logoFail(this,'nm!')">` : esc(p.label)}</span>${torOk() && prwConf() ? `<span class="rptb" role="button" tabindex="0" data-rtor="${k}" title="Chercher cette émission en torrent"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Torrent</span>` : ''}</span>
-    <span class="tvn">${esc(p.title)}</span><span class="tvs">${esc(rpDay(p.start) + ' · ' + hm(p.start) + ' · ' + (more ? '+ ' + more + ' autre' + (more > 1 ? 's' : '') : fmtDur((p.end - p.start) / 1000)))}</span></button>`;
+      <span class="tch">${logo ? `<img src="${esc(logo)}"${la} alt="" loading="lazy" referrerpolicy="no-referrer" data-n="${esc(p.label)}" onerror="logoFail(this,'nm!')">` : esc(p.label)}</span></span>
+    <span class="tvn">${esc(p.sh)}</span><span class="tvs">${esc(rpDay(p.start) + (v.length > 1 ? ' · ' + v.length + ' numéros' : ' · ' + hm(p.start)))}</span></button>`;
+}
+// page d'une émission : ses numéros, chacun en replay ou en torrent
+function replayShow(v, l) {
+  const p = v[0], im = (v.find(x => x.img) || p).img, tor = torOk() && prwConf();
+  return `<div class="rpsh"><button class="btn icon" data-rback aria-label="Toutes les émissions" title="Toutes les émissions"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>${im ? `<img src="${esc(im)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<div><h2>${esc(p.sh)}</h2><span class="hint">${esc(p.label + ' · ' + v.length + ' numéro' + (v.length > 1 ? 's' : ''))}</span></div></div>
+    <div class="tlist rpl">${v.map(x => { const k = l.indexOf(x), sub = [rflat(x.title) !== rflat(x.sh) ? x.title : '', x.sub || x.desc].filter(Boolean).join(' · ');
+      return `<div class="trow"><div class="tmn"><b>${esc(rpDay(x.start))}</b> <span class="hint">${esc(hm(x.start) + ' · ' + fmtDur((x.end - x.start) / 1000))}</span>${sub ? `<div class="rpd" title="${esc(sub)}">${esc(sub)}</div>` : ''}</div>
+      <div class="tac"><button class="btn primary sm" data-rplay="${k}"><svg class="pli" viewBox="0 0 24 24"><path d="M8 6.5v11l9-5.5z"/></svg>Replay</button>${tor ? `<button class="btn sm" data-rtor="${k}" title="Chercher ce numéro en torrent">Torrent</button>` : ''}</div></div>`; }).join('')}</div>`;
 }
 async function renderReplay() {
   const box = $('#homeInner'), pl = S.pl, there = () => S.pl === pl && tvTab() === 'replay' && document.body.classList.contains('homeview') && !document.body.classList.contains('vod');
   if (!there()) return;
   const draw = () => {
     if (!there()) return;
-    const l = replayBuild(), foc = document.activeElement && document.activeElement.id === 'tvSearch', left = [...box.querySelectorAll('.rprow .vscroll')].map(x => x.scrollLeft);
+    const l = replayBuild(), foc = document.activeElement && document.activeElement.id === 'tvSearch';
     RPG.shown = l;
-    // une rangée par chaîne (dernier numéro de chaque émission) ; sous-page d'une chaîne : une rangée par émission
     const chs = [...new Set(l.map(p => p.label))]; if (RPG.ch && !chs.includes(RPG.ch) && RPG.full) RPG.ch = '';
-    const shows = ch => { const m = new Map(); l.forEach(p => { if (p.label !== ch) return; const n = rflat(p.sh); if (!m.has(n)) m.set(n, []); m.get(n).push(p); }); return [...m.values()].map(v => v.sort((a, b) => b.start - a.start)).sort((a, b) => b[0].start - a[0].start); };
-    const same = RPG.drawn === RPG.ch; RPG.drawn = RPG.ch;
+    const m = new Map(); l.forEach(p => { const k = rpKey(p); if (!m.has(k)) m.set(k, []); m.get(k).push(p); });
+    const shows = [...m.values()].map(v => v.sort((a, b) => b.start - a.start)).sort((a, b) => b[0].start - a[0].start), one = RPG.show && m.get(RPG.show);
+    if (one) { box.innerHTML = tvTabs('replay') + replayShow(one, l); tvSearchKeep(foc); return; }
+    if (RPG.full) RPG.show = '';
     const nav = `<div class="rpch"><button class="chip${RPG.ch ? '' : ' on'}" data-rch="">Toutes</button>${chs.map(c => `<button class="chip${RPG.ch === c ? ' on' : ''}" data-rch="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
-    const chRow = c => { const S1 = shows(c), lg = logoUrl(c), row = tvRow(c, S1.map(v => replayCard(v[0], l.indexOf(v[0]), v.length - 1)), '', 1, true);
-      return row.replace(`<h2>${esc(c)}</h2>`, () => `<h2 class="rph"><button data-rch="${esc(c)}" title="Toutes les émissions de ${esc(c)}">${lg ? `<img src="${esc(lg)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}${esc(c)}<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></h2>`); };
-    const chPage = c => { const S1 = shows(c), many = S1.filter(v => v.length > 1), one = S1.filter(v => v.length === 1).map(v => v[0]);
-      return many.map(v => tvRow(v[0].sh, v.map(p => replayCard(p, l.indexOf(p))), v.length + ' numéros', 1, true)).join('') + tvRow(many.length ? 'Autres émissions' : 'Émissions', one.map(p => replayCard(p, l.indexOf(p))), '', 1, true); };
-    let h = tvTabs('replay') + '<div class="rpbar"><span class="hint">Les grosses émissions déjà passées, à revoir depuis le début.</span><button class="btn" data-mustedit>Mes émissions</button></div>';
+    let h = tvTabs('replay') + '<div class="rpbar">' + (l.length ? nav : '<span></span>') + '<button class="btn" data-mustedit>Mes émissions</button></div>';
     if (!l.length) h += `<div class="empty">${!RPG.n ? 'Aucune de vos grandes chaînes n\'a le replay sur cet abonnement.' : 'Aucune grosse émission trouvée dans les programmes passés de vos chaînes.'}</div>`;
-    else h += nav + '<div class="tvflow">' + (RPG.ch ? chPage(RPG.ch) : chs.map(chRow).join('')) + '</div>';
-    box.innerHTML = h.replace(/class="hsec tvrow/g, 'class="hsec rprow tvrow'); box.querySelectorAll('.rprow .vscroll').forEach((x, i) => { if (same && left[i]) x.scrollLeft = left[i]; });
-    setTimeout(() => { tvNolFill(); tvSeps(); }, 0); tvSearchKeep(foc);
+    else h += '<div class="tvgrid rpg">' + shows.filter(v => !RPG.ch || v[0].label === RPG.ch).map(replayTile).join('') + '</div>';
+    box.innerHTML = h; setTimeout(tvNolFill, 0); tvSearchKeep(foc);
   };
   if (RPG.pl === pl && RPG.l) draw();
   else { box.innerHTML = tvTabs('replay') + '<div class="spin" style="margin:40px auto"></div><p class="hint" style="text-align:center">Recherche des émissions en replay…</p>'; tvSearchKeep(false); }
@@ -7024,13 +7029,13 @@ async function renderReplay() {
 $('#homeInner').addEventListener('click', e => {
   if (tvTab() !== 'replay') return;
   if (e.target.closest('[data-rretry]')) { renderReplay(); return; }
-  const ch = e.target.closest('[data-rch]'); if (ch) { RPG.ch = ch.dataset.rch; renderReplay(); $('#home').scrollTop = 0; return; }
-  if (RPG.ch && e.target.closest('.chip.on[data-tvt="replay"]')) { RPG.ch = ''; renderReplay(); return; }   // onglet déjà ouvert : retour à toutes les chaînes
-  const b = e.target.closest('[data-rshow]'), p = b && (RPG.shown || [])[+b.dataset.rshow]; if (!p) return;
-  if (e.target.closest('[data-rtor]')) { rptOpen(p); return; }
-  playReplay(p.c, { title: p.title, start: p.start, end: p.end, sh: p.sh, sub: p.sub });
+  const home = $('#home'), go = top => { renderReplay(); home.scrollTop = top; };
+  const ch = e.target.closest('[data-rch]'); if (ch) { RPG.ch = ch.dataset.rch; go(0); return; }
+  if (RPG.show && e.target.closest('[data-rback],.chip.on[data-tvt="replay"]')) { RPG.show = ''; go(RPG.top || 0); return; }   // retour à la même hauteur
+  const t = e.target.closest('[data-rshow]'); if (t) { RPG.top = home.scrollTop; RPG.show = t.dataset.rshow; go(0); return; }
+  const b = e.target.closest('[data-rplay],[data-rtor]'), p = b && (RPG.shown || [])[+(b.dataset.rplay || b.dataset.rtor)]; if (!p) return;
+  if (b.dataset.rtor) rptOpen(p); else playReplay(p.c, { title: p.title, start: p.start, end: p.end, sh: p.sh, sub: p.sub, label: p.label });
 });
-$('#homeInner').addEventListener('keydown', e => { const b = (e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-rtor]'); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); } });
 
 /* Émission de l'onglet Replay en torrent (appli installée, Prowlarr relié) : cherchée seulement à la demande, par son nom, son
    jour de diffusion et son numéro (TMDB : épisode diffusé ce jour-là). Chaque publication est classée (rptMatch) :
@@ -7072,7 +7077,7 @@ function rptMatch(x, p, ep) {
     const mid = t.slice(0, (se || sp).index).replace(/\b((19|20)\d\d|fr|france)\b/g, '').trim(); o.lv = mid ? 1 : 2; return o; }
   const W = rflat(p.sub).split(' ').filter(z => z.length > 3), T = new Set(t.split(' '));
   if (W.length > 1 && W.filter(z => T.has(z)).length >= W.length * .7) { o.lv = 2; return o; }
-  const pub = Date.parse(x.publishDate || '') || 0; if (!sp && pub >= p.start && pub <= p.end + 30 * 3600e3) o.lv = 1;
+  const pub = Date.parse(x.publishDate || '') || 0; if (!sp && pub >= p.start && pub <= p.end + 30 * 3600e3) { o.lv = 1; o.pub = true; }
   return o;
 }
 // émission sur TMDB (française, nom exact) et numéro de l'épisode diffusé ce jour-là
@@ -7087,6 +7092,7 @@ async function rptTmdb(p) {
   const day = rptDay(p.start), d = await tmdb('/tv/' + out.tm.id).catch(() => null);
   const l = ((d && d.seasons) || []).filter(z => z.season_number > 0 && z.air_date && z.air_date <= day).sort((a, b) => b.air_date < a.air_date ? -1 : 1)[0];
   const S0 = l && await tmdb('/tv/' + out.tm.id + '/season/' + l.season_number).catch(() => null), e = ((S0 && S0.episodes) || []).find(z => z.air_date === day);
+  if (l) out.s = l.season_number;
   if (e) out.ep = { s: l.season_number, n: e.episode_number };
   return out;
 }
@@ -7095,6 +7101,15 @@ async function rptTmdb(p) {
    stop : signal d'arrêt (fenêtre fermée) */
 const RPT_MS = 40000;
 const rptLimit = (pr, ms, v) => Promise.race([pr, new Promise(z => setTimeout(() => z(v), ms))]);
+/* Publications numérotées sans date (« Quotidien.S11E70 »), retenues d'après leur mise en ligne : un seul numéro peut être celui de
+   ce soir-là. Écartés : un numéro déjà en ligne avant l'émission, tous si le bon numéro est connu (TMDB), et ceux parus après
+   le premier (émission du lendemain). */
+function rptNum(l, p) {
+  const by = new Map(), known = l.some(x => x._r.lv === 2 && x._r.n != null);
+  l.forEach(x => { const r = x._r, t = Date.parse(x.publishDate || '') || 0; if (r.pub) r.lv = 1; if (r.n == null || r.day || !t) return; const k = r.s + ':' + r.n; if (!by.has(k) || t < by.get(k)) by.set(k, t); });
+  const ok = [...by].filter(z => z[1] >= p.start).sort((a, b) => a[1] - b[1])[0];
+  l.forEach(x => { const r = x._r; if (r.pub && r.n != null && (known || !ok || ok[0] !== r.s + ':' + r.n)) r.lv = 0; });
+}
 async function rptFind(p, q, onPart, stop) {
   const key = q ? 'q|' + rflat(q) : rflat(p.sh || p.title) + '|' + p.start, c0 = RPT.get(key); if (c0 && Date.now() - c0.at < (c0.l.some(x => x._r.lv) ? 3600e3 : 300e3)) return c0;
   if (!vpnOk()) throw new Error(vpnMsg());
@@ -7103,15 +7118,15 @@ async function rptFind(p, q, onPart, stop) {
   const sig = ms => { const a = new AbortController(), k = () => a.abort(); setTimeout(k, ms); if (stop) { if (stop.aborted) k(); else stop.addEventListener('abort', k); } return a.signal; };
   const [T, ixs] = await Promise.all([rptLimit(rptTmdb(p).catch(() => null), 6000, null),
     fetch(c.url + '/api/v1/indexer', { headers: prwH(c), signal: sig(10000) }).then(r => r.ok ? r.json() : null).catch(() => null)]);
-  const { tm, ep } = T || { tm: null, ep: null }, name = String(p.sh || rptNames(p).pop()).replace(/[œŒ]/g, 'oe'), seen = new Set(), l = [], out = [], raw = { n: 0, mute: [], err: null, ok: 0 };
+  const { tm, ep, s: sea } = T || { tm: null, ep: null, s: 0 }, name = String(p.sh || rptNames(p).pop()).replace(/[œŒ]/g, 'oe'), seen = new Set(), l = [], out = [], raw = { n: 0, mute: [], err: null, ok: 0 };
   // sans fiche TMDB : nom de l'émission seul (jamais rattachée à un film du même nom)
   const g = { kind: 'series', tm: tm || { id: 0, kind: 'series', name: p.sh || p.title, orig: '', year: 0, poster: '', lang: 'fr' } };
   const I = Array.isArray(ixs) ? ixs.filter(x => x.enable && (x.protocol || 'torrent') === 'torrent') : [{ id: 0, name: 'Prowlarr' }];
   if (!I.length) throw new Error('aucun indexeur torrent actif dans Prowlarr');
-  const Q = q ? [q] : [name + ' ' + rptDay(p.start).replace(/-/g, ' '), name + ' ' + rptDay(p.start).split('-').reverse().join(' ')].concat(ep ? [name + ' S' + pad2(ep.s) + 'E' + pad2(ep.n)] : [], name,
+  const Q = q ? [q] : (ep ? [name + ' S' + pad2(ep.s) + 'E' + pad2(ep.n)] : []).concat(name + ' ' + rptDay(p.start).replace(/-/g, ' '), name + ' ' + rptDay(p.start).split('-').reverse().join(' '), sea ? name + ' S' + pad2(sea) : [], name,
     // rien trouvé et émission récente : dernières sorties de l'indexeur (sa recherche par nom peut ne pas la donner)
     Date.now() - p.end < 4 * 864e5 ? '' : []);
-  const res = () => { l.sort((a, b) => b._r.lv - a._r.lv || (a._r.lv ? torScore(b, g) - torScore(a, g) : !!b._r.fr - !!a._r.fr || (Date.parse(b.publishDate) || 0) - (Date.parse(a.publishDate) || 0)));
+  const res = () => { rptNum(l, p); l.sort((a, b) => b._r.lv - a._r.lv || (a._r.lv ? torScore(b, g) - torScore(a, g) : !!b._r.fr - !!a._r.fr || (Date.parse(b.publishDate) || 0) - (Date.parse(a.publishDate) || 0)));
     return { at: Date.now(), l: l.filter(x => x._r.lv).concat(l.filter(x => !x._r.lv).slice(0, q ? 40 : 12)), g, ep, raw, nix: I.length, q,
       out: out.sort((a, b) => (Date.parse(b.publishDate) || 0) - (Date.parse(a.publishDate) || 0)).slice(0, 40) }; };
   let left = I.length;
