@@ -15,9 +15,10 @@ function _isLand(){return _isPhone()&&innerWidth>innerHeight;}
     if(half)P=[[0,0]].concat(P.slice(13,39),[[0,S]]); // côté gauche droit (pastille collée au bord) : coins arrondis à droite seulement
     return 'M'+P.map(function(p){return f(p[0])+' '+f(p[1]);}).join('L')+'Z';},
   svg=function(d){return 'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><path fill-rule="evenodd" d="'+d+'"/></svg>')+'")';},
-  ring=function(w){return svg(pts(0,E)+pts(w,E-w));},R=document.documentElement&&document.documentElement.style;if(!R||!R.setProperty)return;
+  ring=function(w,o){o=o||0;return svg(pts(o,E-o)+pts(o+w,E-o-w));},R=document.documentElement&&document.documentElement.style;if(!R||!R.setProperty)return;
   // 1 px d'écran ≈ 40/24 unités (coin de 24 px, comme un rayon de 16 px en coin continu)
-  R.setProperty('--sqF',svg(pts(0,E)));R.setProperty('--sqH',svg(pts(0,E,1)));R.setProperty('--sqR05',ring(.85));R.setProperty('--sqR15',ring(2.5));R.setProperty('--sqR25',ring(4.2));})();
+  R.setProperty('--sqF',svg(pts(0,E)));R.setProperty('--sqH',svg(pts(0,E,1)));R.setProperty('--sqR05',ring(.85));R.setProperty('--sqR15',ring(2.5));R.setProperty('--sqR25',ring(4.2));
+  R.setProperty('--sqRin',ring(3.8,1.2));})();
 var _appVer=(document.querySelector('meta[name="app-version"]')||{}).content||''; // une seule source : la balise app-version
 
 var BASE=location.pathname.indexOf('/planning/')===0?'/planning/':'/'; // ancienne adresse (GitHub Pages, sous /planning/) ou domaine de l'app (à la racine)
