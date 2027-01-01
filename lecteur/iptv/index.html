@@ -818,7 +818,7 @@ body.homeview #channels,body.homeview #player{display:none}
 .rptop{margin-top:-40px}.rptop .hsec h2{padding-right:150px}
 .rpcl{flex:none;width:112px;height:112px;border-radius:16px;background:rgba(255,255,255,.07);border:2px solid transparent;color:var(--text);font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:18px;cursor:pointer;transition:background .15s,border-color .15s}.rpcl img{max-width:100%;max-height:100%;object-fit:contain}.rpcl:hover{background:rgba(255,255,255,.13)}.rpcl.on{border-color:var(--text);background:rgba(255,255,255,.16)}
 @media (max-width:700px){.rpcl{width:84px;height:84px;padding:13px;border-radius:13px}}
-#rpAsk [hidden]{display:none}#rpAsk{position:absolute;width:max-content;left:50%;bottom:96px;transform:translateX(-50%);z-index:30;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:10px 12px 10px 18px;border-radius:22px;background:rgba(20,20,19,.92);color:#fff;font-size:14px}
+#rpAsk [hidden]{display:none}#rpAsk,#rpLog{position:absolute;width:max-content;left:50%;bottom:96px;transform:translateX(-50%);z-index:30;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:10px 12px 10px 18px;border-radius:22px;background:rgba(20,20,19,.92);color:#fff;font-size:14px}
 .rpch{display:flex;flex-wrap:wrap;gap:8px}.tvgrid.rpg{margin-top:18px}
 .tvc .rptb{position:absolute;right:8px;top:8px;z-index:4;height:28px;padding:0 11px;border-radius:999px;background:rgba(20,20,19,.88);color:#fff;font-size:12px;font-weight:500;display:flex;align-items:center;gap:5px;cursor:pointer;transition:background .15s,color .15s}.tvc .rptb.nb{top:auto;bottom:8px;padding-right:8px;gap:2px}.tvc .rptb:hover,.tvc .rptb:focus-visible{background:#fff;color:#111}.rptb svg,.rphb svg:not(.pli),.rpvd svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .rpgo{position:absolute;left:50%;top:50%;z-index:3;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.94);color:#111;display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.9);transition:opacity .15s,transform .15s;pointer-events:none}.tvc .rpgo svg.pli{width:28px;height:28px;margin:0;fill:currentColor;transform:translateX(1.2px)}.tvc:hover .rpgo,.tvc:focus-visible .rpgo{opacity:1;transform:none}.tvc:has(.rptb:hover) .rpgo{opacity:0}
@@ -6452,9 +6452,9 @@ function rpShift(d) {
   rpJump(C, T); playReplay(C.replayOf, Object.assign({}, C.rp, { start: C.rp.start + Math.round(T) * 1000, start0: C.rp.start0 || C.rp.start }), 0);   // avant l'heure annoncée
 }
 /* Vrai début cherché dans la vidéo (appli Windows) : ce que mpv a déjà reçu est copié dans un fichier, où le serveur local
-   repère la page de pub (images noires sans son entre les spots). Refait à 2 min 30, 5 min et 9 min 30 reçues ; rien n'est
+   repère la page de pub (cartons sans son entre les spots). Refait à 2, 4, 6 min 30 et 9 min 30 reçues ; rien n'est
    sauté tout seul, le panneau propose seulement « Passer au début ». */
-const RP_CUTS = [150, 300, 570];
+const RP_CUTS = [120, 240, 390, 570];
 async function rpDetect(C, A) {
   if (!window.desktop || !window.desktop.remux || !window.desktop.mpv || S.rpNoCut) return;
   let D = S.rpD; const now = Date.now(), ahead = Math.max(S.mpvSt.cache || 0, 0), a = C.rpLo || 0;
@@ -6469,9 +6469,12 @@ async function rpDetect(C, A) {
     const n = await r.json(); if (!n.ok || S.current !== C || S.playUrl !== D.url) return;
     mpvC(['dump-cache', 0, ahead - 1, n.path]);
     const j = await (await ask('?f=' + encodeURIComponent(n.f))).json(); if (S.rpT0 !== A || !j.ok) return;
-    const b = (j.breaks || []).pop(); A.pub = !!(b && b.open && D.i < RP_CUTS.length);
-    if (b && !A.pub) { const o = ahead - 1 - j.dur, t = C.rpSeg + ((o > 2 ? o : 0) + b.to - 0.3) * 1000;   // o : début réel du fichier (repéré par sa fin)
-      if (!A.cut || Math.abs(A.cut - t) > 5e3) { A.cut = t; if (A.till) A.till = Date.now() + 60e3; } }
+    const o = ahead - 1 - j.dur, at0 = C.rpSeg + (o > 2 ? o : 0) * 1000, id = C.rp.start0 || C.rp.start;   // o : début réel du fichier (repéré par sa fin)
+    // pages de pub autour de l'heure annoncée ; une autre bien plus tard est déjà une coupure dans l'émission
+    let b = null; for (const x of j.breaks || []) { const f = at0 + x.from * 1000; if (b ? x.from - b.to < 300 : f - id < 480e3) b = x; }
+    A.pub = !!(b && b.open && D.i < RP_CUTS.length);
+    A.log = { recu: Math.round(cov), depart: Math.round((at0 - id) / 1000), silences: j.sil, coupures: j.cuts, pubs: (j.breaks || []).map(x => [Math.round(x.from), Math.round(x.to), x.n]) };
+    if (b && !A.pub) { const t = at0 + (b.to - 0.3) * 1000; if (!A.cut || Math.abs(A.cut - t) > 5e3) { A.cut = t; if (A.till) A.till = Date.now() + 60e3; } }
   } catch (e) { /* analyse impossible : le panneau reste sans proposition */ } finally { D.busy = false; }
 }
 /* au lancement d'une émission : petit panneau pour trouver le début, une minute (relancée à chaque saut) */
@@ -6489,7 +6492,14 @@ function rpAsk() {
   b.onclick = e => { e.stopPropagation(); const x = e.target.closest('button'), C = S.current; if (!x || !C || !C.rp) return;
     if ('cut' in x.dataset) { if (S.rpT0.cut) { S.rpT0.till = Date.now() + 60e3; rpSeek(C, (S.rpT0.cut - C.rpBase) / 1000); } return; }
     if (x.dataset.d) { S.rpT0.till = Date.now() + 60e3; rpShift(+x.dataset.d); return; }
-    if ('ok' in x.dataset && rpStSave(C.replayOf, C.rp, rpAbs(C, rpOff(C) + (curPos() || 0)))) { if (S.rpL) S.rpL.done = true; toast('Début retenu pour « ' + (C.rp.sh || C.rp.title) + ' »'); }
+    if ('ok' in x.dataset && rpStSave(C.replayOf, C.rp, rpAbs(C, rpOff(C) + (curPos() || 0)))) { if (S.rpL) S.rpL.done = true; toast('Début retenu pour « ' + (C.rp.sh || C.rp.title) + ' »');
+      // repérage absent ou faux de plus de 8 s : relevé à copier (aucun identifiant dedans), pour le corriger
+      const A = S.rpT0, vrai = C.rpSeg + (curPos() || 0) * 1000, id = C.rp.start0 || C.rp.start;
+      if (A.log && (!A.cut || Math.abs(A.cut - vrai) > 8e3)) { A.ask = false;
+        const txt = 'Relevé replay ' + JSON.stringify(Object.assign({ chaine: C.rp.label || C.name, emission: C.rp.sh || C.rp.title, annonce: new Date(id).toISOString(), vrai: Math.round((vrai - id) / 1000), trouve: A.cut ? Math.round((A.cut - id) / 1000) : null }, A.log));
+        b.id = 'rpLog'; b.innerHTML = '<span>' + (A.cut ? 'Le repérage s\'est trompé' : 'Le repérage n\'a rien trouvé') + '</span><button class="btn primary">Copier le relevé</button><button class="btn icon" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+        b.onclick = e => { e.stopPropagation(); const y = e.target.closest('button'); if (!y) return; if (y.classList.contains('primary')) navigator.clipboard.writeText(txt).then(() => toast('Relevé copié, à coller dans la conversation'), () => toast('Copie impossible')); b.remove(); };
+        setTimeout(() => b.remove(), 20e3); return; } }
     S.rpT0.ask = false; b.remove(); };
   $('#screen').appendChild(b);
 }

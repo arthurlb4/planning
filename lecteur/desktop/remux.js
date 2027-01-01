@@ -324,10 +324,11 @@ function torrentProxy(req, res) {
   }, e => { if (req.url.startsWith('/torrent/add')) tlog('ajout : moteur torrent indisponible (' + e.message + ')'); res.writeHead(502, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); });
 }
 
-/* Vrai début d'une émission en replay : les pubs françaises sont séparées par une courte image noire sans son. mpv écrit dans un
-   fichier ce qu'il a déjà reçu (« dump-cache » : pas de seconde connexion au serveur), ffmpeg y cherche ces coupures, puis le
-   fichier est effacé. Réponse : { ok, dur, breaks: [{ from, to, n, open }] } en secondes depuis le début du fichier ;
-   to = dernière coupure de la page de pub, open = la pub continue peut-être après la fin du fichier. */
+/* Vrai début d'une émission en replay : les pubs françaises sont séparées par un court silence sur un carton uni (noir sur TF1 et
+   Canal+, blanc sur France Télévisions, bleu ailleurs) ou au logo de la chaîne (M6, W9). mpv écrit dans un fichier ce qu'il a déjà
+   reçu (« dump-cache » : pas de seconde connexion au serveur), ffmpeg y cherche ces cartons, puis le fichier est effacé.
+   Réponse : { ok, dur, breaks: [{ from, to, n, open }], cuts, sil } en secondes depuis le début du fichier ; to = dernière coupure
+   de la page de pub, open = la pub continue peut-être après la fin du fichier ; cuts : coupures retenues ; sil : nombre de silences. */
 const CUT = { dir: path.join(os.tmpdir(), 'lecteur-mpv-cache'), busy: false };
 function cutNew() {
   fs.mkdirSync(CUT.dir, { recursive: true });
@@ -348,6 +349,30 @@ function cutGroups(cuts, dur) {
   for (const t of cuts) { if (c && t - c.to <= 48) { if (t - c.to >= 3) c.n++; c.to = t; } else g.push(c = { from: t, to: t, n: 1 }); }
   return g.filter(x => x.n >= (x.from < 48 ? 2 : 4)).map(x => ({ from: x.from, to: x.to, n: x.n, open: dur - x.to < 50 }));
 }
+/* silences pendant lesquels passe un carton : image différente de celles d'avant et d'après, et soit unie (quelle que soit la
+   couleur), soit revue à au moins 2 autres silences (carton au logo). Un blanc dans une discussion (même plan avant et après) est écarté. */
+const CARD = { w: 32, h: 18, fps: 25 };
+function cutCards(ffmpeg, f, from, to, sil) {
+  const N = CARD.w * CARD.h * 3, X = sil.map(x => ({ a: x[0], t: x[1], in: [], pre: null, post: null }));
+  return new Promise(resolve => {
+    const ff = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-threads', '3', '-ss', from.toFixed(2), '-t', (to - from).toFixed(2), '-i', f, '-map', '0:v:0', '-an',
+      '-vf', `fps=${CARD.fps},scale=${CARD.w}:${CARD.h}:flags=area`, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'], { windowsHide: true });
+    let rest = Buffer.alloc(0), n = 0, lo = 0, over = false;
+    const frame = b => { const t = from + n++ / CARD.fps; while (lo < X.length && X[lo].t + 1.2 < t) lo++;
+      for (let i = lo; i < X.length && X[i].a - 1.2 <= t; i++) { const x = X[i];
+        if (t <= x.a - 0.6) x.pre = b; else if (t >= x.t + 0.6) { if (!x.post) x.post = b; } else if (t >= x.a - 0.12 && t <= x.t + 0.12 && x.in.length < 60) x.in.push(b); } };
+    ff.stdout.on('data', d => { rest = rest.length ? Buffer.concat([rest, d]) : d; let o = 0; for (; o + N <= rest.length; o += N) frame(Buffer.from(rest.subarray(o, o + N))); rest = rest.subarray(o); });
+    ff.stderr.on('data', () => {});
+    const tm = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 120000);
+    const end = () => { if (over) return; over = true; clearTimeout(tm);
+      const diff = (a, b) => { let s = 0; for (let i = 0; i < N; i++) s += Math.abs(a[i] - b[i]); return s / N; };
+      const flat = b => { for (let c = 0; c < 3; c++) { let m = 0, v = 0; for (let i = c; i < N; i += 3) m += b[i]; m /= N / 3; for (let i = c; i < N; i += 3) v += Math.abs(b[i] - m); if (v / (N / 3) > 5) return false; } return true; };
+      X.forEach(x => { x.in = x.in.filter(b => (!x.pre || diff(b, x.pre) > 12) && (!x.post || diff(b, x.post) > 12)); x.ok = x.in.some(flat); });
+      X.forEach(x => { if (x.ok || !x.in.length) return; let k = 0; for (const y of X) if (y !== x && Math.abs(y.t - x.t) < 400 && x.in.some(a => y.in.some(b => diff(a, b) < 5)) && ++k > 1) break; x.ok = k > 1; });
+      resolve(X.filter(x => x.ok)); };
+    ff.on('close', end); ff.on('error', end);
+  });
+}
 async function adCut(ffmpeg, name) {
   const f = path.join(CUT.dir, name);
   try {
@@ -355,15 +380,14 @@ async function adCut(ffmpeg, name) {
     let was = -1, same = 0; for (let k = 0; k < 60 && same < 3; k++) { await new Promise(r => setTimeout(r, 400)); let z = 0; try { z = fs.statSync(f).size; } catch (e) {} if (z && z === was) same++; else same = 0; was = z; }
     if (same < 3) return { ok: false, err: 'fichier absent' };
     // 1. le son, rapide : les silences
-    const a = await cutRun(ffmpeg, ['-i', f, '-map', '0:a:0', '-vn', '-af', 'silencedetect=n=-50dB:d=0.06']);
+    const a = await cutRun(ffmpeg, ['-i', f, '-map', '0:a:0', '-vn', '-af', 'silencedetect=n=-50dB:d=0.04']);
     const d = a.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/), tm = [...a.matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)].pop(), h = m => m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0, dur = h(tm) || h(d);
     const sil = [...a.matchAll(/silence_end:\s*([\d.]+)\s*\|\s*silence_duration:\s*([\d.]+)/g)].map(m => [+m[1] - +m[2], +m[1]]).filter(x => x[1] - x[0] < 4);
-    const near = cutGroups(sil.map(x => x[1]), dur); if (!near.length) return { ok: true, dur, breaks: [] };
+    const near = cutGroups(sil.map(x => x[1]), dur); if (!near.length) return { ok: true, dur, breaks: [], cuts: [], sil: sil.length };
     // 2. l'image, seulement là où les silences se suivent comme dans une page de pub
-    const from = Math.max(0, near[0].from - 3), to = near[near.length - 1].to + 3;
-    const v = await cutRun(ffmpeg, ['-threads', '2', '-skip_frame', 'noref', '-ss', from.toFixed(2), '-t', (to - from).toFixed(2), '-i', f, '-map', '0:v:0', '-an', '-vf', 'scale=160:90:flags=neighbor,blackdetect=d=0.03:pix_th=0.12:pic_th=0.95']);
-    const blk = [...v.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)].map(m => [from + +m[1], from + +m[2]]);
-    return { ok: true, dur, breaks: cutGroups(sil.filter(s => blk.some(b => b[0] < s[1] + 0.3 && b[1] > s[0] - 0.3)).map(s => s[1]), dur) };
+    const from = Math.max(0, near[0].from - 3), to = near[near.length - 1].to + 3, S = sil.filter(x => x[1] > from && x[0] < to);
+    const cuts = await cutCards(ffmpeg, f, from, to, S);
+    return { ok: true, dur, breaks: cutGroups(cuts.map(c => c.t), dur), cuts: cuts.map(c => +c.t.toFixed(1)), sil: sil.length };
   } finally { try { fs.unlinkSync(f); } catch (e) {} }
 }
 
