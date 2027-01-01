@@ -627,6 +627,16 @@ body.vtools #now #nowAir,body.vtools #now #nowPip{display:none!important}
 #now .meta:has(#nowEpg b) #nowEpg{order:-1;margin:0 0 2px;font-size:13px}
 #now .meta:has(#nowEpg b) #nowEpg b{font-size:16px;font-weight:600}
 #now .meta:has(#nowEpg b) .nm{font-size:13px;color:var(--text2)}
+/* programme suivant : discret, à côté du nom de la chaîne (avant : à la suite de l'émission en cours, aussi gros et aussi clair) */
+#nowNext{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:400;color:var(--text3)}#nowNext:empty{display:none}
+#nowName:has(+ #nowNext:not(:empty)){flex:none;max-width:60%}
+/* volume (molette, ↑ ↓) : petite barre en haut à droite de l'image, fond uni */
+#volHud{position:absolute;top:16px;right:16px;z-index:7;display:flex;align-items:center;gap:10px;height:36px;padding:0 14px 0 11px;border-radius:10px;background:#222221;color:#f3f2ef;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .2s ease;pointer-events:none}
+#volHud.show{opacity:1}#volHud svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#volHud .spk{fill:currentColor;stroke:none}
+#volHud .imu,#volHud.off .iv{display:none}#volHud.off .imu{display:block}
+#volHud i{width:96px;height:3px;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden}#volHud i::before{content:'';display:block;height:100%;width:var(--v,0%);border-radius:2px;background:#f3f2ef}
+#volHud b{min-width:24px;text-align:right;font-weight:500}
+body.solo #volHud{top:76px}body.mini #volHud{top:10px;right:10px}body.mini #volHud i{width:56px}
 /* liste des chaînes : familles séparées par l'espace, sans cadre ; qualité affichée seulement si elle sort de l'ordinaire (SD, 4K) */
 #homeList .brand,html.verre #homeList .brand{background:none!important;border:0!important;box-shadow:none!important;margin-bottom:6px}
 html.verre #homeList .chs,#homeList .chs{padding:0}
@@ -1744,7 +1754,7 @@ header #homeBtn{margin-left:-6px}
     </div>
     <div id="now">
       <div class="logo" id="nowLogo"></div>
-      <div class="meta"><div class="nm"><span id="nowName">—</span></div><div class="sub" id="nowSub"></div><div id="nowEpg"></div></div>
+      <div class="meta"><div class="nm"><span id="nowName">—</span><span id="nowNext"></span></div><div class="sub" id="nowSub"></div><div id="nowEpg"></div></div>
       <div class="tools">
         <button class="btn icon" id="prevBtn" title="Chaîne précédente (↑)"><svg viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg></button>
         <button class="btn icon" id="nextBtn" title="Chaîne suivante (↓)"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -6283,13 +6293,16 @@ function fillTileEpg() {
     });
   }));
 }
+// programme suivant, à côté du nom de la chaîne
+function nextSet(p) { const t = p ? 'Ensuite ' + p.title + ' · ' + hm(p.start) : '', n = $('#nowNext'); if (n.textContent !== t) n.textContent = t; }
 async function nowEpg(c) {
   // ligne gardée telle quelle pendant la mise à jour (avant : vidée puis réécrite, la bande du bas rapetissait un instant et la
   // vidéo avec sa barre « baissait et remontait » — toutes les minutes et à chaque changement de chaîne) ; vidée seulement
   // si la chaîne a changé
-  const el = $('#nowEpg'); if (el.dataset.c !== c.url) { el.dataset.c = c.url; el.innerHTML = '&nbsp;'; }
+  const el = $('#nowEpg'); if (el.dataset.c !== c.url) { el.dataset.c = c.url; el.innerHTML = '&nbsp;'; nextSet(); }
   // replay, différé : l'émission à l'endroit lu (d'après le guide ; sinon celle choisie), avec son jour et ses horaires
   if (c.replayOf && c.rp) {
+    nextSet();
     const at = (c.rpSeg || c.rp.start) + (curPos() || 0) * 1000, l = guideAll(c.replayOf);
     const p = l.find(q => q.start <= at && q.end > at) || (!c.rp.at && at < c.rp.end ? c.rp : null);
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
@@ -6298,8 +6311,9 @@ async function nowEpg(c) {
     return;
   }
   const list = await getEpg(c, 2); if (S.current !== c) return;
+  nextSet(list && list[1]);
   if (!list || !list.length) { el.innerHTML = '&nbsp;'; return; }
-  el.innerHTML = `<b>${esc(list[0].title)}</b> · ${hm(list[0].start)}–${hm(list[0].end)}<span id="nowScore"></span>${list[1] ? ' · ensuite ' + esc(list[1].title) + ' (' + hm(list[1].start) + ')' : ''}`;
+  el.innerHTML = `<b>${esc(list[0].title)}</b> · ${hm(list[0].start)}–${hm(list[0].end)}<span id="nowScore"></span>`;
   findMatch(c);
 }
 setInterval(() => { if (S.current && S.current.replayOf) { nowEpg(S.current); renderGuideSide(false); } }, 10000);   // replay : l'émission suit la lecture
@@ -12777,7 +12791,11 @@ $('#copyLink').onclick = async () => {
 let digits = '', dT;
 // volume : ↑ ↓ et molette de la souris sur l'image (5 % par cran) ; pas sur le mini lecteur (la molette fait défiler la page)
 function volStep(d) { const r = $('#vbVol'), v = Math.round(Math.max(0, Math.min(1, (video.muted ? 0 : video.volume) + d)) * 100) / 100;
-  r.value = v; r.dispatchEvent(new Event('input')); toast('Volume ' + Math.round(v * 100) + ' %'); wake(); }
+  r.value = v; r.dispatchEvent(new Event('input')); volHud(v); wake(); }
+function volHud(v) { let h = $('#volHud');
+  if (!h) { h = document.createElement('div'); h.id = 'volHud'; h.setAttribute('role', 'status'); h.setAttribute('aria-label', 'Volume'); h.innerHTML = $('#vbMute svg').outerHTML + '<i></i><b></b>'; $('#screen').appendChild(h); h.offsetWidth; }
+  const n = Math.round(v * 100); h.classList.toggle('off', !n); h.style.setProperty('--v', n + '%'); h.lastChild.textContent = n;
+  h.classList.add('show'); clearTimeout(volHud.t); volHud.t = setTimeout(() => h.classList.remove('show'), 1400); }
 $('#player').addEventListener('wheel', e => {
   // mini lecteur (posé sur la page) : la molette fait défiler la page dessous, comme ailleurs
   if (document.body.classList.contains('mini') && !e.target.closest('#trackMenu, #qualMenu, #epMenu, #srcMenu, #stats, #side, .menu')) {
@@ -13215,7 +13233,7 @@ document.addEventListener('click', async e => { if (!e.target.closest || !e.targ
   dlDrop([b.dataset.dldel]);
 });
 setInterval(dlPoll, 5000); setTimeout(dlPoll, 300); setTimeout(dlPoll, 3000); setTimeout(dlPoll, 25000);   // dès le lancement (moteur parfois pas encore prêt : redemandé)
-function stopAll() { lposSave(S.current); S._lp0 = null; torRelease(S.current); token++; stopEngines(); unfreeze(); S.engine = ''; S.current = null; document.body.classList.remove('playing', 'mini', 'hasmatch', 'vodplay', 'rplay', 'live'); MATCH.ev = null; MATCH.key = ''; toggleStats(false); toggleSide(false); $('#nowEpg').textContent = ''; setStatus('msg', '<span class="hint">Choisissez une chaîne dans la liste.</span>'); $('#nowName').textContent = '—'; $('#nowSub').textContent = ''; qualBtnUpdate(null); document.title = 'Lecteur IPTV'; }
+function stopAll() { lposSave(S.current); S._lp0 = null; torRelease(S.current); token++; stopEngines(); unfreeze(); S.engine = ''; S.current = null; document.body.classList.remove('playing', 'mini', 'hasmatch', 'vodplay', 'rplay', 'live'); MATCH.ev = null; MATCH.key = ''; toggleStats(false); toggleSide(false); $('#nowEpg').textContent = ''; nextSet(); setStatus('msg', '<span class="hint">Choisissez une chaîne dans la liste.</span>'); $('#nowName').textContent = '—'; $('#nowSub').textContent = ''; qualBtnUpdate(null); document.title = 'Lecteur IPTV'; }
 
 /* Liste par adresse : directement si le serveur l'accepte, sinon via le serveur de l'app (CORS, adresse en http, blocage) */
 const RELAY = 'https://planning-gcal.arthur-lebreton94.workers.dev/iptv/m3u?url=';
