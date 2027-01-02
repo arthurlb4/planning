@@ -163,8 +163,14 @@ async function qbtBind() {
   let vpn = live ? L.filter(x => x && x.value && live.includes(nm(x))) : [];
   if (!vpn.length && !ROUTE.dev) vpn = L.filter(x => x && x.value && up.has(nm(x))).slice(0, lines.length === 1 ? 1 : 0);   // une seule carte : sans hésitation
   if (!vpn.length) { const re = vpnRe(), r = L.filter(x => x && x.value && re.test(String(x.name || ''))); if (!up.size || r.length === 1) vpn = r; }   // plusieurs candidates sans certitude : on ne touche à rien
-  if (!vpn.length || vpn.some(x => x.value === P.current_network_interface)) return;
-  await qbt('/api/v2/app/setPreferences', { method: 'POST', body: form({ json: JSON.stringify({ current_network_interface: vpn[0].value }) }) });
+  if (!vpn.length) return;
+  /* adresse précise choisie sous la carte (celle d'une ancienne connexion ou d'un autre VPN) : « L'adresse demandée n'est pas
+     valide dans son contexte » sur tous les trackers ; remise sur « toutes les adresses » de la carte du VPN */
+  const ad = String(P.current_interface_address || ''), here = new Set([].concat(...Object.values(os.networkInterfaces())).map(a => String((a && a.address) || '').replace(/%.*$/, '').toLowerCase()));
+  const old = ad && !/^(0\.0\.0\.0|::)$/.test(ad) && !here.has(ad.replace(/%.*$/, '').toLowerCase()), same = vpn.some(x => x.value === P.current_network_interface);
+  if (same && !old) return;
+  if (same) { await qbt('/api/v2/app/setPreferences', { method: 'POST', body: form({ json: JSON.stringify({ current_interface_address: '' }) }) }); RG.log('qBittorrent : ancienne adresse du VPN retirée (' + ad + ')'); return; }
+  await qbt('/api/v2/app/setPreferences', { method: 'POST', body: form({ json: JSON.stringify(Object.assign({ current_network_interface: vpn[0].value }, ad ? { current_interface_address: '' } : {})) }) });
   RG.log('qBittorrent relié à la carte du VPN : ' + vpn[0].name + (P.current_network_interface ? ' (l\'ancienne n\'existait plus)' : ' (il était sur « n\'importe quelle interface »)'));
 }
 async function qbtWatch(back) {
