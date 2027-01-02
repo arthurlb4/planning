@@ -291,7 +291,7 @@ public class MainForm : Form
     public double Scale => (comp?.RasterizationScale ?? 1.0) * (comp?.ZoomFactor ?? 1.0);
 
     // VPN actif : une carte réseau de VPN allumée (même règle que l'appli Electron)
-    static readonly Regex VPN = new(@"cyberghost|wireguard|wintun|openvpn|tap-windows|\btap\b|\btun\b|vpn|nordlynx|proton|mullvad|surfshark", RegexOptions.IgnoreCase);
+    static readonly Regex VPN = new(@"cyberghost|wireguard|wintun|openvpn|tap-windows|\btap\b|\btun\b|vpn|nordlynx|nordwhisper|proton|mullvad|surfshark", RegexOptions.IgnoreCase);
     static JsonObject Vpn(string pat)
     {
         Regex re = VPN; if (!string.IsNullOrWhiteSpace(pat)) re = new Regex(Regex.Escape(pat), RegexOptions.IgnoreCase);

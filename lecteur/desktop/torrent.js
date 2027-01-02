@@ -36,7 +36,7 @@ const TRACKERS = ['udp://tracker.opentrackr.org:1337/announce', 'udp://open.stea
 let client = null, clientErr = '', blocked = false;
 /* VPN vérifié ici aussi (le processus continue appli fermée) : carte réseau du VPN allumée avec une adresse, comme la page.
    Réglages de la page (garde activée, nom de la carte) gardés sur le disque. Sans VPN : tout en pause, connexions coupées. */
-const VPN_RE = /cyberghost|wireguard|wintun|openvpn|tap-windows|\btap\b|\btun\b|vpn|nordlynx|proton|mullvad|surfshark/i;
+const VPN_RE = /cyberghost|wireguard|wintun|openvpn|tap-windows|\btap\b|\btun\b|vpn|nordlynx|nordwhisper|proton|mullvad|surfshark/i;
 const VGF = path.join(os.tmpdir(), 'lecteur-iptv-torrents', '.vpn.json');
 const VG = (() => { try { return Object.assign({ on: true, pat: '', ifn: '' }, JSON.parse(fs.readFileSync(VGF, 'utf8'))); } catch (e) { return { on: true, pat: '' }; } })();
 const vgSave = () => { try { fs.mkdirSync(path.dirname(VGF), { recursive: true }); fs.writeFileSync(VGF, JSON.stringify(VG)); } catch (e) {} };
